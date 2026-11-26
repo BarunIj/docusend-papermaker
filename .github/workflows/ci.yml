@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Local build inputs. CI does not connect to a production database or provider.
+      POSTGRES_PRISMA_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark
+      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@127.0.0.1:5432/papermark
+      POSTGRES_PRISMA_SHADOW_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark_shadow
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: local-ci-only
+      NEXT_PUBLIC_BASE_URL: http://localhost:3000
+      NEXT_PUBLIC_MARKETING_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_BASE_HOST: localhost
+      NEXT_PUBLIC_WEBHOOK_BASE_HOST: webhook.localhost
+      HANKO_API_KEY: local-ci-only
+      NEXT_PUBLIC_HANKO_TENANT_ID: local-ci
+      STRIPE_SECRET_KEY: local-ci-only
+      STRIPE_SECRET_KEY_OLD: local-ci-only
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.3
+          cache: npm
+
+      - name: Install dependencies and generate Prisma Client
+        run: npm ci
+
+      - name: Check standalone file formatting
+        run: >-
+          npm exec -- prettier --check --ignore-path /dev/null
+          README.md package.json docker-compose.local.yml
+          .github/workflows/cla.yml .github/workflows/ci.yml
+
+      - name: Validate Prisma schema
+        run: npm exec -- prisma validate
+
+      - name: Run verification scripts
+        run: |
+          npm exec -- tsx lib/video-analytics/playback.verify.ts
+          npm exec -- tsx lib/video/processing-plan.verify.ts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check types
+        run: npm exec -- tsc --noEmit
+
+      - name: Build
+        run: npm run build

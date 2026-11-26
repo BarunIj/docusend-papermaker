@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.npmrc
+node_modules
+.next
+.turbo
+.trigger
+.vercel
+.react-email
+coverage
+out
+*.tsbuildinfo
+*.pem

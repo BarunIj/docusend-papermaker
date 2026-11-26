@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_PRISMA_URL: postgresql://papermark:papermark@db:5432/papermark
+      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@db:5432/papermark
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_MARKETING_URL: ${NEXT_PUBLIC_MARKETING_URL:-http://localhost:3000}
+      NEXT_PUBLIC_APP_BASE_HOST: ${NEXT_PUBLIC_APP_BASE_HOST:-localhost}
+      NEXT_PUBLIC_WEBHOOK_BASE_HOST: ${NEXT_PUBLIC_WEBHOOK_BASE_HOST:-webhooks.localhost}
+    ports:
+      - "127.0.0.1:3000:3000"
+    command:
+      - /bin/sh
+      - -ec
+      - npm exec -- prisma migrate deploy && exec npm run dev -- --hostname 0.0.0.0
+
+  db:
+    image: postgres:16.14-bookworm
+    environment:
+      POSTGRES_DB: papermark
+      POSTGRES_USER: papermark
+      POSTGRES_PASSWORD: papermark
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "papermark",
+          "-d",
+          "papermark",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:
