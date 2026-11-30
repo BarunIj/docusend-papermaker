@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,11 +12,26 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16.14-bookworm
+        env:
+          POSTGRES_USER: papermark
+          POSTGRES_PASSWORD: papermark
+          POSTGRES_DB: papermark
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U papermark -d papermark"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NODE_OPTIONS: --max-old-space-size=4096
-      # Local build inputs. CI does not connect to a production database or provider.
+      # Disposable service database and compilation-only provider placeholders.
+      # CI must never connect to a production database or invoke a paid provider.
       POSTGRES_PRISMA_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark
       POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@127.0.0.1:5432/papermark
       POSTGRES_PRISMA_SHADOW_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark_shadow
@@ -51,10 +67,19 @@ jobs:
       - name: Validate Prisma schema
         run: npm exec -- prisma validate
 
+      - name: Apply all migrations to a fresh PostgreSQL database
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U papermark papermark_shadow
+          npm exec -- prisma migrate deploy
+          npm exec -- prisma migrate status
+
       - name: Run verification scripts
         run: |
           npm exec -- tsx lib/video-analytics/playback.verify.ts
           npm exec -- tsx lib/video/processing-plan.verify.ts
+
+      - name: Test deal intelligence and due diligence
+        run: npm run test:intelligence
 
       - name: Lint
         run: npm run lint
@@ -64,3 +89,15 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Review newly introduced dependency vulnerabilities
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
