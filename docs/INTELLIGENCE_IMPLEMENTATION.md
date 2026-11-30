@@ -61,15 +61,28 @@ The projects have established public ecosystems and maintained source, evidenced
 
 ## Implementation status
 
-The sections below are updated during implementation. A source file existing is not evidence that its complete end-to-end workflow passed. Pending integration and validation must remain explicit.
-
 ### Feature and module inventory
 
-Implementation is in progress. The new modules are being built under `ee/features/deal-intelligence` and `ee/features/due-diligence` to preserve the existing commercial boundary. The final inventory, database entities, API contracts, and UI routes will be recorded here after integration.
+Deal Intelligence merges verified viewer sessions with workspace-authorized analytics. The scoring engine deduplicates events, discounts older activity, handles missing page data, and records factors and confidence. The workspace screen combines the investor pipeline, deals, notes, follow-ups, score history, insights, reports, and automation settings. Automated work refreshes the same scoring pipeline and claims notifications with a deduplication key and cooldown. Follow-up email drafts are stored for review. A manager can separately approve generic notifications to verified assigned team members or signed callbacks to a configured workspace webhook. Delivery rechecks current authorization and records the outcome. If enabled, manual JSON reports can use OpenAI to order existing evidence signals using generated descriptions without names or source text.
+
+Due Diligence queues an audit for a data room. The worker extracts text, classifies documents, analyzes facts across the currently authorized source versions, updates the checklist, and calculates readiness. Reviewers can reclassify sources, assign and resolve findings, review specific versions, compare revisions, and export PDF or CSV. Extraction and reports retain document, version, and page, sheet, or row references where the format provides them. Document replacement invalidates affected findings and prior verification. An audit can opt in to an internal version-change notification. Workspaces can explicitly opt in to OpenAI or Google Vertex review. The worker validates provider evidence against the extracted text.
+
+| Entry point                                                              | Contract                                                                                                                                                           |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/deal-intelligence`                                                     | Internal workspace dashboard, investor pipeline and profiles, deals, follow-ups, and analytics.                                                                    |
+| `/datarooms/[id]/due-diligence`                                          | Internal audit dashboard, review controls, and exports for the selected room.                                                                                      |
+| `GET /api/teams/[teamId]/deal-intelligence`                              | Scoped dashboard payload.                                                                                                                                          |
+| `POST /api/teams/[teamId]/deal-intelligence`                             | Refresh the snapshot, change deal and investor records, record notes and follow-ups, configure automation, and generate a report.                                  |
+| `GET /api/teams/[teamId]/datarooms/[id]/due-diligence`                   | Selected or latest audit with document status, checklist, findings, comparisons, and review history.                                                               |
+| `POST /api/teams/[teamId]/datarooms/[id]/due-diligence`                  | Start, retry, cancel, or delete an audit. Change checklist and findings, classifications, version comparisons, or per-audit processing settings.                   |
+| `GET /api/teams/[teamId]/datarooms/[id]/due-diligence/report?format=pdf` | Download an authorized audit report. `format=csv` selects spreadsheet-safe output.                                                                                 |
+| `GET /api/cron/deal-intelligence`                                        | Refresh analytics for enabled workspaces and publish scheduled internal reports. Requires the scheduler bearer secret. Follow `nextCursor` for successive batches. |
+
+Feature modules remain under `ee/features/deal-intelligence`, `ee/features/due-diligence`, and `ee/features/intelligence`. The page routes and navigation reuse the existing application shell.
 
 ### Database changes
 
-`prisma/schema/intelligence.prisma` adds the following internal records. Migration `20261130010000_add_deal_intelligence_and_due_diligence` creates 15 tables, 31 indexes, and 29 foreign keys in a PostgreSQL transaction. It does not alter, drop, or rewrite existing customer tables.
+`prisma/schema/intelligence.prisma` adds the following internal records. Migration `20261130010000_add_deal_intelligence_and_due_diligence` creates 15 tables, 31 indexes, and 29 foreign keys in a PostgreSQL transaction. The follow-up migration `20261130011000_add_audit_finding_review_metadata` adds review metadata, records the versions examined by a reviewer, and strengthens optional follow-up and notification foreign keys to include the workspace. Changes are confined to the new intelligence tables.
 
 | Records                                   | Purpose                                                                                                                                      |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -80,8 +93,8 @@ Implementation is in progress. The new modules are being built under `ee/feature
 | `IntelligenceNotification`                | Internal notification with a team-scoped unique deduplication key.                                                                           |
 | `DueDiligenceAudit`                       | Audit lifecycle, cancellation flag, processing lease/heartbeat, retry attempts, settings, source baseline, and readiness result.             |
 | `AuditDocument`                           | Version-specific local extraction, classification, facts, hash, status, and attempts.                                                        |
-| `AuditChecklistItem`                      | Required/weighted checklist item, source matches, reviewer assignment, deadline, and authorized exclusion state.                             |
-| `AuditFinding`, `AuditComparison`         | Evidence-backed findings, source version identities, stale/review state, and version-comparison results.                                     |
+| `AuditChecklistItem`                      | Required/weighted checklist item, source matches, reviewed versions, assignment, deadline, and authorized exclusion state.                   |
+| `AuditFinding`, `AuditComparison`         | Evidence, source versions, confidence, certainty, recommended review, stale/review state, and version-comparison results.                    |
 | `IntelligenceReviewDecision`              | Actor, action, reason, and time retained for review provenance.                                                                              |
 | `IntelligenceRateLimit`                   | Database-backed rate-limit counters shared across web/worker replicas.                                                                       |
 
@@ -97,7 +110,7 @@ Findings are review assistance, not proof of authenticity or a substitute for pr
 
 ## Installation and local development
 
-Use the existing isolated checkout; do not create a Git worktree unless requested. Preserve unrelated local changes and credentials.
+Run the commands from the repository checkout. Keep local credentials in environment settings or ignored files.
 
 ```sh
 cd /workspace/docusend-papermaker
@@ -116,49 +129,63 @@ node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/pris
 npm run dev -- --hostname 0.0.0.0
 ```
 
+In a second shell, run `npm run worker:due-diligence` to process locally queued audits. The worker uses the application's configured database and storage adapter. With `TRIGGER_SECRET_KEY` set, the app submits to the deployed `process-due-diligence-audit` Trigger task. Use one processing mode per environment.
+
 For internal readiness checks, `/api/health` must return `status: ok` after executing a Prisma database query. `/login` must render, and unauthenticated `/dashboard` must redirect to login. Do not confuse an open port with functional readiness.
 
 ### Environment and external services
 
-| Configuration                                                                          | Purpose                                                                                            |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `POSTGRES_PRISMA_URL`, `POSTGRES_PRISMA_URL_NON_POOLING`, `POSTGRES_PRISMA_SHADOW_URL` | Application database, direct migrations, and a separate development shadow database.               |
-| `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, public app/base/webhook host settings               | Existing authentication and route configuration.                                                   |
-| `TINYBIRD_TOKEN`, optional `TINYBIRD_BASE_URL`                                         | Existing analytics reads/publication; page-level intelligence needs its deployed scoped query.     |
-| Existing S3 or Blob settings                                                           | Authorized access to document originals; use repository-supported storage adapters.                |
-| Existing Resend/OAuth/Hanko and Redis settings                                         | Real authentication and email integration. Local CI placeholders only support compilation.         |
-| `TRIGGER_SECRET_KEY`, `TRIGGER_API_URL`                                                | Existing background worker deployment/execution.                                                   |
-| Existing OpenAI/Vertex variables                                                       | Provider credentials; separate workspace authorization must allow confidential content processing. |
+| Configuration                                                                          | Purpose                                                                                                                                                       |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PRISMA_URL`, `POSTGRES_PRISMA_URL_NON_POOLING`, `POSTGRES_PRISMA_SHADOW_URL` | Application database, direct migrations, and a separate development shadow database.                                                                          |
+| `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, public app/base/webhook host settings               | Existing authentication and route configuration.                                                                                                              |
+| `TINYBIRD_TOKEN`, optional `TINYBIRD_BASE_URL`                                         | Analytics reads. Deploy `lib/tinybird/endpoints/get_deal_engagement_events.pipe` for page signals.                                                            |
+| Existing S3 settings or `BLOB_READ_WRITE_TOKEN`                                        | Authorized access to originals. The token is required for private Vercel Blob objects.                                                                        |
+| Existing Resend/OAuth/Hanko and Redis settings                                         | Real authentication and email integration. Local CI placeholders only support compilation.                                                                    |
+| `TRIGGER_SECRET_KEY`, `TRIGGER_API_URL`                                                | Existing background worker deployment/execution.                                                                                                              |
+| `OPENAI_API_KEY` or `GOOGLE_VERTEX_API_KEY`                                            | Optional audit provider. An administrator or manager must approve use on that audit.                                                                          |
+| `DUE_DILIGENCE_LOCAL_OCR=1`                                                            | Optional local English OCR for up to five blank PDF pages. Install Tesseract and English language data on the audit worker. OCR output requires human review. |
+| `DEAL_INTELLIGENCE_EMAIL_FROM`, `RESEND_API_KEY`                                       | Optional approved internal email automation. Use a verified sender.                                                                                           |
+| `QSTASH_TOKEN`                                                                         | Optional delivery of approved callbacks to an existing workspace webhook.                                                                                     |
+| `DEAL_INTELLIGENCE_AI_MODEL`                                                           | Optional model override for manual report ranking, which also requires `OPENAI_API_KEY` and workspace approval.                                               |
+| `CRON_SECRET`                                                                          | Bearer credential for the Deal Intelligence scheduler endpoint.                                                                                               |
 
-New feature-specific settings are documented here after the actual provider, API, and worker contracts stabilize. No API key, credential value, production customer content, or paid infrastructure is created by this work.
+Default audit analysis runs locally. Provider requests use only the configured audit's bounded input and return evidence for validation before storing AI-assisted facts. Keep credentials out of test fixtures. Deploy the Trigger.dev tasks for hourly deal refresh and audit recovery every five minutes. For an external scheduler using the authenticated cron route, process continuation cursors when the workspace count exceeds one batch.
 
 ## Validation record
 
 Initial environment validation before feature implementation established Node 24.22.3/npm 11, Docker/Compose, PostgreSQL 16.14, a successful direct SQL request, local `papermark` and `papermark_shadow` databases, and working GitHub read access. The existing `playback.verify.ts` and `processing-plan.verify.ts` scripts passed using an isolated `tsx` installation.
 
-At that point, full `npm ci` was blocked by HTTP 403 for `cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`. Required draft domain additions were saved for `cdn.sheetjs.com`, `binaries.prisma.sh`, `fonts.googleapis.com`, and `fonts.gstatic.com`; saving the draft did not prove the running policy changed. Prisma migrations, full-app startup, lint, TypeScript, and build remained unverified. This is an environment blocker, not evidence of a repository defect.
+Full `npm ci` returned HTTP 403 for `cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`. Prisma's native engines also could not be downloaded. The saved environment draft includes `cdn.sheetjs.com`, `binaries.prisma.sh`, `fonts.googleapis.com`, and `fonts.gstatic.com` for review. The running network policy has not applied those additions. Feature checks used a separate validation installation with the inaccessible XLSX dependency omitted. Repository dependency declarations and lockfile were used unchanged for the application installation contract.
 
-Feature test results, migration checks, permissions integration tests, and final build outcomes are pending and will replace this provisional record only after those commands execute.
+`npm run test:intelligence` passed 80 tests with the validation installation. Coverage includes verified identity, score inputs and event deduplication, permission and tenant checks through route handlers with mocked dependencies, document and source-version scoping, malicious or malformed model output, CSV/DOCX/XLSX/PDF extraction, reconciliation, and PDF/CSV reports. The ingestion tests use the feature's existing ExcelJS parser for XLSX, so they do not depend on the missing SheetJS archive.
+
+A PostgreSQL integration test also passed on a migrated disposable database using the npm-distributed Prisma WASM engine and PostgreSQL driver adapter. It ran the audit worker with an intercepted fixture-only storage response, checked two source citations and the CSV inventory, and exercised document replacement, version comparison, reprocessing, and the linked deal. It verified viewer identity separation, score deduplication, deal participants, and private notes. CI runs the same fixture against its standard Prisma client.
+
+Whole-repository lint completed with warnings. Feature lint passed. The production build stopped at the Google Fonts fetch for Inter and existing imports whose source files are absent from the standalone checkout. The compiler reported missing request list and redaction modules and the Stripe currency module. These import references and absent targets are present in the original `e40beac` checkout. A separate baseline TypeScript run reproduced existing type errors with the same validation dependencies. Comparing distinct diagnostic messages by path with line numbers removed showed no new diagnostics. Next.js started locally, but its health check failed because the type-only client lacked the native runtime. Authenticated browser navigation, application startup with the standard Prisma client, live storage, live Tinybird and AI providers, and deployed scheduled jobs remain unverified.
 
 Subsequent migration validation passed on a newly created disposable PostgreSQL 16.14 database:
 
-- All 133 pre-existing migration SQL files applied in order without errors.
-- The new migration applied successfully and created all 15 new tables.
-- A cross-team deal-participant insert failed its composite foreign key as expected.
-- A repeated investor score fingerprint failed its unique constraint as expected.
-- Dropping only the new intelligence tables in that disposable database preserved pre-existing team rows; reapplying the new migration succeeded. No existing application database was reset or dropped.
+- All 135 SQL migrations applied, including 133 pre-existing files and both feature migrations.
+- The migration result matched the Prisma schema for all 15 intelligence models, including 158 columns and 29 foreign keys.
+- `prisma/tests/intelligence.sql` checked finding defaults, empty checklist version anchors, optional same-team relationships, rejected cross-team assignments, unique score fingerprints, and audit cascades that preserve the room. Its fixtures were rolled back.
+- An upgrade from the first feature migration preserved pre-existing finding evidence and checklist entries while adding the new defaults.
+- Earlier testing removed and reapplied only the 15 newly created tables in a disposable database, preserving the baseline test team rows.
 
-The CI workflow now runs on pull requests as well as main pushes, provisions a disposable PostgreSQL 16 service, creates its development shadow database, executes `prisma migrate deploy` and `prisma migrate status`, and runs the consolidated intelligence test command alongside the original verification scripts, lint, TypeScript, and build. A separate pull-request dependency-review job rejects newly introduced high/critical vulnerability findings. These workflow changes have not been run on GitHub in this session; local results are reported separately.
+The CI workflow runs on pull requests and main pushes. It provisions PostgreSQL 16, creates a shadow database, runs Prisma migration and status commands, and checks constraints with the SQL regression test. It runs `npm run test:intelligence`, the PostgreSQL fixture `npm run test:intelligence:db` (with `INTELLIGENCE_DB_TEST=1` on a disposable database), the existing verification scripts, lint, TypeScript, and the build. The dependency review job checks new high and critical findings on pull requests. GitHub Actions itself has not run in this session.
 
 ## Deployment and remaining work
 
-Before a production rollout:
+Production rollout requires a working application build, authenticated browser validation, live storage and analytics, and any enabled external provider tests. Local parser tests and database checks do not exercise those integrations.
 
 - Validate the complete feature implementation and additive migrations on a disposable database, then back up and migrate the target database without resets.
 - Verify tenant isolation, revoked membership behavior, document-version invalidation, report access, and background-job authorization against the deployed runtime.
 - Deploy any new Tinybird query and Trigger worker through the existing documented infrastructure.
 - Configure actual provider/storage/email/analytics credentials securely and authorize external AI content processing per workspace. Test those integrations rather than relying on compilation placeholders.
 - Confirm the Papermark EE production license requirement and third-party dependency license obligations.
-- Confirm the full test/build record, remaining limitations, and rollback plan; do not treat saved setup instructions or an environment snapshot as a deployed application.
-
-The implementation and runtime validation are not complete while this section still contains pending integration work. Known limitations and outstanding requirements will be updated from actual results rather than assumed resolved.
+- OCR is optional and bounded. Images outside scanned PDFs, password-protected documents, and complex layouts may require separate processing.
+- Document requests are internal drafts. Publishing a viewer request depends on restoring the omitted enterprise Request List modules.
+- Investor outreach remains a draft for human review. External automation covers approved internal reminders and callbacks.
+- Audit exports are PDF and CSV. CSV preserves Unicode that the built-in PDF font cannot represent.
+- Retention currently supports explicit audit deletion. Configure your production retention policy before storing customer documents.
+- Check import budgets and queue latency against the target deployment. Run the scheduler and worker with the intended production timeout and batching settings.

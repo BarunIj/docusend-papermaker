@@ -73,6 +73,12 @@ jobs:
           npm exec -- prisma migrate deploy
           npm exec -- prisma migrate status
 
+      - name: Check intelligence database constraints
+        run: >-
+          docker exec -i "${{ job.services.postgres.id }}"
+          psql -v ON_ERROR_STOP=1 -U papermark -d papermark
+          < prisma/tests/intelligence.sql
+
       - name: Run verification scripts
         run: |
           npm exec -- tsx lib/video-analytics/playback.verify.ts
@@ -80,6 +86,11 @@ jobs:
 
       - name: Test deal intelligence and due diligence
         run: npm run test:intelligence
+
+      - name: Exercise both intelligence features against PostgreSQL
+        env:
+          INTELLIGENCE_DB_TEST: "1"
+        run: npm run test:intelligence:db
 
       - name: Lint
         run: npm run lint

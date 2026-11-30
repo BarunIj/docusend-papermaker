@@ -27,6 +27,8 @@ Papermark is the open-source document-sharing alternative to DocSend, featuring 
 - **Shareable Links:** Share your documents securely by sending a custom link.
 - **Custom Branding:** Add a custom domain and your own branding.
 - **Analytics:** Gain insights through document tracking and soon page-by-page analytics.
+- **Deal Intelligence:** Review verified viewer engagement, manage the investor pipeline, and prepare follow-ups from observed activity.
+- **Due Diligence:** Run an internal data room audit, review source-linked findings and document changes, and export the review as PDF or CSV.
 - **Self-hosted, Open-source:** Host it yourself and customize it as needed.
 
 ## Demo
@@ -105,6 +107,20 @@ npm run dev
 ### 6. Open the app in your browser
 
 Visit [http://localhost:3000](http://localhost:3000) in your browser.
+
+### Run intelligence features
+
+After applying the migrations, start the audit worker in a second terminal with
+`npm run worker:due-diligence` for local processing. Use the existing Trigger.dev
+deployment for hosted jobs. Open **Deal Intelligence** in your workspace, or
+choose **Due Diligence** inside a data room after attaching documents. To get
+page-level engagement, deploy the Tinybird queries in the next section.
+
+Audits can extract searchable PDF, XLSX, CSV, and DOCX files from configured
+storage. External AI review is opt-in. Use `npm run test:intelligence` to run the
+feature tests. See the [implementation guide](docs/INTELLIGENCE_IMPLEMENTATION.md)
+for provider configuration, validation results, known limitations, and the
+enterprise licensing requirements.
 
 ### Run with Docker Compose
 
