@@ -1,4 +1,6 @@
 model Dataroom {
+  intelligenceDeals Deal[]
+  diligenceAudits DueDiligenceAudit[]
   id           String             @id @default(cuid())
   pId          String             @unique // This is the generated public ID for the dataroom dr_1234
   name         String

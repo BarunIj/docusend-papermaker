@@ -1,0 +1,291 @@
+// Internal-only intelligence records. Every request must revalidate team membership.
+// Actor IDs intentionally survive user deletion for review/audit provenance.
+model DealIntelligenceSettings {
+  teamId    String   @id
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  weights   Json     @default("{}")
+  stages    String[] @default(["New", "Contacted", "Engaged", "Follow-up Required", "Meeting Scheduled", "Due Diligence", "Decision Pending", "Closed"])
+  settings  Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+model Deal {
+  id           String            @id @default(cuid())
+  teamId       String
+  team         Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  dataroomId   String?
+  dataroom     Dataroom?         @relation(fields: [dataroomId], references: [id], onDelete: SetNull)
+  title        String
+  description  String?
+  stage        String            @default("New")
+  createdById  String
+  participants DealParticipant[]
+  followUps    FollowUpTask[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([id, teamId])
+  @@index([teamId, stage, updatedAt])
+  @@index([dataroomId])
+}
+
+model DealInvestor {
+  id            String                     @id @default(cuid())
+  teamId        String
+  team          Team                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  viewerId      String?                    @unique
+  viewer        Viewer?                    @relation(fields: [viewerId], references: [id], onDelete: SetNull)
+  displayName   String?
+  email         String?
+  stage         String                     @default("New")
+  tags          String[]                   @default([])
+  assigneeId    String?
+  followUpAt    DateTime?
+  notes         InvestorNote[]
+  scores        EngagementScoreSnapshot[]
+  deals         DealParticipant[]
+  followUps     FollowUpTask[]
+  notifications IntelligenceNotification[]
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  @@unique([id, teamId])
+  @@unique([teamId, email])
+  @@index([teamId, stage])
+  @@index([teamId, assigneeId, followUpAt])
+}
+
+model DealParticipant {
+  id         String       @id @default(cuid())
+  teamId     String
+  team       Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  dealId     String
+  deal       Deal         @relation(fields: [dealId, teamId], references: [id, teamId], onDelete: Cascade)
+  investorId String
+  investor   DealInvestor @relation(fields: [investorId, teamId], references: [id, teamId], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+
+  @@unique([dealId, investorId])
+  @@index([teamId, investorId])
+}
+
+model InvestorNote {
+  id         String       @id @default(cuid())
+  teamId     String
+  team       Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  investorId String
+  investor   DealInvestor @relation(fields: [investorId, teamId], references: [id, teamId], onDelete: Cascade)
+  authorId   String
+  body       String
+  createdAt  DateTime     @default(now())
+
+  @@index([teamId, investorId, createdAt])
+}
+
+model EngagementScoreSnapshot {
+  id          String       @id @default(cuid())
+  teamId      String
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  investorId  String
+  investor    DealInvestor @relation(fields: [investorId, teamId], references: [id, teamId], onDelete: Cascade)
+  score       Float?
+  confidence  String
+  result      Json
+  fingerprint String
+  createdAt   DateTime     @default(now())
+
+  @@unique([investorId, fingerprint])
+  @@index([teamId, createdAt])
+}
+
+model FollowUpTask {
+  id          String        @id @default(cuid())
+  teamId      String
+  team        Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  investorId  String?
+  investor    DealInvestor? @relation(fields: [investorId, teamId], references: [id, teamId], onDelete: Cascade)
+  dealId      String?
+  deal        Deal?         @relation(fields: [dealId, teamId], references: [id, teamId], onDelete: Cascade)
+  title       String
+  dueAt       DateTime?
+  completedAt DateTime?
+  assigneeId  String?
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([teamId, completedAt, dueAt])
+}
+
+model IntelligenceNotification {
+  id         String        @id @default(cuid())
+  teamId     String
+  team       Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  investorId String?
+  investor   DealInvestor? @relation(fields: [investorId, teamId], references: [id, teamId], onDelete: Cascade)
+  kind       String
+  title      String
+  body       String
+  dedupeKey  String
+  payload    Json          @default("{}")
+  readAt     DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@unique([teamId, dedupeKey])
+  @@index([teamId, readAt, createdAt])
+}
+
+model DueDiligenceAudit {
+  id              String                       @id @default(cuid())
+  teamId          String
+  team            Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  dataroomId      String
+  dataroom        Dataroom                     @relation(fields: [dataroomId], references: [id], onDelete: Cascade)
+  title           String
+  template        String
+  status          String                       @default("QUEUED")
+  progress        Int                          @default(0)
+  createdById     String
+  cancelRequested Boolean                      @default(false)
+  leaseToken      String?
+  heartbeatAt     DateTime?
+  attempts        Int                          @default(0)
+  settings        Json                         @default("{}")
+  readiness       Json?
+  baseline        Json                         @default("[]")
+  error           String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  documents       AuditDocument[]
+  checklist       AuditChecklistItem[]
+  findings        AuditFinding[]
+  comparisons     AuditComparison[]
+  reviews         IntelligenceReviewDecision[]
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+
+  @@unique([id, teamId])
+  @@index([teamId, dataroomId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model AuditDocument {
+  id             String            @id @default(cuid())
+  teamId         String
+  team           Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  auditId        String
+  audit          DueDiligenceAudit @relation(fields: [auditId, teamId], references: [id, teamId], onDelete: Cascade)
+  // Version IDs remain for immutable evidence history; access rechecks current source ownership.
+  documentId     String
+  versionId      String
+  documentName   String
+  status         String            @default("QUEUED")
+  contentHash    String?
+  extraction     Json?
+  classification Json?
+  facts          Json?
+  error          String?
+  attempts       Int               @default(0)
+  processedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([auditId, versionId])
+  @@index([teamId, documentId, versionId])
+  @@index([auditId, status])
+}
+
+model AuditChecklistItem {
+  id                 String            @id @default(cuid())
+  teamId             String
+  team               Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  auditId            String
+  audit              DueDiligenceAudit @relation(fields: [auditId, teamId], references: [id, teamId], onDelete: Cascade)
+  title              String
+  category           String
+  required           Boolean           @default(true)
+  weight             Float             @default(1)
+  status             String            @default("MISSING")
+  matchedDocumentIds String[]          @default([])
+  verifiedVersionIds String[]          @default([])
+  exclusionApproved  Boolean           @default(false)
+  assigneeId         String?
+  dueAt              DateTime?
+  resolution         String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@unique([id, teamId])
+  @@index([teamId, auditId, status])
+}
+
+model AuditFinding {
+  id               String            @id @default(cuid())
+  teamId           String
+  team             Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  auditId          String
+  audit            DueDiligenceAudit @relation(fields: [auditId, teamId], references: [id, teamId], onDelete: Cascade)
+  severity         String
+  confidence       Float             @default(0)
+  certainty        String            @default("NEEDS_HUMAN_REVIEW")
+  recommendation   String            @default("Review the cited source evidence.")
+  kind             String
+  title            String
+  description      String
+  status           String            @default("OPEN")
+  evidence         Json
+  sourceVersionIds String[]          @default([])
+  fingerprint      String
+  assigneeId       String?
+  resolution       String?
+  stale            Boolean           @default(false)
+  reviewedById     String?
+  reviewedAt       DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([id, teamId])
+  @@unique([auditId, fingerprint])
+  @@index([teamId, auditId, severity, status])
+}
+
+model AuditComparison {
+  id           String            @id @default(cuid())
+  teamId       String
+  team         Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  auditId      String
+  audit        DueDiligenceAudit @relation(fields: [auditId, teamId], references: [id, teamId], onDelete: Cascade)
+  documentId   String
+  oldVersionId String
+  newVersionId String
+  result       Json
+  createdAt    DateTime          @default(now())
+
+  @@unique([auditId, oldVersionId, newVersionId])
+  @@index([teamId, auditId])
+}
+
+model IntelligenceReviewDecision {
+  id              String            @id @default(cuid())
+  teamId          String
+  team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  auditId         String
+  audit           DueDiligenceAudit @relation(fields: [auditId, teamId], references: [id, teamId], onDelete: Cascade)
+  findingId       String?
+  checklistItemId String?
+  actorId         String
+  action          String
+  reason          String
+  createdAt       DateTime          @default(now())
+
+  @@index([teamId, auditId, createdAt])
+}
+
+// Database-backed across web/worker replicas; contains no request payloads.
+model IntelligenceRateLimit {
+  id        String   @id
+  count     Int      @default(1)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

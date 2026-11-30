@@ -1,4 +1,18 @@
 model Team {
+  dealSettings DealIntelligenceSettings?
+  deals Deal[]
+  dealInvestors DealInvestor[]
+  dealParticipants DealParticipant[]
+  investorNotes InvestorNote[]
+  engagementScores EngagementScoreSnapshot[]
+  followUps FollowUpTask[]
+  intelligenceNotifications IntelligenceNotification[]
+  diligenceAudits DueDiligenceAudit[]
+  auditDocuments AuditDocument[]
+  auditChecklistItems AuditChecklistItem[]
+  auditFindings AuditFinding[]
+  auditComparisons AuditComparison[]
+  intelligenceReviews IntelligenceReviewDecision[]
   id            String         @id @default(cuid())
   name          String
   slug          String?        @unique // Optional human-readable identifier (e.g. "acme"), used for SSO login

@@ -191,6 +191,7 @@ enum DownloadType {
 }
 
 model Viewer {
+  dealInvestor DealInvestor?
   id                      String    @id @default(cuid())
   email                   String
   verified                Boolean   @default(false) // Whether the viewer email has been verified
