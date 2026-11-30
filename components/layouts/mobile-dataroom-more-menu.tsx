@@ -13,6 +13,7 @@ import {
   ChevronDownIcon,
   CogIcon,
   ContactIcon,
+  FileSearchIcon,
   HouseIcon,
   LinkIcon,
   ListChecksIcon,
@@ -118,7 +119,7 @@ export function MobileDataroomMoreMenu({
   return (
     <>
       {open ? (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] [-webkit-tap-highlight-color:transparent] touch-manipulation md:hidden">
+        <div className="fixed inset-0 z-50 flex touch-manipulation flex-col bg-background pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)] [-webkit-tap-highlight-color:transparent] md:hidden">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
             <span className="text-lg font-semibold">More</span>
             <button
@@ -249,6 +250,15 @@ export function MobileDataroomMoreMenu({
               </div>
 
               <Separator className="my-3" />
+
+              <Link
+                href={`${base}/due-diligence`}
+                onClick={onClose}
+                className={rowClass(router.pathname.includes("due-diligence"))}
+              >
+                <FileSearchIcon className="h-5 w-5" />
+                Due Diligence
+              </Link>
 
               {!limits?.conversationsInDataroom ? (
                 <UpgradePlanModal

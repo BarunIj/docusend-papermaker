@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
 import type { convertFilesToPdfTask } from "@/ee/features/conversions/lib/trigger/convert-files";
+import { recordAuditVersionChange } from "@/ee/features/due-diligence/api/version-change";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { tasks } from "@trigger.dev/sdk";
 import { getServerSession } from "next-auth/next";
@@ -130,11 +131,6 @@ export default async function handle(
         select: {
           id: true,
           advancedExcelEnabled: true,
-          versions: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-            select: { versionNumber: true },
-          },
         },
       });
 
@@ -142,35 +138,36 @@ export default async function handle(
         return res.status(404).json({ error: "Document not found" });
       }
 
-      // create a new document version
-      const currentVersionNumber = document?.versions
-        ? document.versions[0].versionNumber
-        : 1;
-      const version = await prisma.documentVersion.create({
-        data: {
-          documentId: documentId,
-          file: url,
-          originalFile: url,
-          type: type,
-          storageType,
-          numPages: document?.advancedExcelEnabled ? 1 : numPages,
-          isPrimary: true,
-          versionNumber: currentVersionNumber + 1,
-          contentType,
-          fileSize,
+      const version = await prisma.$transaction(
+        async (tx) => {
+          const previous = await tx.documentVersion.findFirst({
+            where: { documentId, document: { teamId } },
+            orderBy: { versionNumber: "desc" },
+            select: { versionNumber: true },
+          });
+          await tx.documentVersion.updateMany({
+            where: { documentId, document: { teamId }, isPrimary: true },
+            data: { isPrimary: false },
+          });
+          const created = await tx.documentVersion.create({
+            data: {
+              documentId,
+              file: url,
+              originalFile: url,
+              type,
+              storageType,
+              numPages: document.advancedExcelEnabled ? 1 : numPages,
+              isPrimary: true,
+              versionNumber: (previous?.versionNumber ?? 0) + 1,
+              contentType,
+              fileSize,
+            },
+          });
+          await recordAuditVersionChange(tx, teamId, documentId, created.id);
+          return created;
         },
-      });
-
-      // turn off isPrimary flag for all other versions
-      await prisma.documentVersion.updateMany({
-        where: {
-          documentId: documentId,
-          id: { not: version.id },
-        },
-        data: {
-          isPrimary: false,
-        },
-      });
+        { isolationLevel: "Serializable" },
+      );
 
       const isDownloadOnlyByExtension =
         /\.(log|err|prj|jgw|tif|tiff|ecw|bak)$/i.test(url);

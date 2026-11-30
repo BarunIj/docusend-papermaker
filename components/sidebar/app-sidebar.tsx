@@ -10,6 +10,7 @@ import { TeamContextType, initialState, useTeam } from "@/context/team-context";
 import { PlanEnum } from "@/ee/stripe/constants";
 import Cookies from "js-cookie";
 import {
+  BarChart3Icon,
   BrushIcon,
   CogIcon,
   ContactIcon,
@@ -142,6 +143,12 @@ export function AppSidebarContent() {
         trigger: "sidebar_visitors",
         plan: PlanEnum.Pro,
         highlightItem: ["visitors"],
+      },
+      {
+        title: "Deal Intelligence",
+        url: "/deal-intelligence",
+        icon: BarChart3Icon,
+        current: router.pathname.includes("/deal-intelligence"),
       },
       {
         title: "Workflows",

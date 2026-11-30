@@ -1,0 +1,28 @@
+VERSION 1
+
+DESCRIPTION >
+    Raw page events for internal deal intelligence. Both document and view scopes
+    must originate from permission-filtered PostgreSQL queries. 10001 rows lets
+    callers detect truncation rather than silently report complete analytics.
+
+NODE endpoint
+SQL >
+    %
+    SELECT
+        id,
+        viewId,
+        documentId,
+        dataroomId,
+        versionNumber,
+        pageNumber,
+        time,
+        duration,
+        bot,
+        ua
+    FROM page_views__v3
+    WHERE documentId IN splitByChar(',', {{ String(documentIds, required=True) }})
+      AND viewId IN splitByChar(',', {{ String(viewIds, required=True) }})
+      AND time >= {{ Int64(since, required=True) }}
+      AND time < {{ Int64(until, required=True) }}
+    ORDER BY time DESC, id DESC
+    LIMIT 10001

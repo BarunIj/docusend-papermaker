@@ -18,7 +18,10 @@
     "stripe:webhook": "pkgx stripe listen --forward-to localhost:3000/api/stripe/webhook",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,mdx}\"",
     "dev:prisma": "npx prisma generate && npx prisma migrate deploy",
-    "generate:openapi": "tsx scripts/generate-openapi.ts"
+    "generate:openapi": "tsx scripts/generate-openapi.ts",
+    "test:intelligence": "tsx --test ee/features/deal-intelligence/tests/*.test.ts ee/features/due-diligence/tests/*.test.ts",
+    "test:intelligence:db": "tsx --test --test-force-exit --test-timeout=60000 ee/features/intelligence/tests/database.test.ts",
+    "worker:due-diligence": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx ee/features/due-diligence/jobs/worker.ts"
   },
   "dependencies": {
     "@ai-sdk/google-vertex": "^4.0.137",

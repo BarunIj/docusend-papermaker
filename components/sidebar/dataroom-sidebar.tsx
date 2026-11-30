@@ -15,6 +15,7 @@ import {
   ChevronRight,
   CogIcon,
   DownloadIcon,
+  FileSearchIcon,
   FolderIcon,
   LinkIcon,
   ListChecksIcon,
@@ -221,6 +222,12 @@ export function DataroomSidebarContent() {
           icon: LogsIcon,
         },
       ],
+    },
+    {
+      title: "Due Diligence",
+      href: `/datarooms/${dataroomId}/due-diligence`,
+      icon: FileSearchIcon,
+      segment: "due-diligence",
     },
     {
       title: "Q&A",

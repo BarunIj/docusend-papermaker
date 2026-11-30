@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useTeam } from "@/context/team-context";
 import { PlanEnum } from "@/ee/stripe/constants";
 import {
+  BarChart3Icon,
   BrushIcon,
   ChevronDownIcon,
   CogIcon,
@@ -132,6 +133,20 @@ export function MobileMoreMenu({ open, onClose }: MobileMoreMenuProps) {
                   Visitors
                 </Link>
               )}
+
+              <Link
+                href="/deal-intelligence"
+                onClick={onClose}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",
+                  router.pathname.includes("deal-intelligence")
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <BarChart3Icon className="h-5 w-5" />
+                Deal Intelligence
+              </Link>
 
               <Link
                 href="/branding"
