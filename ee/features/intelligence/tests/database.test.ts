@@ -197,7 +197,9 @@ test("intelligence runs on migrated PostgreSQL with fixture-only document storag
       newVersionId: replacement.id,
     });
     assert.ok(
-      "comparison" in comparison && comparison.comparison.changes.length > 0,
+      "comparison" in comparison &&
+        comparison.comparison &&
+        comparison.comparison.changes.length > 0,
     );
     const afterReplacement = await auditView(teamId, roomId, auditId);
     assert.equal(
