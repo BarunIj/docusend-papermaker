@@ -152,7 +152,7 @@ For internal readiness checks, `/api/health` must return `status: ok` after exec
 
 Default audit analysis runs locally. Provider requests use only the configured audit's bounded input and return evidence for validation before storing AI-assisted facts. Keep credentials out of test fixtures. Deploy the Trigger.dev tasks for hourly deal refresh and audit recovery every five minutes. For an external scheduler using the authenticated cron route, process continuation cursors when the workspace count exceeds one batch.
 
-## Validation record
+## Initial validation record
 
 Initial environment validation before feature implementation established Node 24.22.3/npm 11, Docker/Compose, PostgreSQL 16.14, a successful direct SQL request, local `papermark` and `papermark_shadow` databases, and working GitHub read access. The existing `playback.verify.ts` and `processing-plan.verify.ts` scripts passed using an isolated `tsx` installation.
 
@@ -184,8 +184,18 @@ Production rollout requires a working application build, authenticated browser v
 - Configure actual provider/storage/email/analytics credentials securely and authorize external AI content processing per workspace. Test those integrations rather than relying on compilation placeholders.
 - Confirm the Papermark EE production license requirement and third-party dependency license obligations.
 - OCR is optional and bounded. Images outside scanned PDFs, password-protected documents, and complex layouts may require separate processing.
-- Document requests are internal drafts. Publishing a viewer request depends on restoring the omitted enterprise Request List modules.
+- An audit creates internal request drafts. Room managers can separately create an assigned viewer request in the restored Request List.
 - Investor outreach remains a draft for human review. External automation covers approved internal reminders and callbacks.
 - Audit exports are PDF and CSV. CSV preserves Unicode that the built-in PDF font cannot represent.
 - Retention currently supports explicit audit deletion. Configure your production retention policy before storing customer documents.
 - Check import budgets and queue latency against the target deployment. Run the scheduler and worker with the intended production timeout and batching settings.
+
+## Standalone checkout repairs
+
+The follow-up repairs restore the missing modules needed to compile the standalone checkout. They include branding and room analytics, assigned Request Lists, confidential-view controls, team token and billing helpers, and conversation and document conversion entry points. PDF redaction can show existing jobs and their status. This checkout still has no redaction processing engine.
+
+Inter is packaged with the application using the locked Fontsource dependency. The repository uses its existing ExcelJS dependency for XLSX and CSV spreadsheet imports and indexing. Convert legacy XLS files to XLSX or CSV before importing them. Builds initialize optional OpenAI, Slack, and passkey integrations only when configured or needed.
+
+The locked package installation succeeded with lifecycle scripts skipped. The native Prisma engine host still returns HTTP 403 in the cloud environment, so normal Prisma generation and migration tooling need access to `binaries.prisma.sh`. Local validation uses the npm-distributed Prisma WASM engine and PostgreSQL adapter against a disposable database. The application's standard Prisma configuration remains in place for deployment.
+
+The source type check and lint passed. The production Next.js build and server smoke test passed using the local WASM Prisma adapter. The health route executed a PostgreSQL query, the login and authentication provider routes responded, and unauthenticated requests to the dashboard and private intelligence APIs were redirected or rejected as appropriate. The 80 intelligence tests, PostgreSQL integration fixture, and 17 focused repair tests passed. External S3, Slack, email, Stripe, and Trigger jobs require configured providers. Office conversion requires LibreOffice on the worker and still needs a live run with representative files.
