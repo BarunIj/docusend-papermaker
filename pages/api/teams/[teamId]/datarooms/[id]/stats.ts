@@ -1,149 +1,106 @@
-import { NextApiRequest, NextApiResponse } from "next";
-
-import { View } from "@prisma/client";
-import { getServerSession } from "next-auth/next";
-
-import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
+import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { getTotalDataroomDuration } from "@/lib/tinybird";
-import { CustomUser } from "@/lib/types";
 
-import { authOptions } from "../../../../auth/[...nextauth]";
+export const config = { maxDuration: 120 };
 
-export const config = {
-  maxDuration: 120,
-};
-
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
-  if (req.method === "GET") {
-    // GET /api/teams/:teamId/documents/:id/stats
-    const session = await getServerSession(req, res, authOptions);
-    if (!session) {
-      return res.status(401).end("Unauthorized");
+export default withTeamApi(
+  async ({ req, res, teamId }) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    if (req.method !== "GET") {
+      res.setHeader("Allow", "GET");
+      return res.status(405).json({ error: "Method not allowed" });
     }
-
-    const {
-      teamId,
-      id: dataroomId,
-      excludeTeamMembers,
-    } = req.query as {
-      teamId: string;
-      id: string;
-      excludeTeamMembers?: string;
-    };
-
-    const userId = (session.user as CustomUser).id;
-
-    // Scoped members may only read stats for their assigned rooms.
-    if (await enforceDataroomMemberScope({ userId, teamId, dataroomId, res })) {
-      return;
+    const { id: dataroomId, excludeTeamMembers } = req.query;
+    if (
+      typeof dataroomId !== "string" ||
+      !dataroomId ||
+      dataroomId.length > 128
+    ) {
+      return res.status(400).json({ error: "Invalid room identifier" });
     }
 
     try {
-      // Check if the user is part of the team
-      const team = await prisma.team.findUnique({
-        where: {
-          id: teamId,
-          users: {
-            some: {
-              userId: userId,
-            },
+      const room = await prisma.dataroom.findFirst({
+        where: { id: dataroomId, teamId },
+        select: { id: true },
+      });
+      if (!room) return res.status(404).json({ error: "Data room not found" });
+
+      const [views, members] = await Promise.all([
+        prisma.view.findMany({
+          where: {
+            dataroomId,
+            isArchived: false,
+            OR: [
+              { teamId },
+              {
+                teamId: null,
+                link: { OR: [{ teamId }, { teamId: null, dataroomId }] },
+              },
+            ],
           },
-        },
-      });
-
-      if (!team) {
-        return res.status(401).end("Unauthorized");
-      }
-
-      const dataroom = await prisma.dataroom.findUnique({
-        where: {
-          id: dataroomId,
-          teamId,
-        },
-        include: {
-          views: true,
-        },
-      });
-
-      if (!dataroom) {
-        return res.status(404).end("Dataroom not found");
-      }
-
-      const users = await prisma.user.findMany({
-        where: {
-          teams: {
-            some: {
-              teamId: teamId,
-            },
+          select: {
+            id: true,
+            viewedAt: true,
+            viewType: true,
+            viewerEmail: true,
           },
-        },
-        select: {
-          email: true,
-        },
-      });
+        }),
+        excludeTeamMembers === "true"
+          ? prisma.user.findMany({
+              where: { teams: { some: { teamId } } },
+              select: { email: true },
+            })
+          : [],
+      ]);
+      const memberEmails = new Set(
+        members.flatMap(({ email }) => (email ? [email.toLowerCase()] : [])),
+      );
+      const visible = views.filter(
+        ({ viewerEmail }) =>
+          !viewerEmail || !memberEmails.has(viewerEmail.toLowerCase()),
+      );
+      const dataroomViews = visible
+        .filter(({ viewType }) => viewType === "DATAROOM_VIEW")
+        .map(({ id, viewedAt }) => ({ id, viewedAt }));
+      const documentViews = visible
+        .filter(({ viewType }) => viewType === "DOCUMENT_VIEW")
+        .map(({ id, viewedAt }) => ({ id, viewedAt }));
 
-      const views = dataroom.views;
-
-      // if there are no views, return an empty array
-      if (!views) {
-        return res.status(200).json({
-          views: [],
-          duration: { data: [] },
-          total_duration: 0,
-          avgCompletionRate: 0,
-        });
+      let duration: { viewId: string; sum_duration: number }[] = [];
+      let total_duration: number | null = documentViews.length ? null : 0;
+      if (documentViews.length && process.env.TINYBIRD_TOKEN) {
+        try {
+          const documentViewIds = new Set(documentViews.map(({ id }) => id));
+          const result = await getTotalDataroomDuration({
+            dataroomId,
+            excludedViewIds: [],
+            excludedLinkIds: [],
+            since: 0,
+          });
+          duration = result.data.filter(
+            ({ viewId, sum_duration }) =>
+              documentViewIds.has(viewId) &&
+              Number.isFinite(sum_duration) &&
+              sum_duration >= 0,
+          );
+          total_duration = duration.reduce(
+            (total, { sum_duration }) => total + sum_duration,
+            0,
+          );
+        } catch {
+          // Analytics provider outages should not hide the recorded visit counts.
+        }
       }
 
-      const dataroomViews = views.filter(
-        (view) => view.viewType === "DATAROOM_VIEW",
-      );
-      const documentViews = views.filter(
-        (view) => view.viewType === "DOCUMENT_VIEW",
-      );
-
-      // exclude views from the team's members
-      let excludedViews: View[] = [];
-      if (excludeTeamMembers) {
-        excludedViews = documentViews.filter((view) => {
-          return users.some((user) => user.email === view.viewerEmail);
-        });
-      }
-
-      const filteredViews = documentViews.filter(
-        (view) => !excludedViews.map((view) => view.id).includes(view.id),
-      );
-
-      const duration = await getTotalDataroomDuration({
-        dataroomId: dataroomId,
-        excludedLinkIds: [],
-        excludedViewIds: excludedViews.map((view) => view.id),
-        since: 0,
-      });
-
-      const total_duration = duration.data.reduce(
-        (totalDuration, data) => totalDuration + data.sum_duration,
-        0,
-      );
-
-      const stats = {
-        dataroomViews: dataroomViews,
-        documentViews: documentViews,
-        duration: duration.data,
-        total_duration,
-      };
-
-      return res.status(200).json(stats);
+      return res
+        .status(200)
+        .json({ dataroomViews, documentViews, duration, total_duration });
     } catch (error) {
       errorhandler(error, res);
     }
-  } else {
-    // We only allow GET requests
-    res.setHeader("Allow", ["GET"]);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+  },
+  { requiredPermissions: ["analytics.read"], dataroomParam: "id" },
+);

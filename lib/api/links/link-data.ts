@@ -869,7 +869,7 @@ async function processLinkData(
         metaImage: link.metaImage,
         metaFavicon: link.metaFavicon,
       },
-      teamBrand: inheritTeamBrand ? teamBrandLp : null,
+      teamBrand: teamBrandLp,
       dataroomBrand: inheritTeamBrand ? null : dataroomBrandLp,
       defaultTitle,
     });

@@ -1,4 +1,8 @@
 import { stripeInstance } from "..";
+import {
+  readSubscriptionDiscount,
+  readSubscriptionPeriod,
+} from "../subscription-shapes";
 
 export interface SubscriptionDiscount {
   couponId: string;
@@ -20,25 +24,16 @@ export default async function getSubscriptionItem(
   });
   const subscriptionItem = subscription.items.data[0];
 
-  // Extract discount information if available
-  let discount: SubscriptionDiscount | null = null;
-  if (subscription.discount && subscription.discount.coupon) {
-    const coupon = subscription.discount.coupon;
-    discount = {
-      couponId: coupon.id,
-      percentOff: coupon.percent_off || undefined,
-      amountOff: coupon.amount_off || undefined,
-      duration: coupon.duration,
-      durationInMonths: coupon.duration_in_months || undefined,
-      valid: coupon.valid,
-      end: subscription.discount.end || undefined,
-    };
-  }
+  if (!subscriptionItem)
+    throw new Error("Stripe subscription has no line items");
+  const { start, end } = readSubscriptionPeriod(subscription, subscriptionItem);
 
   return {
     id: subscriptionItem.id,
-    currentPeriodStart: subscription.current_period_start,
-    currentPeriodEnd: subscription.current_period_end,
-    discount,
+    currency: subscription.currency,
+    recurring: subscriptionItem.price.recurring,
+    currentPeriodStart: start,
+    currentPeriodEnd: end,
+    discount: readSubscriptionDiscount(subscription),
   };
 }

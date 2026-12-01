@@ -32,6 +32,8 @@ export const convertPdfToImageRoute = task({
     const documentVersion = await prisma.documentVersion.findUnique({
       where: {
         id: documentVersionId,
+        documentId,
+        document: { teamId },
       },
       select: {
         file: true,
@@ -47,7 +49,6 @@ export const convertPdfToImageRoute = task({
       throw new AbortTaskRunError("Document version not found");
     }
 
-    logger.info("Document version", { documentVersion });
     updateStatus({ progress: 10, text: "Retrieving file..." });
 
     // 2. get signed url from file with 1-hour expiration for long-running conversions
@@ -56,8 +57,6 @@ export const convertPdfToImageRoute = task({
       data: documentVersion.file,
       expiresIn: ONE_HOUR,
     });
-
-    logger.info("Retrieved signed url", { signedUrl });
 
     if (!signedUrl) {
       logger.error("Failed to get signed url", { payload });
@@ -302,12 +301,10 @@ export const convertPdfToImageRoute = task({
       data: {
         numPages: numPages,
         hasPages: true,
-        isPrimary: true,
       },
       select: {
         id: true,
         hasPages: true,
-        isPrimary: true,
       },
     });
 
@@ -316,21 +313,6 @@ export const convertPdfToImageRoute = task({
       progress: 90,
       text: "Enabling pages...",
     });
-
-    if (versionNumber) {
-      // after all pages are uploaded, update all other versions to be not primary
-      await prisma.documentVersion.updateMany({
-        where: {
-          documentId: documentId,
-          versionNumber: {
-            not: versionNumber,
-          },
-        },
-        data: {
-          isPrimary: false,
-        },
-      });
-    }
 
     logger.info("Revalidating link");
     updateStatus({

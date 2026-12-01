@@ -1,3 +1,5 @@
+import type { Currency } from "./currency";
+
 export enum PlanEnum {
   Pro = "Pro",
   Business = "Business",
@@ -22,6 +24,7 @@ export type PeriodType = "monthly" | "yearly";
 
 export interface Feature {
   id: string;
+  aliasIds?: string[];
   text: string;
   highlight?: boolean;
   tooltip?: string;
@@ -239,6 +242,7 @@ export const BASE_FEATURES: Record<PlanEnum, PlanFeatures> = {
 
 interface FeatureOptions {
   period?: PeriodType;
+  currency?: Currency;
   showHighlighted?: boolean;
   maxFeatures?: number;
   excludeFeatures?: string[];
@@ -253,6 +257,7 @@ export function getPlanFeatures(
 ): PlanFeatures {
   const {
     period = "monthly",
+    currency = "eur",
     showHighlighted = false,
     maxFeatures,
     excludeFeatures = [],
@@ -287,7 +292,7 @@ export function getPlanFeatures(
   features = features.map((feature) => {
     const newFeature = { ...feature };
 
-    if (feature.isUsers) {
+    if (feature.isUsers && currency === "eur") {
       // Use the pricing from the effective plan
       newFeature.tooltip = PLAN_PRICING[effectivePlan].extraUserPrice[period];
     }

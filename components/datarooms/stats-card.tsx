@@ -8,8 +8,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function StatsCard() {
   const { stats, loading, error } = useDataroomStats();
 
-  if (error && error.status === 404) {
-    return <ErrorPage statusCode={404} />;
+  if (error) {
+    if (error.status === 404) return <ErrorPage statusCode={404} />;
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Visit totals could not be loaded.
+      </p>
+    );
   }
 
   if (loading) {
@@ -28,6 +33,8 @@ export default function StatsCard() {
     );
   }
 
+  const duration = stats?.total_duration;
+  const seconds = duration == null ? null : Math.round(duration / 1000);
   const statistics = [
     {
       name: "Number of views",
@@ -45,21 +52,17 @@ export default function StatsCard() {
       name: "Total time spent",
       shortName: "Time",
       value:
-        stats?.total_duration == null
-          ? "46"
-          : stats?.total_duration < 60000
-            ? `${Math.round(stats?.total_duration / 1000)}`
-            : `${Math.floor(stats?.total_duration / 60000)}:${
-                Math.round((stats?.total_duration % 60000) / 1000) < 10
-                  ? `0${Math.round((stats?.total_duration % 60000) / 1000)}`
-                  : Math.round((stats?.total_duration % 60000) / 1000)
-              }`,
-      unit: stats?.total_duration! < 60000 ? "seconds" : "minutes",
+        seconds == null
+          ? "Unavailable"
+          : seconds < 60
+            ? seconds.toString()
+            : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+      unit: seconds == null ? undefined : seconds < 60 ? "seconds" : "minutes",
       active: true,
     },
   ];
 
-  return stats && stats.dataroomViews.length > 0 ? (
+  return stats ? (
     <div className="grid grid-cols-3 gap-1.5 border-foreground/5 sm:gap-2 lg:gap-3">
       {statistics.map((stat, statIdx) => (
         <StatsElement key={statIdx} stat={stat} statIdx={statIdx} />

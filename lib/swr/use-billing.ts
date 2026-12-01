@@ -32,7 +32,7 @@ type PlanResponse = {
   cancelledAt: Date | null;
   trialEndsAt: Date | null;
   isCustomer: boolean;
-  subscriptionCycle: "monthly" | "yearly";
+  subscriptionCycle: "monthly" | "yearly" | null;
   discount: SubscriptionDiscount | null;
 };
 

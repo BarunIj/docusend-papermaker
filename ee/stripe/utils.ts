@@ -102,7 +102,21 @@ export function isUpgradedCustomer(
   return isUpgradedUser;
 }
 
-export const PLANS = [
+type PlanPrice = {
+  amount: number;
+  amountUsd?: number;
+  unitPrice: number;
+  priceIds: Record<"test" | "production", Record<"old" | "new", string>>;
+};
+
+type Plan = {
+  name: string;
+  slug: "pro" | "business" | "datarooms" | "datarooms-plus" | "datarooms-premium" | "datarooms-unlimited";
+  minQuantity: number;
+  price: Record<"monthly" | "yearly", PlanPrice>;
+};
+
+export const PLANS: Plan[] = [
   {
     name: "Pro",
     slug: "pro",

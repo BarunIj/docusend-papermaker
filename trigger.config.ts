@@ -1,4 +1,4 @@
-import { ffmpeg } from "@trigger.dev/build/extensions/core";
+import { aptGet, ffmpeg } from "@trigger.dev/build/extensions/core";
 import { prismaExtension } from "@trigger.dev/build/extensions/prisma";
 import { pythonExtension } from "@trigger.dev/python/extension";
 import { defineConfig, timeout } from "@trigger.dev/sdk";
@@ -25,6 +25,13 @@ export default defineConfig({
         schema: "prisma/schema/schema.prisma",
       }),
       ffmpeg(),
+      aptGet({
+        packages: [
+          "libreoffice-core",
+          "libreoffice-writer",
+          "libreoffice-impress",
+        ],
+      }),
       pythonExtension({
         scripts: ["./**/*.py"],
       }),

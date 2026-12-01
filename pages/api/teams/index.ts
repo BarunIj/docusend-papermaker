@@ -10,6 +10,7 @@ import {
   DATAROOMS_UNLIMITED_PLAN_LIMITS,
 } from "@/ee/limits/constants";
 import { getServerSession } from "next-auth";
+import { z } from "zod";
 
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
@@ -17,6 +18,9 @@ import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 
 import { authOptions } from "../auth/[...nextauth]";
+
+const createTeamBody = z.object({ team: z.string().trim().min(1).max(128) });
+class PremiumTeamLimitError extends Error {}
 
 export default async function handle(
   req: NextApiRequest,
@@ -99,61 +103,73 @@ export default async function handle(
       return res.status(401).end("Unauthorized");
     }
 
-    const { team } = req.body;
+    const body = createTeamBody.safeParse(req.body);
+    if (!body.success) {
+      return res
+        .status(400)
+        .json({ error: "A team name of 1–128 characters is required." });
+    }
+    const { team } = body.data;
 
     const user = session.user as CustomUser;
 
     try {
-      const grantUnlimited = await canCreateUnlimitedTeam(user.id);
+      const newTeam = await prisma.$transaction(
+        async (tx) => {
+          const grantUnlimited = await canCreateUnlimitedTeam(user.id, tx);
+          const premiumEligibility = grantUnlimited
+            ? null
+            : await getPremiumTeamEligibility(user.id, tx);
+          if (
+            premiumEligibility?.isPremiumAdmin &&
+            !premiumEligibility.canCreate
+          ) {
+            throw new PremiumTeamLimitError();
+          }
 
-      // Datarooms-premium admins can provision their own teams (same
-      // principle as datarooms-unlimited), but are capped at
-      // PREMIUM_TEAM_LIMIT teams. Unlimited takes precedence.
-      const premiumEligibility = grantUnlimited
-        ? null
-        : await getPremiumTeamEligibility(user.id);
+          return tx.team.create({
+            data: {
+              name: team,
+              ...(grantUnlimited
+                ? {
+                    plan: "datarooms-unlimited",
+                    limits: structuredClone(DATAROOMS_UNLIMITED_PLAN_LIMITS),
+                  }
+                : premiumEligibility?.canCreate
+                  ? {
+                      plan: "datarooms-premium",
+                      limits: structuredClone(DATAROOMS_PREMIUM_PLAN_LIMITS),
+                    }
+                  : {}),
+              users: {
+                create: { userId: user.id, role: "ADMIN" },
+              },
+            },
+            include: { users: true },
+          });
+        },
+        { isolationLevel: "Serializable" },
+      );
 
-      if (
-        premiumEligibility?.isPremiumAdmin &&
-        !premiumEligibility.canCreate
-      ) {
+      return res.status(201).json(newTeam);
+    } catch (error) {
+      if (error instanceof PremiumTeamLimitError) {
         return res
           .status(403)
           .json(
             `You have reached the limit of ${PREMIUM_TEAM_LIMIT} teams for your plan.`,
           );
       }
-
-      const grantPremium = premiumEligibility?.canCreate ?? false;
-
-      const newTeam = await prisma.team.create({
-        data: {
-          name: team,
-          ...(grantUnlimited
-            ? {
-                plan: "datarooms-unlimited",
-                limits: structuredClone(DATAROOMS_UNLIMITED_PLAN_LIMITS),
-              }
-            : grantPremium
-              ? {
-                  plan: "datarooms-premium",
-                  limits: structuredClone(DATAROOMS_PREMIUM_PLAN_LIMITS),
-                }
-              : {}),
-          users: {
-            create: {
-              userId: user.id,
-              role: "ADMIN",
-            },
-          },
-        },
-        include: {
-          users: true,
-        },
-      });
-
-      return res.status(201).json(newTeam);
-    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "P2034"
+      ) {
+        return res
+          .status(409)
+          .json({ error: "Team membership changed. Please try again." });
+      }
       log({
         message: `Failed to create team "${team}" for user: _${user.id}_. \n\n*Error*: \n\n ${error}`,
         type: "error",

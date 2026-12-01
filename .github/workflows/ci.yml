@@ -84,6 +84,17 @@ jobs:
           npm exec -- tsx lib/video-analytics/playback.verify.ts
           npm exec -- tsx lib/video/processing-plan.verify.ts
 
+      - name: Verify repaired spreadsheet, branding, billing, and access behavior
+        run: >-
+          npm exec -- tsx --test
+          lib/sheet/parse-workbook.verify.ts
+          lib/dataroom/index-generator.test.ts
+          lib/api/auth/restricted-tokens.test.ts
+          lib/oauth/scopes.test.ts
+          ee/stripe/subscription-shapes.test.ts
+          ee/features/branding/lib/branding.test.ts
+          ee/features/request-lists/lib/verified-upload.test.ts
+
       - name: Test deal intelligence and due diligence
         run: npm run test:intelligence
 

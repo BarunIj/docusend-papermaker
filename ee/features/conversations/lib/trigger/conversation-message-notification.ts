@@ -270,3 +270,31 @@ export const sendConversationTeamMemberNotificationTask = task({
     return;
   },
 });
+
+export const sendConversationMentionNotificationTask = task({
+  id: "send-conversation-mention-notification",
+  retry: { maxAttempts: 3 },
+  run: async (payload: import("../mention-payload").MentionPayload) => {
+    const base = process.env.NEXT_PUBLIC_BASE_URL;
+    const key = process.env.INTERNAL_API_KEY;
+    if (!base || !key)
+      throw new Error("Mention notification service is not configured.");
+    const response = await fetch(
+      new URL("/api/jobs/send-conversation-mention-notification", base),
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (response.status !== 404 && !response.ok) {
+      throw new Error(
+        `Mention notification failed with status ${response.status}.`,
+      );
+    }
+  },
+});

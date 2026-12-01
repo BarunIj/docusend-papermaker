@@ -40,11 +40,9 @@ function isSpreadsheet(file: File): boolean {
   const name = file.name.toLowerCase();
   return (
     name.endsWith(".xlsx") ||
-    name.endsWith(".xls") ||
     name.endsWith(".csv") ||
     file.type ===
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-    file.type === "application/vnd.ms-excel" ||
     file.type === "text/csv"
   );
 }
@@ -127,7 +125,7 @@ export function ImportFoldersModal({
     setSkipped([]);
 
     if (!isSpreadsheet(file)) {
-      setParseError("Please choose an .xlsx, .xls, or .csv file.");
+      setParseError("Please choose an .xlsx or .csv file.");
       return;
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -297,7 +295,7 @@ export function ImportFoldersModal({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             className="hidden"
             onChange={(event) => {
               void handleFile(event.target.files?.[0]);
@@ -337,7 +335,7 @@ export function ImportFoldersModal({
                     Click to choose a file
                   </span>
                   <span className="ml-1 text-muted-foreground">
-                    or drag &amp; drop (.xlsx, .xls, .csv — max 5 MB)
+                    or drag &amp; drop (.xlsx, .csv — max 5 MB)
                   </span>
                 </>
               )}

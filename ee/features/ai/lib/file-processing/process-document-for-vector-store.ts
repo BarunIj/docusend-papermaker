@@ -1,9 +1,9 @@
-import { openai } from "@/ee/features/ai/lib/models/openai";
 import { DocumentStorageType } from "@prisma/client";
 import { toFile } from "openai";
 import path from "path";
 
 import { getFile } from "@/lib/files/get-file";
+import { getOpenAI } from "@/lib/openai";
 
 /**
  * Process a document and prepare it for vector store upload
@@ -38,7 +38,7 @@ export async function processDocumentForVectorStore(
     // const buffer = await response.arrayBuffer();
     const file = await toFile(response, fileName, { type: "application/pdf" });
 
-    const fileResponse = await openai.files.create({
+    const fileResponse = await getOpenAI().files.create({
       file,
       purpose: "assistants",
     });

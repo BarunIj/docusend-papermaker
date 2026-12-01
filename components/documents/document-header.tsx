@@ -70,6 +70,15 @@ import { Input } from "@/components/ui/input";
 
 import PlanBadge from "../billing/plan-badge";
 import { UpgradePlanModal } from "../billing/upgrade-plan-modal";
+import AdvancedSheet from "../shared/icons/advanced-sheet";
+import PortraitLandscape from "../shared/icons/portrait-landscape";
+import LoadingSpinner from "../ui/loading-spinner";
+import { ButtonTooltip } from "../ui/tooltip";
+import { AddDocumentModal } from "./add-document-modal";
+import { AddToDataroomModal } from "./add-document-to-dataroom-modal";
+import AlertBanner from "./alert";
+import { ExportVisitsModal } from "./export-visits-modal";
+import { MoveToFolderModal } from "./move-folder-modal";
 
 // Redaction dialogs are only opened on demand from the 3-dot menu. Dynamic
 // imports keep their (lucide + radix + feature code) off the document-page
@@ -81,22 +90,6 @@ const RedactionJobsDialog = dynamic(
     ),
   { ssr: false },
 );
-const RedactionConfigDialog = dynamic(
-  () =>
-    import("@/ee/features/redaction/components/redaction-config-dialog").then(
-      (mod) => ({ default: mod.RedactionConfigDialog }),
-    ),
-  { ssr: false },
-);
-import AdvancedSheet from "../shared/icons/advanced-sheet";
-import PortraitLandscape from "../shared/icons/portrait-landscape";
-import LoadingSpinner from "../ui/loading-spinner";
-import { ButtonTooltip } from "../ui/tooltip";
-import { AddDocumentModal } from "./add-document-modal";
-import { AddToDataroomModal } from "./add-document-to-dataroom-modal";
-import AlertBanner from "./alert";
-import { ExportVisitsModal } from "./export-visits-modal";
-import { MoveToFolderModal } from "./move-folder-modal";
 
 export default function DocumentHeader({
   prismaDocument,
@@ -145,7 +138,6 @@ export default function DocumentHeader({
   const [addDocumentVersion, setAddDocumentVersion] = useState<boolean>(false);
   const [openAddDocModal, setOpenAddDocModal] = useState<boolean>(false);
   const [redactionJobsOpen, setRedactionJobsOpen] = useState<boolean>(false);
-  const [redactionConfigOpen, setRedactionConfigOpen] = useState<boolean>(false);
   const [planModalOpen, setPlanModalOpen] = useState<boolean>(false);
   const [planModalTrigger, setPlanModalTrigger] = useState<string>("");
   const [selectedPlan, setSelectedPlan] = useState<PlanEnum>(PlanEnum.Pro);
@@ -1287,26 +1279,15 @@ export default function DocumentHeader({
         vectorStoreFileId={primaryVersion.vectorStoreFileId}
       />
 
-      {isRedactionEnabled && primaryVersion.type === "pdf" ? (
-        <>
-          {redactionJobsOpen ? (
-            <RedactionJobsDialog
-              open={redactionJobsOpen}
-              onOpenChange={setRedactionJobsOpen}
-              documentId={prismaDocument.id}
-              documentName={prismaDocument.name}
-              onStartNew={() => setRedactionConfigOpen(true)}
-            />
-          ) : null}
-          {redactionConfigOpen ? (
-            <RedactionConfigDialog
-              open={redactionConfigOpen}
-              onOpenChange={setRedactionConfigOpen}
-              documentId={prismaDocument.id}
-              documentName={prismaDocument.name}
-            />
-          ) : null}
-        </>
+      {isRedactionEnabled &&
+      primaryVersion.type === "pdf" &&
+      redactionJobsOpen ? (
+        <RedactionJobsDialog
+          open={redactionJobsOpen}
+          onOpenChange={setRedactionJobsOpen}
+          documentId={prismaDocument.id}
+          documentName={prismaDocument.name}
+        />
       ) : null}
     </header>
   );

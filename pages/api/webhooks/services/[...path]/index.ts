@@ -7,6 +7,7 @@ import { put } from "@vercel/blob";
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 
+import { canUseRestrictedToken } from "@/lib/api/auth/restricted-tokens";
 import { hashToken } from "@/lib/api/auth/token";
 import { onDataroomDocumentsAttached } from "@/lib/dataroom/apply-default-permissions";
 import {
@@ -16,6 +17,7 @@ import {
 import { putFileServer } from "@/lib/files/put-file-server";
 import { newId } from "@/lib/id-helper";
 import { extractTeamId, isValidWebhookId } from "@/lib/incoming-webhooks";
+import { type GranularScope, tokenHasScope } from "@/lib/oauth/scopes";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import {
@@ -44,8 +46,7 @@ export const config = {
 
 const MAX_WEBHOOK_FILE_BYTES = 100 * 1024 * 1024;
 const API_DOCS_URL = "https://www.papermark.com/docs/api";
-const LEGACY_API_NOTICE =
-  `This endpoint is deprecated; use the v1 API: ${API_DOCS_URL}`;
+const LEGACY_API_NOTICE = `This endpoint is deprecated; use the v1 API: ${API_DOCS_URL}`;
 
 // Define a common link schema to reuse
 const LinkSchema = z.object({
@@ -143,6 +144,18 @@ const RequestBodySchema = z.discriminatedUnion("resourceType", [
   DataroomCreateSchema,
 ]);
 
+const resourceScopes: Record<
+  z.infer<typeof RequestBodySchema>["resourceType"],
+  GranularScope
+> = {
+  "document.create": "documents.write",
+  "document.update": "documents.write",
+  "link.create": "links.write",
+  "link.update": "links.write",
+  "links.get": "links.read",
+  "dataroom.create": "datarooms.write",
+};
+
 export default async function incomingWebhookHandler(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -177,10 +190,18 @@ export default async function incomingWebhookHandler(
   // Look up token in database
   const restrictedToken = await prisma.restrictedToken.findUnique({
     where: { hashedKey: hashedToken },
-    select: { teamId: true, rateLimit: true },
+    select: {
+      teamId: true,
+      userId: true,
+      rateLimit: true,
+      mode: true,
+      expires: true,
+      subjectType: true,
+      scopes: true,
+    },
   });
 
-  if (!restrictedToken) {
+  if (!restrictedToken || !(await canUseRestrictedToken(restrictedToken))) {
     return res.status(401).json({ error: "Invalid token" });
   }
 
@@ -247,6 +268,22 @@ export default async function incomingWebhookHandler(
     }
 
     const validatedData = validationResult.data;
+    const requiresLinkScope =
+      (validatedData.resourceType === "document.create" ||
+        validatedData.resourceType === "dataroom.create") &&
+      validatedData.createLink;
+    if (
+      !tokenHasScope(
+        restrictedToken.scopes,
+        resourceScopes[validatedData.resourceType],
+      ) ||
+      (requiresLinkScope &&
+        !tokenHasScope(restrictedToken.scopes, "links.write"))
+    ) {
+      return res
+        .status(403)
+        .json({ error: "This token lacks a required scope." });
+    }
 
     // Handle different resource types
     if (validatedData.resourceType === "document.create") {

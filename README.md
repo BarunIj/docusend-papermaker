@@ -83,7 +83,9 @@ cp .env.example .env
 ```
 
 Set `POSTGRES_PRISMA_URL` and `POSTGRES_PRISMA_URL_NON_POOLING` to your database
-connection strings. Generate a local `NEXTAUTH_SECRET` with `openssl rand -base64 32`.
+connection strings. Set `POSTGRES_PRISMA_SHADOW_URL` to a separate development
+database before creating migrations with Prisma. Generate a local
+`NEXTAUTH_SECRET` with `openssl rand -base64 32`.
 Keep `NEXTAUTH_URL` and `NEXT_PUBLIC_BASE_URL` at `http://localhost:3000` for local
 development. Set `NEXT_PUBLIC_WEBHOOK_BASE_HOST=webhooks.localhost`. Configure an
 authentication provider and the storage credentials you intend to use. Document

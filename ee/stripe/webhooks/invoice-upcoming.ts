@@ -5,6 +5,8 @@ import Stripe from "stripe";
 
 import { log } from "@/lib/utils";
 
+import { isYearlyInvoiceLine } from "../subscription-shapes";
+
 export async function invoiceUpcoming(
   event: Stripe.Event,
   res: NextApiResponse,
@@ -23,16 +25,7 @@ export async function invoiceUpcoming(
   }
 
   // Check if this is a yearly subscription
-  const hasYearlyPlan = lineItems.some((item) => {
-    if (item.price && item.price.recurring) {
-      return (
-        item.price.recurring.interval === "year" ||
-        (item.price.recurring.interval === "month" &&
-          item.price.recurring.interval_count === 12)
-      );
-    }
-    return false;
-  });
+  const hasYearlyPlan = lineItems.some(isYearlyInvoiceLine);
 
   if (!hasYearlyPlan) {
     await log({

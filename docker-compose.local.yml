@@ -13,6 +13,7 @@ services:
     environment:
       POSTGRES_PRISMA_URL: postgresql://papermark:papermark@db:5432/papermark
       POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@db:5432/papermark
+      POSTGRES_PRISMA_SHADOW_URL: postgresql://papermark:papermark@db:5432/papermark_shadow
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://localhost:3000}
       NEXT_PUBLIC_MARKETING_URL: ${NEXT_PUBLIC_MARKETING_URL:-http://localhost:3000}

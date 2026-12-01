@@ -1,9 +1,8 @@
 import { Metadata } from "next";
-import { Inter } from "next/font/google";
+
+import "@fontsource-variable/inter";
 
 import "@/styles/globals.css";
-
-const inter = Inter({ subsets: ["latin"] });
 
 const data = {
   description:
@@ -47,7 +46,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

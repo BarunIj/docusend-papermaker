@@ -7,9 +7,11 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { tasks } from "@trigger.dev/sdk";
 import { getServerSession } from "next-auth/next";
 
+import { canUseRestrictedToken } from "@/lib/api/auth/restricted-tokens";
 import { hashToken } from "@/lib/api/auth/token";
 import { enforceDocumentMemberScope } from "@/lib/api/rbac/guard";
 import { getFeatureFlags } from "@/lib/featureFlags";
+import { tokenHasScope } from "@/lib/oauth/scopes";
 import prisma from "@/lib/prisma";
 import { processVideo } from "@/lib/trigger/optimize-video-files";
 import { convertPdfToImageRoute } from "@/lib/trigger/pdf-to-image-route";
@@ -36,20 +38,32 @@ export default async function handle(
     let userId: string;
 
     if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "");
+      const token = authHeader.slice("Bearer ".length);
       const hashedToken = hashToken(token);
 
       const restrictedToken = await prisma.restrictedToken.findUnique({
         where: { hashedKey: hashedToken },
-        select: { userId: true, teamId: true },
+        select: {
+          userId: true,
+          teamId: true,
+          mode: true,
+          expires: true,
+          scopes: true,
+          subjectType: true,
+        },
       });
 
-      if (!restrictedToken) {
+      if (
+        !restrictedToken ||
+        restrictedToken.teamId !== teamId ||
+        !(await canUseRestrictedToken(restrictedToken))
+      ) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      if (restrictedToken.teamId !== teamId) {
-        return res.status(401).json({ error: "Unauthorized" });
+      if (!tokenHasScope(restrictedToken.scopes, "documents.write")) {
+        return res
+          .status(403)
+          .json({ error: "This token cannot write documents." });
       }
 
       userId = restrictedToken.userId;
@@ -90,11 +104,7 @@ export default async function handle(
       const team = await prisma.team.findUnique({
         where: {
           id: teamId,
-          users: {
-            some: {
-              userId,
-            },
-          },
+          users: { some: { userId, status: "ACTIVE", blockedAt: null } },
         },
         select: {
           plan: true,

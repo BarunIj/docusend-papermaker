@@ -15,6 +15,27 @@ export interface ParsedCsv {
  * newline. Empty rows are skipped.
  */
 export function parseCsv(text: string): ParsedCsv {
+  const records = parseDelimitedRows(text);
+
+  if (records.length === 0) return { headers: [], rows: [] };
+  const headers = records[0].map((h) => h.trim());
+  const rows: CsvRow[] = [];
+
+  for (const cols of records.slice(1)) {
+    if (cols.length === 0 || (cols.length === 1 && !cols[0].trim())) continue;
+    const record = Object.fromEntries(
+      headers.map((header, index) => [header, (cols[index] ?? "").trim()]),
+    );
+    rows.push(record);
+  }
+  return { headers, rows };
+}
+
+/** Preserve blank rows and positional columns for spreadsheet imports. */
+export function parseDelimitedRows(
+  text: string,
+  delimiter: "," | "\t" = ",",
+): string[][] {
   // Strip BOM if present – Excel exports often include it.
   if (text.charCodeAt(0) === 0xfeff) {
     text = text.slice(1);
@@ -47,7 +68,7 @@ export function parseCsv(text: string): ParsedCsv {
       continue;
     }
 
-    if (char === ",") {
+    if (char === delimiter) {
       row.push(field);
       field = "";
       continue;
@@ -74,29 +95,7 @@ export function parseCsv(text: string): ParsedCsv {
     records.push(row);
   }
 
-  if (records.length === 0) {
-    return { headers: [], rows: [] };
-  }
-
-  const headers = records[0].map((h) => h.trim());
-  const rows: CsvRow[] = [];
-
-  for (let r = 1; r < records.length; r++) {
-    const cols = records[r];
-    // Skip blank lines (a single empty cell).
-    const isEmpty =
-      cols.length === 0 || (cols.length === 1 && cols[0].trim() === "");
-    if (isEmpty) continue;
-
-    const record: CsvRow = {};
-    for (let c = 0; c < headers.length; c++) {
-      const value = (cols[c] ?? "").trim();
-      record[headers[c]] = value;
-    }
-    rows.push(record);
-  }
-
-  return { headers, rows };
+  return records;
 }
 
 /**
@@ -104,7 +103,9 @@ export function parseCsv(text: string): ParsedCsv {
  * Returns undefined when the value is empty/whitespace, allowing the caller
  * to distinguish "not provided" from "false".
  */
-export function parseCsvBoolean(value: string | undefined): boolean | undefined {
+export function parseCsvBoolean(
+  value: string | undefined,
+): boolean | undefined {
   if (value === undefined) return undefined;
   const v = value.trim().toLowerCase();
   if (v === "") return undefined;

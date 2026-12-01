@@ -37,7 +37,6 @@ export default function WebhookSettings() {
   const teamId = teamInfo?.currentTeam?.id;
   const router = useRouter();
   const [name, setName] = useState("");
-  console.log("🚀 ~ WebhookSettings ~ name:", name);
   const [webhookId, setWebhookId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 

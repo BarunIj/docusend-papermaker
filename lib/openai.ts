@@ -1,6 +1,13 @@
 import OpenAI from "openai";
 
-// Create an OpenAI API client (that's edge friendly!)
-export const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || "",
-});
+let client: OpenAI | undefined;
+
+/** Build and non-AI routes do not require provider credentials. */
+export function getOpenAI(): OpenAI {
+  if (!client) {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new Error("OpenAI is not configured");
+    client = new OpenAI({ apiKey });
+  }
+  return client;
+}

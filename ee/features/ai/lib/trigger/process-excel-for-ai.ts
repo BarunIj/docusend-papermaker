@@ -1,11 +1,11 @@
-import { openai } from "@/ee/features/ai/lib/models/openai";
 import { logger, metadata, task } from "@trigger.dev/sdk";
 import path from "path";
-import * as XLSX from "xlsx";
 
 import { getFile } from "@/lib/files/get-file";
 import { putFileServer } from "@/lib/files/put-file-server";
+import { getOpenAI } from "@/lib/openai";
 import prisma from "@/lib/prisma";
+import { type Spreadsheet, parseWorkbook } from "@/lib/sheet/parse-workbook";
 import { processExcelForAIQueue } from "@/lib/trigger/queues";
 
 import type { ProcessFilePayload } from "./types";
@@ -13,57 +13,32 @@ import type { ProcessFilePayload } from "./types";
 /**
  * Convert Excel workbook to Markdown format
  */
-function excelToMarkdown(workbook: XLSX.WorkBook): string {
-  const markdown: string[] = [];
+function excelToMarkdown(workbook: Spreadsheet[]): string {
+  const escape = (value: unknown) =>
+    String(value ?? "")
+      .replaceAll("|", "\\|")
+      .replace(/[\r\n]+/g, " ");
 
-  for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName];
-    if (!sheet) continue;
-
-    // Add sheet header
-    markdown.push(`## ${sheetName}\n`);
-
-    // Convert sheet to array of arrays
-    const data: unknown[][] = XLSX.utils.sheet_to_json(sheet, {
-      header: 1,
-      defval: "",
-    });
-
-    if (data.length === 0) {
-      markdown.push("*Empty sheet*\n");
-      continue;
-    }
-
-    // Get headers (first row)
-    const headers = data[0] as string[];
-    if (!headers || headers.length === 0) continue;
-
-    // Create markdown table header
-    markdown.push(
-      "| " + headers.map((h) => String(h || "")).join(" | ") + " |",
-    );
-    markdown.push("| " + headers.map(() => "---").join(" | ") + " |");
-
-    // Add data rows
-    for (let i = 1; i < data.length; i++) {
-      const row = data[i] as unknown[];
-      if (!row) continue;
-
-      const cells = headers.map((_, idx) => {
-        const cell = row[idx];
-        // Handle different cell types
-        if (cell === null || cell === undefined) return "";
-        if (typeof cell === "object") return JSON.stringify(cell);
-        return String(cell);
-      });
-
-      markdown.push("| " + cells.join(" | ") + " |");
-    }
-
-    markdown.push(""); // Empty line between sheets
-  }
-
-  return markdown.join("\n");
+  return workbook
+    .map(({ name, rows }) => {
+      const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+      const heading = `## ${escape(name)}`;
+      if (!width) return `${heading}\n\n*Empty sheet*`;
+      const line = (row: unknown[]) =>
+        "| " +
+        Array.from({ length: width }, (_, column) => escape(row[column])).join(
+          " | ",
+        ) +
+        " |";
+      return [
+        heading,
+        "",
+        line(rows[0]),
+        line(Array(width).fill("---")),
+        ...rows.slice(1).map(line),
+      ].join("\n");
+    })
+    .join("\n\n");
 }
 
 /**
@@ -123,14 +98,14 @@ export const processExcelForAITask = task({
       throw new Error(`Failed to fetch Excel file: ${response.statusText}`);
     }
 
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const buffer = await response.arrayBuffer();
 
     metadata.set("status", "processing");
     metadata.set("step", "Converting Excel to Markdown...");
     metadata.set("progress", 30);
 
     // Parse Excel file
-    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const workbook = await parseWorkbook(buffer, filePath);
 
     // Convert to markdown
     const markdown = excelToMarkdown(workbook);
@@ -170,7 +145,7 @@ export const processExcelForAITask = task({
     const file = new File([markdownBuffer], `${documentName}.md`, {
       type: "text/markdown",
     });
-    const fileResponse = await openai.files.create({
+    const fileResponse = await getOpenAI().files.create({
       file,
       purpose: "assistants",
     });

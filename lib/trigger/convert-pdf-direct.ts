@@ -148,7 +148,10 @@ export const convertPdfDirectTask = task({
           });
         }
 
-        const scaleFactor = getOptimalScaleFactor(widthInPoints, heightInPoints);
+        const scaleFactor = getOptimalScaleFactor(
+          widthInPoints,
+          heightInPoints,
+        );
         const doc_to_screen = mupdf.Matrix.scale(scaleFactor, scaleFactor);
 
         // Extract links
@@ -208,10 +211,13 @@ export const convertPdfDirectTask = task({
           );
         } catch (error) {
           const reduced = Math.max(1, scaleFactor * 0.5);
-          logger.warn(`Pixmap failed at scale ${scaleFactor}, retrying at ${reduced}`, {
-            pageNumber,
-            error: String(error),
-          });
+          logger.warn(
+            `Pixmap failed at scale ${scaleFactor}, retrying at ${reduced}`,
+            {
+              pageNumber,
+              error: String(error),
+            },
+          );
           const reduced_matrix = mupdf.Matrix.scale(reduced, reduced);
           scaledPixmap = page.toPixmap(
             reduced_matrix,
@@ -314,18 +320,8 @@ export const convertPdfDirectTask = task({
 
     await prisma.documentVersion.update({
       where: { id: documentVersionId },
-      data: { numPages, hasPages: true, isPrimary: true },
+      data: { numPages, hasPages: true },
     });
-
-    if (versionNumber) {
-      await prisma.documentVersion.updateMany({
-        where: {
-          documentId,
-          versionNumber: { not: versionNumber },
-        },
-        data: { isPrimary: false },
-      });
-    }
 
     setProgress({ progress: 95, text: "Revalidating..." });
 

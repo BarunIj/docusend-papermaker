@@ -1,6 +1,6 @@
 import { type Session } from "next-auth";
 
-import hanko from "@/lib/hanko";
+import { requireHankoTenant } from "@/lib/hanko";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
@@ -18,9 +18,10 @@ export async function startServerPasskeyRegistration({
     select: { id: true, name: true },
   });
 
-  const createOptions = await hanko.registration.initialize({
-    userId: user!.id,
-    username: user!.name || user!.id,
+  if (!user) throw new Error("User not found");
+  const createOptions = await requireHankoTenant().registration.initialize({
+    userId: user.id,
+    username: user.name || user.id,
   });
 
   return createOptions;
@@ -37,7 +38,7 @@ export async function finishServerPasskeyRegistration({
 }) {
   if (!session) throw new Error("Not logged in");
 
-  await hanko.registration.finalize(credential);
+  await requireHankoTenant().registration.finalize(credential);
 
   // const sessionUser = session.user as CustomUser;
 

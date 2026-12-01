@@ -23,7 +23,10 @@ export default async function handle(
     const { teamId } = req.query as { teamId: string };
     const userId = (session.user as CustomUser).id;
 
-    const { userToBeDeleted } = req.body;
+    const { userToBeDeleted } = req.body ?? {};
+    if (typeof userToBeDeleted !== "string" || !userToBeDeleted) {
+      return res.status(400).json({ error: "A teammate ID is required." });
+    }
 
     try {
       const userTeam = await prisma.userTeam.findUnique({
@@ -58,7 +61,7 @@ export default async function handle(
         }
       }
 
-      await Promise.all([
+      await prisma.$transaction([
         // update all documents owned by the user to be deleted to be owned by the team
         prisma.document.updateMany({
           where: {

@@ -4,10 +4,11 @@ import { PAUSE_COUPON_ID } from "@/ee/features/billing/cancellation/constants";
 import { sendPauseResumeNotificationTask } from "@/ee/features/billing/cancellation/lib/trigger/pause-resume-notification";
 import { automaticUnpauseTask } from "@/ee/features/billing/cancellation/lib/trigger/unpause-task";
 import { stripeInstance } from "@/ee/stripe";
-import { authOptions } from "@/lib/auth/auth-options";
+import { readSubscriptionPeriod } from "@/ee/stripe/subscription-shapes";
 import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth/next";
 
+import { authOptions } from "@/lib/auth/auth-options";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
@@ -35,7 +36,10 @@ export async function handleRoute(req: NextApiRequest, res: NextApiResponse) {
           id: teamId,
           users: {
             some: {
-              userId: userId,
+              userId,
+              role: { in: ["ADMIN", "MANAGER"] },
+              status: "ACTIVE",
+              blockedAt: null,
             },
           },
         },
@@ -73,7 +77,11 @@ export async function handleRoute(req: NextApiRequest, res: NextApiResponse) {
       // Use the actual current_period_end from Stripe, ensuring pause starts at next billing cycle
       // Never allow retroactive pausing - pauseStartsAt must be in the future
       const now = new Date();
-      const stripePeriodEnd = new Date(subscription.current_period_end * 1000);
+      const { end } = readSubscriptionPeriod(
+        subscription,
+        subscription.items.data[0],
+      );
+      const stripePeriodEnd = new Date(end * 1000);
       const pauseStartsAt = stripePeriodEnd > now ? stripePeriodEnd : now;
 
       const pauseEndsAt = new Date(pauseStartsAt);

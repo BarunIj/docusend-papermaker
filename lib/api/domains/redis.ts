@@ -1,6 +1,16 @@
-import { redis } from "@/lib/redis";
+import { Redis } from "@upstash/redis/cloudflare";
 
 const DOMAIN_REDIRECT_PREFIX = "domain:redirect";
+let domainRedis: Redis | undefined;
+
+function getDomainRedis() {
+  if (domainRedis) return domainRedis;
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  domainRedis = new Redis({ url, token });
+  return domainRedis;
+}
 
 const PLANS_WITH_REDIRECTS = new Set([
   "business",
@@ -22,7 +32,7 @@ export function getRedisKey(domain: string): string {
 export async function getDomainRedirectUrl(
   domain: string,
 ): Promise<string | null> {
-  return redis.get<string>(getRedisKey(domain));
+  return (await getDomainRedis()?.get<string>(getRedisKey(domain))) ?? null;
 }
 
 export async function setDomainRedirectUrl(
@@ -30,6 +40,8 @@ export async function setDomainRedirectUrl(
   redirectUrl: string | null,
 ): Promise<void> {
   const key = getRedisKey(domain);
+  const redis = getDomainRedis();
+  if (!redis) throw new Error("Domain redirects require Redis configuration");
   if (redirectUrl) {
     await redis.set(key, redirectUrl);
   } else {
@@ -38,5 +50,5 @@ export async function setDomainRedirectUrl(
 }
 
 export async function deleteDomainRedirectUrl(domain: string): Promise<void> {
-  await redis.del(getRedisKey(domain));
+  await getDomainRedis()?.del(getRedisKey(domain));
 }

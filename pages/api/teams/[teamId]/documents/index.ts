@@ -5,10 +5,12 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
+import { canUseRestrictedToken } from "@/lib/api/auth/restricted-tokens";
 import { hashToken } from "@/lib/api/auth/token";
-import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { processDocument } from "@/lib/api/documents/process-document";
+import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { errorhandler } from "@/lib/errorHandler";
+import { tokenHasScope } from "@/lib/oauth/scopes";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { log, serializeFileSize } from "@/lib/utils";
@@ -58,7 +60,9 @@ export default async function handle(
       if (isDataroomScopedRole(teamAccess.role)) {
         return res
           .status(403)
-          .json({ error: "You do not have permission to perform this action." });
+          .json({
+            error: "You do not have permission to perform this action.",
+          });
       }
 
       let orderBy: Prisma.DocumentOrderByWithRelationInput;
@@ -370,29 +374,41 @@ export default async function handle(
     // Check for API token first
     const authHeader = req.headers.authorization;
     let userId: string;
-    let token: string | null = null;
+    let tokenScopes: string | null | undefined;
 
     if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.replace("Bearer ", "");
+      const token = authHeader.slice("Bearer ".length);
       const hashedToken = hashToken(token);
 
       // Look up token in database
       const restrictedToken = await prisma.restrictedToken.findUnique({
         where: { hashedKey: hashedToken },
-        select: { userId: true, teamId: true },
+        select: {
+          userId: true,
+          teamId: true,
+          mode: true,
+          expires: true,
+          scopes: true,
+          subjectType: true,
+        },
       });
 
       // Check if token exists
-      if (!restrictedToken) {
+      if (
+        !restrictedToken ||
+        restrictedToken.teamId !== teamId ||
+        !(await canUseRestrictedToken(restrictedToken))
+      ) {
         return res.status(401).json({ error: "Unauthorized" });
       }
-
-      // Check if token is for the correct team
-      if (restrictedToken.teamId !== teamId) {
-        return res.status(401).json({ error: "Unauthorized" });
+      if (!tokenHasScope(restrictedToken.scopes, "documents.write")) {
+        return res
+          .status(403)
+          .json({ error: "This token cannot write documents." });
       }
 
       userId = restrictedToken.userId;
+      tokenScopes = restrictedToken.scopes;
     } else {
       // Fall back to session auth
       const session = await getServerSession(req, res, authOptions);
@@ -430,15 +446,19 @@ export default async function handle(
       fileSize,
     } = validationResult.data;
 
+    if (
+      createLink &&
+      tokenScopes !== undefined &&
+      !tokenHasScope(tokenScopes, "links.write")
+    ) {
+      return res.status(403).json({ error: "This token cannot create links." });
+    }
+
     try {
       const team = await prisma.team.findUnique({
         where: {
           id: teamId,
-          users: {
-            some: {
-              userId,
-            },
-          },
+          users: { some: { userId, status: "ACTIVE", blockedAt: null } },
         },
         select: { plan: true, enableExcelAdvancedMode: true },
       });

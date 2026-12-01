@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-import { isViewerAssigned } from "@/ee/features/request-lists/lib/assignments";
+import { getAssignedUploadTask, resolveRequestListViewer } from "@/ee/features/request-lists/lib/viewer-access";
 import { MultiRegionS3Store } from "@/ee/features/storage/s3-store";
 import { CopyObjectCommand } from "@aws-sdk/client-s3";
 import { Server } from "@tus/server";
@@ -37,7 +37,7 @@ const locker = new RedisLocker({
  * required by an assigned UPLOAD task can be sent even when the link/group does
  * not otherwise allow visitor uploads. Throws when the upload is not permitted.
  */
-async function resolveViewerUploadTeamId(metadata: {
+async function resolveViewerUploadTeamId(req: NextApiRequest, metadata: {
   teamId: string;
   viewerId: string;
   linkId: string;
@@ -50,24 +50,36 @@ async function resolveViewerUploadTeamId(metadata: {
     throw new Error("Unauthorized to access this team");
   }
 
-  const link = await prisma.link.findUnique({
+  const session = await verifyDataroomSessionInPagesRouter(req, linkId, dataroomId);
+  if (!session?.viewerId || session.viewerId !== viewerId) throw new Error("Unauthorized");
+
+  if (taskId) {
+    if (taskId.length > 128) throw new Error("Upload not allowed");
+    const viewer = await resolveRequestListViewer(session);
+    if (!viewer || !await getAssignedUploadTask(viewer, taskId)) throw new Error("Upload not allowed");
+    return viewer.teamId;
+  }
+
+  const link = await prisma.link.findFirst({
     where: {
       id: linkId,
       dataroomId: dataroomId || null,
+      isArchived: false,
+      deletedAt: null,
+      dataroom: { isFrozen: false },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
     },
     select: { teamId: true, enableUpload: true },
   });
 
-  if (!link || !link.teamId) {
+  if (!link?.teamId || !link.enableUpload) {
     throw new Error("Upload not allowed");
   }
 
   const viewer = await prisma.viewer.findUnique({
-    where: { id: viewerId },
+    where: { id: viewerId, views: { some: { id: session.viewId, linkId, dataroomId } } },
     select: {
       teamId: true,
-      email: true,
-      groups: { select: { groupId: true } },
     },
   });
 
@@ -75,53 +87,22 @@ async function resolveViewerUploadTeamId(metadata: {
     throw new Error("Unauthorized to access this team");
   }
 
-  const isTaskUpload = typeof taskId === "string" && taskId.length > 0;
-
-  if (!link.enableUpload) {
-    if (!isTaskUpload) {
-      throw new Error("Upload not allowed");
-    }
-
-    const task = await prisma.task.findFirst({
-      where: { id: taskId, dataroomId },
-      select: {
-        type: true,
-        assignments: {
-          select: {
-            email: true,
-            viewerId: true,
-            groupId: true,
-            linkId: true,
-          },
-        },
-      },
-    });
-
-    const assigned =
-      !!task &&
-      task.type === "UPLOAD" &&
-      isViewerAssigned(task.assignments, {
-        viewerId,
-        email: viewer.email ?? null,
-        linkId,
-        groupIds: new Set(viewer.groups.map((g) => g.groupId)),
-      });
-
-    if (!assigned) {
-      throw new Error("Upload not allowed");
-    }
-  }
-
   return link.teamId;
 }
 
-const tusServer = new Server({
+let datastore: MultiRegionS3Store;
+function getDatastore() {
+  return datastore ?? (datastore = new MultiRegionS3Store());
+}
+
+function createTusServer() {
+  return new Server({
   // `path` needs to match the route declared by the next file router
   path: "/api/file/tus-viewer",
   maxSize: 1024 * 1024 * 1024 * 2, // 2 GiB
   respectForwardedHeaders: true,
   locker,
-  datastore: new MultiRegionS3Store(),
+  datastore: getDatastore(),
   async namingFunction(req, metadata) {
     // Extract viewer data from metadata
     const { teamId, fileName, viewerId, linkId, dataroomId, taskId } =
@@ -137,7 +118,7 @@ const tusServer = new Server({
     // Validate the viewer exists and has permission
     let teamIdToUse: string;
     try {
-      teamIdToUse = await resolveViewerUploadTeamId({
+      teamIdToUse = await resolveViewerUploadTeamId(req as NextApiRequest, {
         teamId,
         viewerId,
         linkId,
@@ -185,7 +166,7 @@ const tusServer = new Server({
 
     // Validate the viewer exists and has permission
     try {
-      await resolveViewerUploadTeamId({
+      await resolveViewerUploadTeamId(req as NextApiRequest, {
         teamId,
         viewerId,
         linkId,
@@ -230,6 +211,14 @@ const tusServer = new Server({
         ContentType: contentType,
         ContentDisposition: contentDisposition,
         MetadataDirective: "REPLACE" as const,
+        ...(metadata.taskId && metadata.viewerId && metadata.linkId && metadata.dataroomId ? {
+          Metadata: {
+            "task-id": metadata.taskId,
+            "viewer-id": metadata.viewerId,
+            "link-id": metadata.linkId,
+            "dataroom-id": metadata.dataroomId,
+          },
+        } : {}),
       };
 
       const copyCommand = new CopyObjectCommand(params);
@@ -275,17 +264,25 @@ const tusServer = new Server({
         dataroomId,
       );
 
-      if (!session) {
+      if (!session?.viewerId || viewerId !== session.viewerId) {
         throw { status_code: 403, body: "Unauthorized" };
       }
-
-      // Optional: Verify that the viewerId in the request matches the session
-      if (viewerId && session.viewerId && viewerId !== session.viewerId) {
-        throw { status_code: 403, body: "Invalid viewer" };
+    } else if (uploadId) {
+      const upload = await getDatastore().getUpload(uploadId);
+      const { linkId, dataroomId, viewerId, teamId, taskId } = upload.metadata ?? {};
+      if (!linkId || !dataroomId || !viewerId || !teamId) throw { status_code: 403, body: "Unauthorized" };
+      try {
+        const authorizedTeam = await resolveViewerUploadTeamId(req as NextApiRequest, { teamId, linkId, dataroomId, viewerId, taskId: taskId ?? undefined });
+        if (!uploadId.startsWith(`${authorizedTeam}/`)) throw new Error("Invalid upload scope");
+      } catch {
+        throw { status_code: 403, body: "Unauthorized" };
       }
     }
   },
 });
+}
+
+let tusServer: ReturnType<typeof createTusServer> | undefined;
 
 // CORS headers to allow custom domains
 const setCorsHeaders = (req: NextApiRequest, res: NextApiResponse) => {
@@ -316,6 +313,11 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
   // Set CORS headers for all requests
   setCorsHeaders(req, res);
 
-  // No session check - authentication is handled via viewer metadata
-  return tusServer.handle(req, res);
+  try {
+    // Storage is needed only for active uploads, not while importing the route.
+    tusServer ??= createTusServer();
+    return tusServer.handle(req, res);
+  } catch {
+    return res.status(503).json({ message: "Upload storage is unavailable." });
+  }
 }

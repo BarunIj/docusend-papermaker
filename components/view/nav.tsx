@@ -139,7 +139,9 @@ export default function Nav({
   } = navData;
 
   const { t } = useTranslation("viewer");
-  const [showConversations, setShowConversations] = useState(false);
+  const [localConversationOpen, setLocalConversationOpen] = useState(false);
+  const showConversations = conversationSidebar?.isOpen ?? localConversationOpen;
+  const setShowConversations = conversationSidebar?.setOpen ?? setLocalConversationOpen;
   const brandColor = brand?.brandColor || "black";
   const navColorPalette = createAdaptiveSurfacePalette(brandColor);
   const resolvedBrandLogo = resolveBrandLogo(brand);

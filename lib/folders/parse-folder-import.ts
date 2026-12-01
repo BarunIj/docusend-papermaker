@@ -1,12 +1,12 @@
 // =============================================================================
-// Dataroom folder import — client-side Excel/CSV parsing (SheetJS).
+// Dataroom folder import — client-side Excel and CSV parsing.
 //
 // Turns a two-column sheet (a hierarchy/outline column + a folder name column)
 // into a flat list of folders with parent references, ready to POST to the
-// bulk folder endpoint. `xlsx` (SheetJS) is imported dynamically so it stays
-// out of the main bundle until a user actually picks a file — the same split
-// the request-list import (ee/features/request-lists/lib/excel.ts) uses.
+// bulk folder endpoint. The workbook reader loads ExcelJS only for Excel files.
 // =============================================================================
+import { parseWorkbook } from "@/lib/sheet/parse-workbook";
+
 import type { BulkFolderRequestItem } from "./create-folder";
 
 /** A single folder parsed from the sheet, ready to preview and submit. */
@@ -103,7 +103,7 @@ function hierarchySegments(raw: string): string[] {
 // --- Parse ------------------------------------------------------------------
 
 /**
- * Parse an uploaded .xlsx/.xls/.csv into a folder tree.
+ * Parse an uploaded .xlsx/.csv into a folder tree.
  *
  * The sheet is expected to have a folder-name column and (optionally) a
  * hierarchy/outline column such as:
@@ -122,31 +122,15 @@ function hierarchySegments(raw: string): string[] {
 export async function parseFoldersFromFile(
   file: File,
 ): Promise<FolderParseResult> {
-  const XLSX = await import("xlsx");
-
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(new Uint8Array(buffer), {
-    type: "array",
-    cellDates: true,
-  });
-
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) {
-    throw new Error("The file does not contain any sheets.");
-  }
-  const worksheet = workbook.Sheets[sheetName];
-
-  // Keep blank rows so skipped-row numbers map back to spreadsheet coordinates.
-  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
-    header: 1,
-    blankrows: true,
-    defval: "",
-  });
+  const [sheet] = await parseWorkbook(await file.arrayBuffer(), file.name);
+  if (!sheet) throw new Error("The file does not contain any sheets.");
+  // Positional rows preserve the original spreadsheet line numbers.
+  const matrix = sheet.rows;
 
   // Tolerate a leading title/subtitle block (like our own template): find the
   // first row that actually contains a recognized "name" column header.
   const headerRowIndex = matrix.findIndex((raw) => {
-    const cells = (raw as unknown[]).map((c) => cellToString(c));
+    const cells = raw.map(cellToString);
     return buildColumnIndex(cells).name !== -1;
   });
 
@@ -156,14 +140,12 @@ export async function parseFoldersFromFile(
     );
   }
 
-  const headers = (matrix[headerRowIndex] as unknown[]).map((h) =>
-    cellToString(h),
-  );
+  const headers = matrix[headerRowIndex].map(cellToString);
   const columns = buildColumnIndex(headers);
 
   const dataRows = matrix.slice(headerRowIndex + 1);
   const contentRowCount = dataRows.reduce((count, raw) => {
-    const cells = raw as unknown[];
+    const cells = raw;
     const name = columns.name === -1 ? "" : cellToString(cells[columns.name]);
     const hierarchy =
       columns.hierarchy === -1 ? "" : cellToString(cells[columns.hierarchy]);
@@ -194,7 +176,7 @@ export async function parseFoldersFromFile(
   const tempIdByCode = new Map<string, string>();
 
   dataRows.forEach((raw, index) => {
-    const cells = raw as unknown[];
+    const cells = raw;
     const at = (i: number) => (i === -1 ? "" : cellToString(cells[i]));
 
     const name = at(columns.name);

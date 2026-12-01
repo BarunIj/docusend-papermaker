@@ -1,8 +1,8 @@
 import { logger, metadata, task } from "@trigger.dev/sdk";
 import path from "path";
 
-import { openai } from "@/ee/features/ai/lib/models/openai";
 import { getFile } from "@/lib/files/get-file";
+import { getOpenAI } from "@/lib/openai";
 import prisma from "@/lib/prisma";
 import { processPdfForAIQueue } from "@/lib/trigger/queues";
 
@@ -17,8 +17,14 @@ export const processPdfForAITask = task({
   retry: { maxAttempts: 3 },
   queue: processPdfForAIQueue,
   run: async (payload: ProcessFilePayload): Promise<{ fileId: string }> => {
-    const { documentId, documentVersionId, teamId, documentName, filePath, storageType } =
-      payload;
+    const {
+      documentId,
+      documentVersionId,
+      teamId,
+      documentName,
+      filePath,
+      storageType,
+    } = payload;
 
     logger.info("Processing PDF for AI", {
       documentId,
@@ -66,7 +72,7 @@ export const processPdfForAITask = task({
 
     // Upload to OpenAI Files
     const file = new File([buffer], fileName, { type: "application/pdf" });
-    const fileResponse = await openai.files.create({
+    const fileResponse = await getOpenAI().files.create({
       file,
       purpose: "assistants",
     });

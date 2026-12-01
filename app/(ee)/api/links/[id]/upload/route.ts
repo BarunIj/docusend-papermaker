@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { isViewerAssigned } from "@/ee/features/request-lists/lib/assignments";
+import { getVerifiedTaskFile } from "@/ee/features/request-lists/lib/verified-upload";
+import {
+  assignmentFields,
+  getAssignedUploadTask,
+  resolveRequestListViewer,
+  viewerTaskScope,
+} from "@/ee/features/request-lists/lib/viewer-access";
 import { runs } from "@trigger.dev/sdk";
 import { waitUntil } from "@vercel/functions";
 
@@ -11,6 +19,8 @@ import { sendDataroomChangeNotificationTask } from "@/lib/trigger/dataroom-chang
 import { sendDataroomUploadNotificationTask } from "@/lib/trigger/dataroom-upload-notification";
 import { supportsAdvancedExcelMode } from "@/lib/utils/get-content-type";
 import { sanitizePlainText } from "@/lib/utils/sanitize-html";
+
+class RequestUploadUnavailable extends Error {}
 
 /**
  * GET /api/links/[id]/upload?dataroomId=xxx
@@ -117,13 +127,21 @@ export async function POST(
   try {
     const linkId = params.id;
     const body = await request.json();
-    const { documentData, dataroomId, folderId } = body as {
+    const { documentData, dataroomId, folderId, taskId } = body as {
       documentData: DocumentData;
       dataroomId: string;
       folderId?: string;
+      taskId?: string;
     };
 
-    if (!linkId || !documentData || !dataroomId) {
+    if (
+      !linkId ||
+      !documentData ||
+      typeof dataroomId !== "string" ||
+      !dataroomId ||
+      (taskId !== undefined &&
+        (typeof taskId !== "string" || !taskId || taskId.length > 128))
+    ) {
       return NextResponse.json(
         { message: "Missing required parameters" },
         { status: 400 },
@@ -171,9 +189,9 @@ export async function POST(
 
     if (
       !link ||
-      !link.enableUpload ||
       link.dataroomId !== dataroomId ||
-      !link.teamId
+      !link.teamId ||
+      (!taskId && !link.enableUpload)
     ) {
       return NextResponse.json(
         { message: "Uploads not allowed for this link" },
@@ -182,6 +200,7 @@ export async function POST(
     }
 
     const { viewerId, viewId } = dataroomSession;
+    const teamId = link.teamId;
 
     // Check if the viewer exists
     const viewer = await prisma.viewer.findUnique({
@@ -222,22 +241,37 @@ export async function POST(
       );
     }
 
+    const requestViewer = taskId
+      ? await resolveRequestListViewer(dataroomSession)
+      : null;
+    const assignedTask =
+      requestViewer && requestViewer.teamId === teamId && taskId
+        ? await getAssignedUploadTask(requestViewer, taskId)
+        : null;
+    if (taskId && !assignedTask) throw new RequestUploadUnavailable();
+
+    const verifiedFile = assignedTask
+      ? await getVerifiedTaskFile(documentData.key, documentData.storageType, {
+          teamId,
+          taskId: assignedTask.id,
+          viewerId,
+          linkId,
+          dataroomId,
+        }).catch(() => null)
+      : null;
+    if (assignedTask && !verifiedFile) throw new RequestUploadUnavailable();
+
+    const uploadData = verifiedFile
+      ? { ...documentData, ...verifiedFile, numPages: undefined }
+      : documentData;
     const updatedDocumentData = {
-      ...documentData,
+      ...uploadData,
       name: sanitizedDocumentName,
       enableExcelAdvancedMode:
-        documentData.supportedFileType === "sheet" &&
+        uploadData.supportedFileType === "sheet" &&
         link.team?.enableExcelAdvancedMode &&
-        supportsAdvancedExcelMode(documentData.contentType),
+        supportsAdvancedExcelMode(uploadData.contentType),
     };
-
-    // 1. Create the document
-    const document = await processDocument({
-      documentData: updatedDocumentData,
-      teamId: link.teamId,
-      teamPlan: link.team?.plan ?? "free",
-      isExternalUpload: true,
-    });
 
     // 2. Resolve the target dataroom folder.
     //
@@ -256,7 +290,14 @@ export async function POST(
 
     let dataroomFolderId: string | null = null;
 
-    if (allowedUploadFolderIds.length === 0) {
+    if (assignedTask?.uploadFolderId) {
+      const destination = await prisma.dataroomFolder.findFirst({
+        where: { id: assignedTask.uploadFolderId, dataroomId },
+        select: { id: true },
+      });
+      if (!destination) throw new RequestUploadUnavailable();
+      dataroomFolderId = destination.id;
+    } else if (allowedUploadFolderIds.length === 0) {
       // No restriction: validate the visitor-chosen folder belongs to this
       // dataroom before using it.
       if (folderId) {
@@ -288,30 +329,155 @@ export async function POST(
       }
     }
 
-    const newDataroomDocument = await prisma.dataroomDocument.create({
-      data: {
-        dataroomId: dataroomId,
-        documentId: document.id,
-        folderId: dataroomFolderId,
-      },
+    const document = await processDocument({
+      documentData: updatedDocumentData,
+      teamId,
+      teamPlan: link.team?.plan ?? "free",
+      isExternalUpload: true,
     });
 
-    // 3. Create the DocumentUpload record to track the upload details
-    await prisma.documentUpload.create({
-      data: {
-        documentId: document.id,
-        viewerId: viewerId,
-        viewId: viewId,
-        linkId: linkId,
-        originalFilename: document.name,
-        fileSize: documentData.fileSize ?? 0,
-        numPages: document.numPages,
-        mimeType: document.contentType,
-        dataroomId: dataroomId,
-        dataroomDocumentId: newDataroomDocument.id,
-        teamId: link.teamId,
-      },
-    });
+    const newDataroomDocument = await prisma
+      .$transaction(
+        async (tx) => {
+          if (assignedTask && requestViewer) {
+            // Resolve the current viewer and group membership in the same
+            // transaction as the status change and attachment.
+            const currentViewer = await tx.viewer.findFirst({
+              where: {
+                id: viewerId,
+                teamId,
+                views: {
+                  some: { id: viewId, linkId, dataroomId, verified: true },
+                },
+              },
+              select: {
+                email: true,
+                groups: {
+                  where: { group: { teamId, dataroomId } },
+                  select: { groupId: true },
+                },
+              },
+            });
+            if (!currentViewer || dataroomSession.expiresAt <= Date.now()) {
+              throw new RequestUploadUnavailable();
+            }
+            const currentContext = {
+              ...requestViewer,
+              email: currentViewer.email,
+              groupIds: new Set(
+                currentViewer.groups.map(({ groupId }) => groupId),
+              ),
+            };
+            const scope = {
+              ...viewerTaskScope(currentContext),
+              id: assignedTask.id,
+              type: "UPLOAD",
+              status: { in: ["OPEN", "IN_PROGRESS"] },
+              uploadFolderId: assignedTask.uploadFolderId,
+              dataroom: {
+                teamId,
+                requestListEnabled: true,
+                isFrozen: false,
+                links: {
+                  some: {
+                    id: linkId,
+                    teamId,
+                    isArchived: false,
+                    deletedAt: null,
+                    OR: [
+                      { expiresAt: null },
+                      { expiresAt: { gt: new Date() } },
+                    ],
+                    uploadFolderIds: { equals: link.uploadFolderIds },
+                  },
+                },
+              },
+            };
+            const task = await tx.task.findFirst({
+              where: scope,
+              select: {
+                status: true,
+                assignments: { select: assignmentFields },
+              },
+            });
+            if (
+              !task ||
+              !isViewerAssigned(task.assignments, currentContext) ||
+              (dataroomFolderId &&
+                !(await tx.dataroomFolder.findFirst({
+                  where: { id: dataroomFolderId, dataroomId },
+                  select: { id: true },
+                }))) ||
+              (await tx.documentUpload.findFirst({
+                where: {
+                  taskId,
+                  teamId,
+                  document: { originalFile: uploadData.key },
+                },
+                select: { id: true },
+              }))
+            ) {
+              throw new RequestUploadUnavailable();
+            }
+            const submitted = await tx.task.updateMany({
+              where: { ...scope, status: task.status },
+              data: { status: "SUBMITTED" },
+            });
+            if (submitted.count !== 1) throw new RequestUploadUnavailable();
+            await tx.taskActivity.create({
+              data: {
+                taskId: assignedTask.id,
+                viewerId,
+                viewId,
+                type: "UPLOADED",
+                fromStatus: task.status,
+                toStatus: "SUBMITTED",
+              },
+            });
+          }
+          const roomDocument = await tx.dataroomDocument.create({
+            data: {
+              dataroomId,
+              documentId: document.id,
+              folderId: dataroomFolderId,
+            },
+          });
+          await tx.documentUpload.create({
+            data: {
+              documentId: document.id,
+              viewerId,
+              viewId,
+              linkId,
+              originalFilename: document.name,
+              fileSize: uploadData.fileSize ?? 0,
+              numPages: document.numPages,
+              mimeType: document.contentType,
+              dataroomId,
+              dataroomDocumentId: roomDocument.id,
+              teamId,
+              taskId: assignedTask?.id,
+            },
+          });
+          return roomDocument;
+        },
+        assignedTask ? { isolationLevel: "Serializable" } : undefined,
+      )
+      .catch(async (error) => {
+        if (assignedTask) {
+          // Remove an unlinked row if permission changed after processing began.
+          await prisma.document.deleteMany({
+            where: {
+              id: document.id,
+              teamId,
+              isExternalUpload: true,
+              datarooms: { none: {} },
+              uploadedDocument: { none: {} },
+              links: { none: {} },
+            },
+          });
+        }
+        throw error;
+      });
 
     // 4. Send upload notification to team if enabled
     if (link.enableNotification) {
@@ -438,6 +604,26 @@ export async function POST(
       },
     });
   } catch (error) {
+    if (error instanceof RequestUploadUnavailable) {
+      return NextResponse.json(
+        {
+          message:
+            "This upload request is no longer available or the file could not be verified.",
+        },
+        { status: 403 },
+      );
+    }
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "P2034"
+    ) {
+      return NextResponse.json(
+        { message: "The request changed. Refresh and try again." },
+        { status: 409 },
+      );
+    }
     console.error("Error uploading document:", error);
     return NextResponse.json(
       { message: "Error uploading document" },

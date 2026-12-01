@@ -1,57 +1,37 @@
-import * as XLSX from "xlsx";
+import { parseWorkbook } from "./parse-workbook";
 
-type RowData = { [key: string]: any };
-type SheetData = {
-  sheetName: string;
-  columnData: string[];
-  rowData: RowData[];
-};
-
-// Custom sort function to sort keys A, B, .. Z, AA, AB, ..
-const customSort = (a: string, b: string) => {
-  if (a.length === b.length) {
-    return a.localeCompare(b);
+function columnCode(column: number): string {
+  let name = "";
+  for (
+    let value = column + 1;
+    value > 0;
+    value = Math.floor((value - 1) / 26)
+  ) {
+    name = String.fromCharCode(65 + ((value - 1) % 26)) + name;
   }
-  return a.length - b.length;
-};
+  return name;
+}
 
-export const parseSheet = async ({ fileUrl }: { fileUrl: string }) => {
+export async function parseSheet({ fileUrl }: { fileUrl: string }) {
   const response = await fetch(fileUrl);
-  const arrayBuffer = await response.arrayBuffer();
-  const data = new Uint8Array(arrayBuffer);
-  const workbook = XLSX.read(data, { type: "array" });
-
-  const result: SheetData[] = [];
-
-  // Iterate through all sheets in the workbook
-  workbook.SheetNames.forEach((sheetName) => {
-    const worksheet = workbook.Sheets[sheetName];
-    const json: RowData[] = XLSX.utils.sheet_to_json(worksheet, {
-      header: "A",
-    });
-
-    // Collect all unique keys from the JSON data
-    const allKeys = Array.from(new Set(json.flatMap(Object.keys)));
-
-    // Sort the keys alphabetically
-    allKeys.sort(customSort);
-
-    // Ensure each row has the same set of keys
-    const normalizedData = json.map((row) => {
-      const normalizedRow: RowData = {};
-      allKeys.forEach((key) => {
-        normalizedRow[key] = row[key] || "";
-      });
-      return normalizedRow;
-    });
-
-    // Store column and row data for the current sheet
-    result.push({
-      sheetName,
-      columnData: allKeys,
-      rowData: normalizedData,
-    });
+  if (!response.ok) throw new Error("The spreadsheet could not be downloaded.");
+  const workbook = await parseWorkbook(
+    await response.arrayBuffer(),
+    fileUrl.split("?")[0],
+  );
+  return workbook.map(({ name, rows }) => {
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    const columnData = Array.from({ length: width }, (_, column) =>
+      columnCode(column),
+    );
+    return {
+      sheetName: name,
+      columnData,
+      rowData: rows.map((row) =>
+        Object.fromEntries(
+          columnData.map((column, index) => [column, row[index] ?? ""]),
+        ),
+      ),
+    };
   });
-
-  return result;
-};
+}

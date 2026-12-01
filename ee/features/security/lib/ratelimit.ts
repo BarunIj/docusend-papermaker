@@ -23,6 +23,22 @@ export const rateLimiters = {
     enableProtection: true,
     analytics: true,
   }),
+
+  // A team shares this limit across all of its operators.
+  bulkLinkImport: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "1 h"),
+    prefix: "rl:bulk-link-import",
+    analytics: true,
+  }),
+
+  // Domain status requests poll during DNS and certificate provisioning.
+  domainVerification: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(30, "5 m"),
+    prefix: "rl:domain-verification",
+    analytics: true,
+  }),
 };
 
 /**

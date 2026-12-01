@@ -1,5 +1,6 @@
 import { PDF, SecurityError } from "@libpdf/core";
-import * as XLSX from "xlsx";
+
+import { parseWorkbook } from "@/lib/sheet/parse-workbook";
 
 export const getPagesCount = async (arrayBuffer: ArrayBuffer) => {
   try {
@@ -16,8 +17,8 @@ export const getPagesCount = async (arrayBuffer: ArrayBuffer) => {
   }
 };
 
-export const getSheetsCount = (arrayBuffer: ArrayBuffer) => {
-  const data = new Uint8Array(arrayBuffer);
-  const workbook = XLSX.read(data, { type: "array" });
-  return workbook.SheetNames.length ?? 1;
-};
+export async function getSheetsCount(
+  arrayBuffer: ArrayBuffer,
+): Promise<number> {
+  return (await parseWorkbook(arrayBuffer)).length || 1;
+}

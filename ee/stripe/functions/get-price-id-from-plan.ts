@@ -24,6 +24,7 @@ export function getPriceIdFromPlan({
       ? "old"
       : "new";
   const cleanPlan = planIdentifier!.split("+")[0];
+  if (cleanPlan.toLowerCase() === "free") return undefined;
 
   const plan = PLANS.find((p) =>
     planSlug ? p.slug === cleanPlan : p.name === cleanPlan,
