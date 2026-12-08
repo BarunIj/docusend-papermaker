@@ -16,9 +16,9 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       NODE_OPTIONS: --max-old-space-size=4096
       # Local build inputs. CI does not connect to a production database or provider.
-      POSTGRES_PRISMA_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark
-      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@127.0.0.1:5432/papermark
-      POSTGRES_PRISMA_SHADOW_URL: postgresql://papermark:papermark@127.0.0.1:5432/papermark_shadow
+      POSTGRES_PRISMA_URL: postgresql://docusend:docusend@127.0.0.1:5432/docusend
+      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://docusend:docusend@127.0.0.1:5432/docusend
+      POSTGRES_PRISMA_SHADOW_URL: postgresql://docusend:docusend@127.0.0.1:5432/docusend_shadow
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: local-ci-only
       NEXT_PUBLIC_BASE_URL: http://localhost:3000
@@ -45,8 +45,8 @@ jobs:
       - name: Check standalone file formatting
         run: >-
           npm exec -- prettier --check --ignore-path /dev/null
-          README.md package.json docker-compose.local.yml
-          .github/workflows/cla.yml .github/workflows/ci.yml
+          README.md DEPENDENCY_AUDIT.md package.json docker-compose.local.yml
+          .github/workflows/ci.yml
 
       - name: Validate Prisma schema
         run: npm exec -- prisma validate

@@ -1,3 +1,4 @@
+import { supportUrl } from "@/lib/site-url";
 import { memo, useCallback, useMemo, useState } from "react";
 
 import {
@@ -357,7 +358,7 @@ export function UploadNotificationDrawer({
     if (hasMaxFiles && isDatarooms) {
       return {
         label: "Contact support",
-        href: "mailto:support@papermark.com",
+        href: supportUrl,
       };
     }
     return { label: "Upgrade", href: "/settings/billing" };

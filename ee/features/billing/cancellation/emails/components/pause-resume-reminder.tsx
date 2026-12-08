@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import {
   Body,
   Button,
@@ -22,7 +23,7 @@ interface PauseResumeReminderEmailProps {
   userRole?: string;
 }
 
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://app.papermark.com";
+const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || siteUrl;
 
 export default function PauseResumeReminderEmail({
   teamName = "Your Team",
@@ -39,7 +40,7 @@ export default function PauseResumeReminderEmail({
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
+              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
             </Text>
 
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-xl font-semibold">
@@ -47,7 +48,7 @@ export default function PauseResumeReminderEmail({
             </Text>
             <Text className="text-sm leading-6 text-black">
               This is a friendly reminder that your{" "}
-              <span className="font-semibold">{teamName}</span> team's paused
+              <span className="font-semibold">{teamName}</span> team&apos;s paused
               subscription will automatically resume billing in{" "}
               <span className="font-semibold">3 days</span>.
             </Text>
@@ -78,7 +79,7 @@ export default function PauseResumeReminderEmail({
               Need to make changes?
             </Text>
             <Text className="text-sm leading-6 text-black">
-              If you'd like to cancel your subscription or need to update your
+              If you&apos;d like to cancel your subscription or need to update your
               billing information, you can manage your subscription in your{" "}
               <span className="font-semibold">account settings</span>.
             </Text>

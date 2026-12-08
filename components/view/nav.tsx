@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
@@ -156,12 +157,12 @@ export default function Nav({
       case "papermark":
         return (
           <Link
-            href={`https://www.papermark.com?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
+            href={`${siteUrl}?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
             target="_blank"
             className="text-2xl font-bold tracking-tighter"
             style={{ color: navColorPalette.textColor }}
           >
-            Papermark
+            DocuSend PaperMaker
           </Link>
         );
       case "none":

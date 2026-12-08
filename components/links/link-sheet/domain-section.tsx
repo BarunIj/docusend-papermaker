@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import Link from "next/link";
 
 import {
@@ -57,9 +58,9 @@ export default function DomainSection({
 }) {
   const [isModalOpen, setModalOpen] = useState(false);
   const [isUpgradeModalOpen, setUpgradeModalOpen] = useState(false);
-  // Initialize displayValue from data.domain when editing, otherwise "papermark.com"
+  // Initialize displayValue from data.domain when editing, otherwise defaultLinkHost
   const [displayValue, setDisplayValue] = useState<string>(
-    editLink && data.domain ? data.domain : "papermark.com",
+    editLink && data.domain ? data.domain : defaultLinkHost,
   );
   const teamInfo = useTeam();
   const { limits } = useLimits();
@@ -74,7 +75,7 @@ export default function DomainSection({
 
   // Check if we're editing a link with a custom domain
   const isEditingCustomDomain =
-    editLink && data.domain && data.domain !== "papermark.com" ? true : false;
+    editLink && data.domain && data.domain !== defaultLinkHost ? true : false;
 
   const generateAndSetSlug = useCallback(() => {
     const newSlug = generateRandomSlug();
@@ -88,28 +89,28 @@ export default function DomainSection({
         : canUseCustomDomainForDataroom;
 
     if (isEditingCustomDomain && !canChangeCustomDomain) {
-      setDisplayValue(data.domain ?? "papermark.com");
+      setDisplayValue(data.domain ?? defaultLinkHost);
       return;
     }
 
     // Handle opening the add domain modal
     if (value === "add_domain" || value === "add_dataroom_domain") {
       setModalOpen(true);
-      setData((prev) => ({ ...prev, domain: "papermark.com" }));
-      setDisplayValue("papermark.com");
+      setData((prev) => ({ ...prev, domain: defaultLinkHost }));
+      setDisplayValue(defaultLinkHost);
       return;
     }
 
     // Check if this is a custom domain selection (not papermark.com)
-    if (value !== "papermark.com") {
+    if (value !== defaultLinkHost) {
       // Show upgrade modal if user doesn't have the right plan
       if (
         (linkType === "DOCUMENT_LINK" && !canUseCustomDomainForDocument) ||
         (linkType === "DATAROOM_LINK" && !canUseCustomDomainForDataroom)
       ) {
         setUpgradeModalOpen(true);
-        setData((prev) => ({ ...prev, domain: "papermark.com" }));
-        setDisplayValue("papermark.com");
+        setData((prev) => ({ ...prev, domain: defaultLinkHost }));
+        setDisplayValue(defaultLinkHost);
         return;
       }
 
@@ -143,12 +144,12 @@ export default function DomainSection({
         (linkType === "DATAROOM_LINK" && canUseCustomDomainForDataroom);
 
       const domainValue = canUseCustomDomain
-        ? (defaultDomain?.slug ?? "papermark.com")
-        : "papermark.com";
+        ? (defaultDomain?.slug ?? defaultLinkHost)
+        : defaultLinkHost;
 
       // Auto-generate a slug when a custom domain is auto-selected as default
       const isCustomDomain =
-        domainValue !== "papermark.com" && canUseCustomDomain;
+        domainValue !== defaultLinkHost && canUseCustomDomain;
 
       setData((prev) => ({
         ...prev,
@@ -170,11 +171,11 @@ export default function DomainSection({
 
   // Set defaultDomain based on plan type and link type
   const defaultDomain = editLink
-    ? (data.domain ?? "papermark.com")
+    ? (data.domain ?? defaultLinkHost)
     : (linkType === "DOCUMENT_LINK" && canUseCustomDomainForDocument) ||
         (linkType === "DATAROOM_LINK" && canUseCustomDomainForDataroom)
-      ? (domains?.find((domain) => domain.isDefault)?.slug ?? "papermark.com")
-      : "papermark.com";
+      ? (domains?.find((domain) => domain.isDefault)?.slug ?? defaultLinkHost)
+      : defaultLinkHost;
 
   // Set the initial display value when component mounts
   useEffect(() => {
@@ -207,7 +208,7 @@ export default function DomainSection({
           <SelectTrigger
             className={cn(
               "flex h-10 w-full rounded-none rounded-l-md border border-input bg-white text-foreground placeholder-muted-foreground focus:border-muted-foreground focus:outline-none focus:ring-inset focus:ring-muted-foreground dark:border-gray-500 dark:bg-gray-800 focus:dark:bg-transparent sm:text-sm",
-              data.domain && data.domain !== "papermark.com"
+              data.domain && data.domain !== defaultLinkHost
                 ? ""
                 : "border-r-1 rounded-r-md",
             )}
@@ -215,8 +216,8 @@ export default function DomainSection({
             <SelectValue placeholder="Select a domain" />
           </SelectTrigger>
           <SelectContent className="flex w-full rounded-md border border-input bg-white text-foreground placeholder-muted-foreground focus:border-muted-foreground focus:outline-none focus:ring-inset focus:ring-muted-foreground dark:border-gray-500 dark:bg-gray-800 focus:dark:bg-transparent sm:text-sm">
-            <SelectItem value="papermark.com" className="hover:bg-muted">
-              papermark.com
+            <SelectItem value={defaultLinkHost} className="hover:bg-muted">
+              {defaultLinkHost}
             </SelectItem>
             {linkType === "DOCUMENT_LINK" && (
               <>
@@ -269,7 +270,7 @@ export default function DomainSection({
           </SelectContent>
         </Select>
 
-        {data.domain && data.domain !== "papermark.com" ? (
+        {data.domain && data.domain !== defaultLinkHost ? (
           <>
             <Input
               type="text"
@@ -303,7 +304,7 @@ export default function DomainSection({
               autoComplete="off"
               className={cn(
                 "hidden rounded-none focus:ring-inset",
-                data.domain && data.domain !== "papermark.com" ? "flex" : "",
+                data.domain && data.domain !== defaultLinkHost ? "flex" : "",
                 isDisabled ? "opacity-50" : "",
               )}
               placeholder="deck"
@@ -359,7 +360,7 @@ export default function DomainSection({
         </div>
       )}
 
-      {data.domain && data.domain !== "papermark.com" && !isDomainVerified ? (
+      {data.domain && data.domain !== defaultLinkHost && !isDomainVerified ? (
         <div className="mt-4 text-sm text-red-500">
           Your domain is not verified yet!{" "}
           <Link

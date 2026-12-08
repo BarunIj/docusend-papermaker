@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export default async function PostHogMiddleware(req: NextRequest) {
-  let url = req.nextUrl.clone();
+  if (!process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  const url = req.nextUrl.clone();
   const hostname = url.pathname.startsWith("/ingest/static/")
     ? "eu-assets.i.posthog.com"
     : "eu.i.posthog.com";
@@ -58,7 +62,7 @@ export default async function PostHogMiddleware(req: NextRequest) {
   url.protocol = "https";
   url.hostname = hostname;
   url.port = "443";
-  url.pathname = url.pathname.replace(/^\/ingest/, "");
+  url.pathname = url.pathname.slice("/ingest".length) || "/";
 
   return NextResponse.rewrite(url, {
     request: {

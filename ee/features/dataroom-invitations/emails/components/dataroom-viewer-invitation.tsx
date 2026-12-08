@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import React from "react";
 
 import {
@@ -18,7 +19,7 @@ import { Footer } from "../../../../../components/emails/shared/footer";
 export default function DataroomViewerInvitation({
   dataroomName = "Example Data Room",
   senderEmail = "sender@example.com",
-  url = "https://app.papermark.com/datarooms/123",
+  url = `${siteUrl}/datarooms/123`,
   recipientEmail = "recipient@example.com",
   customMessage,
 }: {
@@ -31,12 +32,12 @@ export default function DataroomViewerInvitation({
   return (
     <Html>
       <Head />
-      <Preview>View dataroom on Papermark</Preview>
+      <Preview>View dataroom on DocuSend PaperMaker</Preview>
       <Tailwind>
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
+              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
             </Text>
             <Text className="font-seminbold mx-0 mb-8 mt-4 p-0 text-center text-xl">
               {`View ${dataroomName}`}
@@ -45,7 +46,7 @@ export default function DataroomViewerInvitation({
             <Text className="text-sm leading-6 text-black">
               You have been invited to view the{" "}
               <span className="font-semibold">{dataroomName}</span> dataroom on{" "}
-              <span className="font-semibold">Papermark</span>.
+              <span className="font-semibold">DocuSend PaperMaker</span>.
               <br />
               The invitation was sent by{" "}
               <span className="font-semibold">{senderEmail}</span>.

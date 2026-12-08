@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { z } from "zod";
 
 import { WEBHOOK_TRIGGERS } from "@/lib/webhook/constants";
@@ -39,7 +40,7 @@ const linkEventSchema = z.object({
   url: z
     .string()
     .describe(
-      "This is the full URL of the link e.g. https://www.papermark.com/view/1234566",
+      "This is the full URL of the link e.g. ${marketingUrl}/view/1234566",
     ),
   name: z.string().nullable(),
   domain: z.string(),

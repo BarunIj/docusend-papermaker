@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import { useRouter } from "next/router";
 
 import { useEffect, useMemo, useState } from "react";
@@ -1262,14 +1263,14 @@ export default function DataroomViewer({
                               {dataroom?.name ? ` ${dataroom.name}` : ""}
                             </span>
                             <a
-                              href={`https://www.papermark.com?utm_campaign=poweredby&utm_medium=poweredby&utm_source=papermark-${linkId}`}
+                              href={`${siteUrl}?utm_campaign=poweredby&utm_medium=poweredby&utm_source=papermark-${linkId}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="whitespace-nowrap transition-colors hover:text-[var(--viewer-text)]"
                             >
                               {t("shell.secureFooter", "Secured by")}{" "}
                               <span className="font-semibold tracking-tight">
-                                Papermark
+                                DocuSend PaperMaker
                               </span>
                             </a>
                           </div>

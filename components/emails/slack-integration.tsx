@@ -1,3 +1,4 @@
+import { defaultLinkHost, siteUrl } from "@/lib/site-url";
 import React from "react";
 
 import {
@@ -28,7 +29,7 @@ const SlackIntegrationEmail = ({ name }: SlackIntegrationEmailProps) => {
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
+              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
             </Text>
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
               Connect Slack in 2 clicks
@@ -57,17 +58,17 @@ const SlackIntegrationEmail = ({ name }: SlackIntegrationEmailProps) => {
               If you have any questions or need help setting it up, just respond
               to this email. I&apos;m always happy to help!
             </Text>
-            <Text className="text-sm text-gray-400">Marc from Papermark</Text>
+            <Text className="text-sm text-gray-400">The DocuSend PaperMaker team</Text>
             <Hr />
             <Section className="mt-8 text-gray-400">
               <Text className="text-xs">
                 © {new Date().getFullYear()}{" "}
                 <a
-                  href="https://www.papermark.com"
+                  href={siteUrl}
                   className="text-gray-400 no-underline"
                   target="_blank"
                 >
-                  papermark.com
+                  {defaultLinkHost}
                 </a>
               </Text>
               <Text className="text-xs">

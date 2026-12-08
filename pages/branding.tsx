@@ -1,3 +1,4 @@
+import { defaultLinkHost, marketingUrl } from "@/lib/site-url";
 import Link from "next/link";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -812,7 +813,7 @@ export default function Branding() {
                 linkText="Click here"
                 content="How to customize document branding?"
                 key="branding"
-                link="https://www.papermark.com/help/article/document-branding"
+                link={`${marketingUrl}/help/article/document-branding`}
               >
                 <CircleHelpIcon className="inline-block h-4 w-4 shrink-0 align-text-bottom text-muted-foreground hover:text-foreground" />
               </BadgeTooltip>
@@ -1042,7 +1043,7 @@ export default function Branding() {
                               </Label>
                               <p className="text-xs text-muted-foreground">
                                 Visitors see no logo at all, not even the
-                                Papermark logo.
+                                DocuSend PaperMaker logo.
                               </p>
                             </div>
                           </div>
@@ -1650,7 +1651,7 @@ export default function Branding() {
                                   <p className="mt-1 text-xs text-muted-foreground">
                                     Link visitors to your own privacy policy at
                                     the bottom of the access screen instead of
-                                    Papermark&apos;s.
+                                    DocuSend PaperMaker&apos;s.
                                   </p>
                                 </div>
                                 <Switch
@@ -1696,7 +1697,7 @@ export default function Branding() {
                                     >
                                       custom domain
                                     </Link>
-                                    . Links on papermark.com keep the default
+                                    . Links on {defaultLinkHost} keep the default
                                     privacy policy.
                                   </p>
                                 </div>
@@ -1899,7 +1900,7 @@ export default function Branding() {
                 <BrandingPreviewChrome
                   name="document-view"
                   basePath="/nav_ppreview_demo"
-                  urlLabel="papermark.com/view/..."
+                  urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,
                     accentColor: debouncedAccentColor,
@@ -1919,7 +1920,7 @@ export default function Branding() {
                   <BrandingPreviewChrome
                     name="dataroom-view"
                     basePath="/room_ppreview_demo"
-                    urlLabel="papermark.com/dataroom/..."
+                    urlLabel={`${defaultLinkHost}/dataroom/...`}
                     params={{
                       brandColor: debouncedBrandColor,
                       accentColor: debouncedAccentColor,
@@ -1949,7 +1950,7 @@ export default function Branding() {
                 <BrandingPreviewChrome
                   name="access-screen"
                   basePath="/entrance_ppreview_demo"
-                  urlLabel="papermark.com/view/..."
+                  urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,
                     accentColor: debouncedAccentColor,

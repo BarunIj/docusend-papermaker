@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { CircleHelpIcon } from "lucide-react";
 
 import PlanBadge from "@/components/billing/plan-badge";
@@ -110,7 +111,7 @@ export default function EmailAccessSection({
           <BadgeTooltip
             content="Control whether data room visitors must enter an email, and whether it must be verified with a one-time code."
             key="email_access_tooltip"
-            link="https://www.papermark.com/help/article/require-email-to-view-document"
+            link={`${marketingUrl}/help/article/require-email-to-view-document`}
           >
             <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
           </BadgeTooltip>

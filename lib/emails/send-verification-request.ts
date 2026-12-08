@@ -60,7 +60,7 @@ export const sendVerificationRequestEmail = async (params: {
     sendEmail({
       to: email as string,
       verify: true,
-      subject: "Login for Papermark",
+      subject: "Login for DocuSend PaperMaker",
       react: emailTemplate,
       test: process.env.NODE_ENV === "development",
     }).catch((e) => {

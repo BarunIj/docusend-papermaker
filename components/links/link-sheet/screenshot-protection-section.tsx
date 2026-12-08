@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { DEFAULT_LINK_TYPE } from ".";
@@ -41,7 +42,7 @@ export default function ScreenshotProtectionSection({
       <LinkItem
         title="Screenshot protection"
         tooltipContent="Prevent users from taking screenshots of your content. Limited on mobile devices."
-        link="https://www.papermark.com/screenshot-protection"
+        link={`${marketingUrl}/screenshot-protection`}
         enabled={enabled}
         action={handleEnableScreenshotProtection}
         isAllowed={isAllowed}

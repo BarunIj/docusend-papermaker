@@ -1,5 +1,6 @@
 "use client";
 
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -96,12 +97,8 @@ export default function EmailVerificationClient() {
         <div className="flex w-full justify-center bg-white md:w-[55%] lg:w-[55%]">
           <div className="z-10 mx-5 mt-0 h-fit w-full max-w-md overflow-hidden sm:mx-0 sm:mt-[calc(0.5vh)] md:mt-[calc(1vh)]">
             <div className="items-left flex flex-col space-y-3 px-4 py-6 pt-5 sm:px-12 sm:pt-6">
-              <Link href="https://www.papermark.com" target="_blank">
-                <img
-                  src="/_static/papermark-logo.svg"
-                  alt="Papermark Logo"
-                  className="mb-24 h-7 w-auto self-start sm:mb-20"
-                />
+              <Link href={siteUrl} target="_blank">
+                <span className="mb-24 sm:mb-20 inline-block text-xl font-semibold tracking-tight">DocuSend PaperMaker</span>
               </Link>
               <span className="text-balance text-3xl font-semibold text-gray-900">
                 Code Expired
@@ -130,12 +127,8 @@ export default function EmailVerificationClient() {
       <div className="flex w-full justify-center bg-white md:w-[55%] lg:w-[55%]">
         <div className="z-10 mx-5 mt-0 h-fit w-full max-w-md overflow-hidden sm:mx-0 sm:mt-[calc(0.5vh)] md:mt-[calc(1vh)]">
           <div className="items-left flex flex-col space-y-3 px-4 py-6 pt-5 sm:px-12 sm:pt-6">
-            <Link href="https://www.papermark.com" target="_blank">
-              <img
-                src="/_static/papermark-logo.svg"
-                alt="Papermark Logo"
-                className="mb-24 h-7 w-auto self-start sm:mb-20"
-              />
+            <Link href={siteUrl} target="_blank">
+              <span className="mb-24 sm:mb-20 inline-block text-xl font-semibold tracking-tight">DocuSend PaperMaker</span>
             </Link>
             <Link href="/">
               <span className="text-balance text-3xl font-semibold text-gray-900">
@@ -217,9 +210,9 @@ export default function EmailVerificationClient() {
           </p>
 
           <p className="mt-10 w-full max-w-md px-4 text-xs text-muted-foreground sm:px-12">
-            By continuing, you agree to Papermark&apos;s{" "}
+            By continuing, you agree to DocuSend PaperMaker&apos;s{" "}
             <a
-              href="https://www.papermark.com/terms"
+              href={`${marketingUrl}/terms`}
               target="_blank"
               className="underline"
             >
@@ -227,7 +220,7 @@ export default function EmailVerificationClient() {
             </a>{" "}
             and{" "}
             <a
-              href="https://www.papermark.com/privacy"
+              href={`${marketingUrl}/privacy`}
               target="_blank"
               className="underline"
             >

@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useCallback, useEffect, useState } from "react";
 
 import { motion } from "motion/react";
@@ -111,7 +112,7 @@ export default function ExpirationInSection({
       <LinkItem
         title="Link expires after"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/expiration-date"
+        link={`${marketingUrl}/help/article/expiration-date`}
         action={handleEnableExpiration}
         tooltipContent="Set how long the link will remain active after creation."
       />

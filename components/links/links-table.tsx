@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 
@@ -126,7 +127,7 @@ const getDisplayUrl = (link: LinkWithViews) => {
   if (link.domainId) {
     return `${link.domainSlug}/${link.slug}`;
   }
-  return `papermark.com/view/${link.id}`;
+  return `${defaultLinkHost}/view/${link.id}`;
 };
 
 // Link URL cell component - displays URL with click-to-copy hover overlay

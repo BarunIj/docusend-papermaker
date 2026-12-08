@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { DEFAULT_LINK_TYPE } from ".";
@@ -37,7 +38,7 @@ export default function IndexFileSection({
       <LinkItem
         title="Index file generation"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/link-settings"
+        link={`${marketingUrl}/help/article/link-settings`}
         action={handleEnableIndexFile}
         isAllowed={isAllowed}
         requiredPlan="data rooms plus"

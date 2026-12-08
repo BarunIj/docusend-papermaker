@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { LinkPreset, Prisma } from "@prisma/client";
@@ -91,7 +92,7 @@ export default function CustomFieldsSection({
       <LinkItem
         title="Custom form fields"
         tooltipContent="Add custom fields to collect additional information from viewers"
-        link="https://www.papermark.com/help/article/custom-fields"
+        link={`${marketingUrl}/help/article/custom-fields`}
         enabled={enabled}
         action={handleCustomFieldsToggle}
         isAllowed={isAllowed}

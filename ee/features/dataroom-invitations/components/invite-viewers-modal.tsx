@@ -1,3 +1,5 @@
+import { supportUrl } from "@/lib/site-url";
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -300,7 +302,7 @@ export function InviteViewersModal({
           <DialogTitle>Invite via email</DialogTitle>
           <p className="text-sm text-muted-foreground">
             Your custom data room link will be shared via email directly from
-            Papermark
+            DocuSend PaperMaker
           </p>
         </DialogHeader>
 
@@ -380,10 +382,10 @@ export function InviteViewersModal({
               <p className="text-xs text-muted-foreground">
                 Contact{" "}
                 <a
-                  href="mailto:support@papermark.com"
+                  href={supportUrl}
                   className="underline hover:text-foreground"
                 >
-                  support@papermark.com
+                  Contact support
                 </a>{" "}
                 to increase your sending limits.
               </p>
@@ -404,7 +406,7 @@ export function InviteViewersModal({
                 </p>
                 <p>
                   <span className="font-medium text-foreground">From:</span>{" "}
-                  system@papermark.com
+                  Configured sender
                 </p>
                 <p>
                   <span className="font-medium text-foreground">To:</span>{" "}
@@ -435,7 +437,7 @@ export function InviteViewersModal({
                   </span>{" "}
                   dataroom on{" "}
                   <span className="font-semibold text-foreground">
-                    Papermark
+                    DocuSend PaperMaker
                   </span>
                   .
                   <br />
@@ -458,8 +460,8 @@ export function InviteViewersModal({
                   <br />
                   <span className="break-all text-foreground">
                     {selectedLink
-                      ? `https://papermark.com/view/${selectedLink.slug ?? selectedLink.id}`
-                      : "https://papermark.com/view/..."}
+                      ? `${marketingUrl}/view/${selectedLink.slug ?? selectedLink.id}`
+                      : `${marketingUrl}/view/...`}
                   </span>
                 </p>
                 <Separator className="my-2" />

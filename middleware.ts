@@ -8,28 +8,33 @@ import IncomingWebhookMiddleware, {
   isWebhookPath,
 } from "./lib/middleware/incoming-webhooks";
 import PostHogMiddleware from "./lib/middleware/posthog";
+import { apiDocsUrl } from "./lib/site-url";
 
-function isAnalyticsPath(path: string) {
-  // Create a regular expression
-  // ^ - asserts position at start of the line
-  // /ingest/ - matches the literal string "/ingest/"
-  // .* - matches any character (except for line terminators) 0 or more times
-  const pattern = /^\/ingest\/.*/;
+function isCustomDomain(hostname: string) {
+  const appHosts = [
+    process.env.NEXT_PUBLIC_APP_BASE_HOST,
+    process.env.NEXT_PUBLIC_MCP_BASE_HOST,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    ...[
+      process.env.NEXT_PUBLIC_BASE_URL,
+      process.env.NEXT_PUBLIC_MARKETING_URL,
+      process.env.NEXTAUTH_URL,
+    ].map((url) => {
+      try {
+        return url ? new URL(url).hostname : undefined;
+      } catch {
+        return undefined;
+      }
+    }),
+  ];
 
-  return pattern.test(path);
-}
-
-function isCustomDomain(host: string) {
   return (
-    (process.env.NODE_ENV === "development" &&
-      (host?.includes(".local") || host?.includes("papermark.dev"))) ||
-    (process.env.NODE_ENV !== "development" &&
-      !(
-        host?.includes("localhost") ||
-        host?.includes("papermark.io") ||
-        host?.includes("papermark.com") ||
-        host?.endsWith(".vercel.app")
-      ))
+    hostname !== "localhost" &&
+    hostname !== "127.0.0.1" &&
+    hostname !== "[::1]" &&
+    !appHosts.some((host) => host?.trim().toLowerCase() === hostname)
   );
 }
 
@@ -54,39 +59,37 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
   const path = req.nextUrl.pathname;
   const host = req.headers.get("host");
 
-  // api.papermark.com is restricted to the v1 surface. Filesystem pages
-  // (/dashboard, /settings, /login, …) would otherwise render here too,
-  // because Next.js routes pages on every host bound to the project.
-  // The Host header carries the port for non-default ports (e.g.
-  // `localhost:3000` in dev), so strip it before comparing to the env var
-  // — which is set to a bare hostname.
+  const requestHostname =
+    host?.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "") ??
+    req.nextUrl.hostname;
+
+  // The configured API host serves only the public v1 surface.
   const apiHost = process.env.NEXT_PUBLIC_API_BASE_HOST?.toLowerCase().trim();
-  const requestHostname = host?.split(":")[0]?.toLowerCase().trim();
   if (apiHost && requestHostname === apiHost) {
     if (path === "/v1" || path.startsWith("/v1/") || path === "/openapi.json") {
       return NextResponse.next();
     }
     if (path === "/") {
-      return NextResponse.redirect("https://www.papermark.com/docs/api", 302);
+      return NextResponse.redirect(new URL(apiDocsUrl, req.url), 302);
     }
     return new NextResponse(null, { status: 404 });
   }
 
-  if (isAnalyticsPath(path)) {
+  if (path === "/ingest" || path.startsWith("/ingest/")) {
     return PostHogMiddleware(req);
   }
 
   // Handle incoming webhooks
-  if (isWebhookPath(host)) {
+  if (isWebhookPath(requestHostname)) {
     return IncomingWebhookMiddleware(req);
   }
 
   // For custom domains, we need to handle them differently
-  if (isCustomDomain(host || "")) {
+  if (isCustomDomain(requestHostname)) {
     return DomainMiddleware(req);
   }
 
-  // Handle standard papermark.com paths
+  // Handle standard app paths
   if (
     !path.startsWith("/view/") &&
     !path.startsWith("/verify") &&

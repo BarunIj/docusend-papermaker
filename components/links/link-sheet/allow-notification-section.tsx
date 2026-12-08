@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export default function AllowNotificationSection({
     <div className={cn(className)}>
       <LinkItem
         title={title}
-        link="https://www.papermark.com/help/article/link-settings"
+        link={`${marketingUrl}/help/article/link-settings`}
         enabled={enabled}
         action={handleEnableNotification}
         tooltipContent="Get notified via email when someone views your content."

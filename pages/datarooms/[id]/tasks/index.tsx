@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { RequestListView } from "@/ee/features/request-lists/components/request-list-view";
 import { CircleHelpIcon } from "lucide-react";
 
@@ -22,7 +23,7 @@ export default function DataroomTasksPage() {
             <BadgeTooltip
               content="Create a due-diligence checklist of requests, assign them to visitors or groups, and track completion."
               key="request-list"
-              link="https://www.papermark.com/help"
+              link={`${marketingUrl}/help`}
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

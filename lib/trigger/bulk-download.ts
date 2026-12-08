@@ -1,3 +1,4 @@
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { logger, task } from "@trigger.dev/sdk";
 
 import {
@@ -1051,10 +1052,10 @@ async function sendEmailNotification({
       });
       downloadUrl = link
         ? `${constructLinkUrl(link)}/downloads`
-        : `${process.env.NEXT_PUBLIC_MARKETING_URL || "https://www.papermark.com"}/view/${linkId}/downloads`;
+        : `${marketingUrl}/view/${linkId}/downloads`;
       isViewer = true;
     } else {
-      const baseUrl = process.env.NEXTAUTH_URL || "https://app.papermark.com";
+      const baseUrl = process.env.NEXTAUTH_URL || siteUrl;
       downloadUrl = `${baseUrl}/datarooms/${dataroomId}/documents`;
     }
 

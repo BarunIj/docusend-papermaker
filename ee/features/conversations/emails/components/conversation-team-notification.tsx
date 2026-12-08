@@ -32,7 +32,7 @@ export default function ConversationTeamNotification({
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
+              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
             </Text>
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-xl font-semibold">
               {`New message in ${dataroomName}`}
@@ -42,7 +42,7 @@ export default function ConversationTeamNotification({
               has sent a new message in the conversation{" "}
               <span className="font-semibold">{conversationTitle}</span> in your
               dataroom <span className="font-semibold">{dataroomName}</span> on
-              Papermark.
+              DocuSend PaperMaker.
             </Text>
             <Text className="text-sm leading-6 text-black">
               As a manager, you&apos;re receiving this notification to stay
@@ -61,7 +61,7 @@ export default function ConversationTeamNotification({
               or copy and paste this URL into your browser: <br />
               {`${url}`}
             </Text>
-            <Text className="text-sm text-gray-400">Papermark</Text>
+            <Text className="text-sm text-gray-400">DocuSend PaperMaker</Text>
             <Hr />
             <Section className="mt-8 text-gray-400">
               <Text className="text-xs">

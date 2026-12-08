@@ -1,5 +1,6 @@
 "use client";
 
+import { supportUrl } from "@/lib/site-url";
 import Link from "next/link";
 
 import { useState } from "react";
@@ -15,7 +16,6 @@ import {
   MailIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -167,8 +167,7 @@ export function NavUser() {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => {
-                    navigator.clipboard.writeText("support@papermark.com");
-                    toast.success("support@papermark.com copied to clipboard");
+                    window.open(supportUrl, "_blank", "noopener,noreferrer");
                   }}
                 >
                   <MailIcon />

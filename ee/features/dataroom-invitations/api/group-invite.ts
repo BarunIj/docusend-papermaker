@@ -180,7 +180,7 @@ export default async function handle(
 
     if (dailySentCount + targetEmails.length > MAX_INVITATION_EMAILS_PER_DAY) {
       return res.status(429).json({
-        error: `Daily limit of ${MAX_INVITATION_EMAILS_PER_DAY} invitations reached. Contact support@papermark.com to increase your limit.`,
+        error: `Daily limit of ${MAX_INVITATION_EMAILS_PER_DAY} invitations reached. Contact your service administrator to increase your limit.`,
       });
     }
 

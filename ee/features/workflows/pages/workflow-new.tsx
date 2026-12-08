@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { useState } from "react";
 import { useRouter } from "next/router";
 import { useTeam } from "@/context/team-context";
@@ -29,7 +30,7 @@ export default function NewWorkflowPage() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [domain, setDomain] = useState<string>("papermark.com");
+  const [domain, setDomain] = useState<string>(defaultLinkHost);
   const [slug, setSlug] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -46,7 +47,7 @@ export default function NewWorkflowPage() {
       return;
     }
 
-    if (domain !== "papermark.com" && !slug.trim()) {
+    if (domain !== defaultLinkHost && !slug.trim()) {
       toast.error("Entry link slug is required for custom domains");
       return;
     }
@@ -62,8 +63,8 @@ export default function NewWorkflowPage() {
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
-          domain: domain === "papermark.com" ? undefined : domain,
-          slug: domain === "papermark.com" ? undefined : slug.trim(),
+          domain: domain === defaultLinkHost ? undefined : domain,
+          slug: domain === defaultLinkHost ? undefined : slug.trim(),
         }),
       });
 
@@ -133,10 +134,10 @@ export default function NewWorkflowPage() {
                 <Label htmlFor="domain">Domain</Label>
                 <Select value={domain} onValueChange={setDomain}>
                   <SelectTrigger id="domain">
-                    <SelectValue placeholder="papermark.com (default)" />
+                    <SelectValue placeholder={`${defaultLinkHost} (default)`} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="papermark.com">papermark.com</SelectItem>
+                    <SelectItem value={defaultLinkHost}>{defaultLinkHost}</SelectItem>
                     {domains?.map((d) => (
                       <SelectItem key={d.id} value={d.slug}>
                         {d.slug}
@@ -146,7 +147,7 @@ export default function NewWorkflowPage() {
                 </Select>
               </div>
 
-              {domain !== "papermark.com" && (
+              {domain !== defaultLinkHost && (
                 <>
                   <div className="space-y-2">
                     <Label htmlFor="slug">Slug *</Label>
@@ -170,9 +171,9 @@ export default function NewWorkflowPage() {
                 </>
               )}
 
-              {domain === "papermark.com" && (
+              {domain === defaultLinkHost && (
                 <p className="text-xs text-muted-foreground">
-                  Entry URL will be generated automatically (e.g., papermark.com/view/clxxx...)
+                  Entry URL will be generated automatically (e.g., {defaultLinkHost}/view/clxxx...)
                 </p>
               )}
             </div>

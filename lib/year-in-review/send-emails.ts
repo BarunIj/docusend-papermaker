@@ -52,8 +52,9 @@ function msToMinutes(ms: number): number {
 }
 
 export async function processEmailQueue() {
-  if (!resend) {
-    console.log("❌ Resend client not initialized");
+  const from = process.env.RESEND_SYSTEM_FROM_EMAIL || process.env.RESEND_FROM_EMAIL;
+  if (!resend || !from?.trim()) {
+    console.log("Resend client or verified sender not configured");
     return;
   }
 
@@ -146,9 +147,9 @@ export async function processEmailQueue() {
 
                   return {
                     email: {
-                      from: "Papermark <system@papermark.com>",
+                      from,
                       to: userTeam.user.email || "delivered@resend.dev",
-                      subject: "2024 in Review: Your Year with Papermark",
+                      subject: "2024 in Review: Your Year with DocuSend PaperMaker",
                       react,
                       text: plainText,
                       headers: {

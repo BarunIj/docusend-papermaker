@@ -1,26 +1,8 @@
-<div align="center">
-  <h1 align="center">Papermark</h1>
-  <h3>The open-source DocSend alternative.</h3>
+# DocuSend PaperMaker
 
-<a target="_blank" href="https://www.producthunt.com/posts/papermark-3?utm_source=badge-top-post-badge&amp;utm_medium=badge&amp;utm_souce=badge-papermark"><img src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=411605&amp;theme=light&amp;period=daily" alt="Papermark - The open-source DocSend alternative | Product Hunt" style="width:250px;height:40px"></a>
+DocuSend PaperMaker is a standalone fork of Papermark for secure document sharing and data rooms.
 
-</div>
-
-<div align="center">
-  <a href="https://www.papermark.com">papermark.com</a>
-</div>
-
-<br/>
-
-<div align="center">
-  <a href="https://github.com/mfts/papermark/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/mfts/papermark"></a>
-  <a href="https://twitter.com/papermarkio"><img alt="Twitter Follow" src="https://img.shields.io/twitter/follow/papermarkio"></a>
-  <a href="https://github.com/mfts/papermark/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPLv3-purple"></a>
-</div>
-
-<br/>
-
-Papermark is the open-source document-sharing alternative to DocSend, featuring built-in analytics and custom domains.
+[Repository](https://github.com/BarunIj/docusend-papermaker) · [License](LICENSE) · [Dependency audit](DEPENDENCY_AUDIT.md)
 
 ## Features
 
@@ -28,10 +10,6 @@ Papermark is the open-source document-sharing alternative to DocSend, featuring 
 - **Custom Branding:** Add a custom domain and your own branding.
 - **Analytics:** Gain insights through document tracking and soon page-by-page analytics.
 - **Self-hosted, Open-source:** Host it yourself and customize it as needed.
-
-## Demo
-
-![Papermark Welcome GIF](.github/images/papermark-welcome.gif)
 
 ## Tech Stack
 
@@ -51,7 +29,7 @@ Papermark is the open-source document-sharing alternative to DocSend, featuring 
 
 ### Prerequisites
 
-Here's what you need to run Papermark:
+Use the following for local development:
 
 - Node.js 24 or newer and npm 11
 - PostgreSQL (the local Compose setup uses PostgreSQL 16)
@@ -86,9 +64,8 @@ Keep `NEXTAUTH_URL` and `NEXT_PUBLIC_BASE_URL` at `http://localhost:3000` for lo
 development. Set `NEXT_PUBLIC_WEBHOOK_BASE_HOST=webhooks.localhost`. Configure an
 authentication provider and the storage credentials you intend to use. Document
 uploads use `NEXT_PUBLIC_UPLOAD_TRANSPORT=s3` with an S3 or S3-compatible
-provider. Replace the alternatives on the
-`NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` line with a single hostname, or leave the
-value empty until storage is configured.
+provider. Set `NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` to the storage hostname
+when configured.
 
 ### 4. Initialize the database
 
@@ -121,8 +98,27 @@ before using the corresponding features.
 
 To run Next.js on the host with only PostgreSQL in Docker, start it with
 `docker compose -f docker-compose.local.yml up -d --wait db` and use
-`postgresql://papermark:papermark@localhost:5432/papermark` for both Prisma
-connection settings.
+`postgresql://docusend:docusend@localhost:5432/docusend` for both Prisma
+connection settings. Override `POSTGRES_USER`, `POSTGRES_PASSWORD`, and
+`POSTGRES_DB` in the Compose environment as needed. Use URL-safe credentials
+for the Compose-generated Prisma URLs. PostgreSQL applies these settings only
+when initializing a fresh volume. For an existing local volume, keep its
+original values or migrate its roles and database before switching.
+
+## Deployment configuration
+
+Set `NEXT_PUBLIC_BASE_URL` and `NEXTAUTH_URL` to your deployment URLs. Set
+`NEXT_PUBLIC_MARKETING_URL` if you host help, terms, and privacy pages
+separately. The fork uses those URLs for links. Set
+`NEXT_PUBLIC_API_DOCS_URL` and `NEXT_PUBLIC_MCP_DOCS_URL` if your docs are
+hosted elsewhere. Leave `NEXTAUTH_COOKIE_DOMAIN` empty for host-only session
+cookies, or set it to your shared parent domain for an existing multi-host
+deployment.
+
+Set `RESEND_FROM_EMAIL` to a verified sender for email delivery. Configure
+`NEXT_PUBLIC_SUPPORT_EMAIL` to advertise a support contact.
+
+For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY_AUDIT.md).
 
 ## Tinybird Instructions
 
@@ -157,12 +153,12 @@ pipenv update tinybird-cli
 
 ## Contributing
 
-Papermark is an open-source project, and we welcome contributions from the community.
+DocuSend PaperMaker is an open-source project, and we welcome contributions from the community.
 
 If you'd like to contribute, please fork the repository and make any changes you'd like. Pull requests are warmly welcome.
 
 ### Our Contributors ✨
 
-<a href="https://github.com/mfts/papermark/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=mfts/papermark" />
+<a href="https://github.com/BarunIj/docusend-papermaker/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=BarunIj/docusend-papermaker" />
 </a>

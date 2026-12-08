@@ -1,3 +1,4 @@
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
@@ -78,8 +79,10 @@ export default async function handle(
 
       const agreement = team.agreements[0];
 
-      // Check if the content is a Papermark URL
+      // Check if the content is a DocuSend PaperMaker URL
       const isPapermarkUrl =
+        agreement.content.startsWith(`${marketingUrl}/view/`) ||
+        agreement.content.startsWith(`${siteUrl}/view/`) ||
         agreement.content.includes("papermark.com/view/") ||
         agreement.content.includes("www.papermark.com/view/");
 
@@ -88,10 +91,10 @@ export default async function handle(
       let link: any = null;
 
       if (isPapermarkUrl) {
-        // Extract linkId from Papermark URL
+        // Extract linkId from DocuSend PaperMaker URL
         const urlParts = agreement.content.split("/view/");
         if (urlParts.length < 2) {
-          return res.status(400).json("Invalid Papermark URL format");
+          return res.status(400).json("Invalid DocuSend PaperMaker URL format");
         }
 
         const linkId = urlParts[1].split(/[/?#]/)[0]; // Get linkId, remove any query params or fragments
@@ -127,7 +130,7 @@ export default async function handle(
         if (!link || !link.document) {
           return res
             .status(404)
-            .json("Document not found for the provided Papermark URL");
+            .json("Document not found for the provided DocuSend PaperMaker URL");
         }
 
         // Use the primary version if available, otherwise use the document file

@@ -4,6 +4,7 @@ import { render, toPlainText } from "react-email";
 import { Resend } from "resend";
 
 import prisma from "@/lib/prisma";
+import { supportEmail } from "@/lib/site-url";
 import { log, nanoid } from "@/lib/utils";
 
 export const resend = process.env.RESEND_API_KEY
@@ -44,20 +45,22 @@ export const sendEmail = async ({
     throw new Error("Resend not initialized");
   }
 
-  const html = await render(react);
-  const plainText = toPlainText(html);
-
   const fromAddress =
     from ??
     (marketing
-      ? "Marc from Papermark <marc@updates.papermark.com>"
+      ? process.env.RESEND_MARKETING_FROM_EMAIL
       : system
-        ? "Papermark <system@papermark.com>"
+        ? process.env.RESEND_SYSTEM_FROM_EMAIL
         : verify
-          ? "Papermark <system@verify.papermark.com>"
-          : !!scheduledAt
-            ? "Marc Seitz <marc@papermark.com>"
-            : "Marc from Papermark <marc@papermark.com>");
+          ? process.env.RESEND_VERIFY_FROM_EMAIL
+          : undefined) ??
+    process.env.RESEND_FROM_EMAIL;
+  if (!fromAddress?.trim()) {
+    throw new Error("Set RESEND_FROM_EMAIL to a verified sender");
+  }
+
+  const html = await render(react);
+  const plainText = toPlainText(html);
 
   try {
     const { data, error } = await resend.emails.send(
@@ -65,7 +68,7 @@ export const sendEmail = async ({
         from: fromAddress,
         to: test ? "delivered@resend.dev" : to,
         cc: cc,
-        replyTo: marketing ? "marc@papermark.com" : replyTo,
+        replyTo: replyTo ?? (marketing ? supportEmail : undefined),
         subject,
         react,
         scheduledAt,

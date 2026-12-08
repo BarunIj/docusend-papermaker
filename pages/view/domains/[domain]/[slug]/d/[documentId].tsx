@@ -133,7 +133,7 @@ function DataroomDocumentViewPageInner({
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
             meta.metaTitle ??
-            `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+            `${link?.dataroomDocument?.document?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -174,7 +174,7 @@ function DataroomDocumentViewPageInner({
         enableBranding={meta.enableCustomMetatag ?? false}
         title={
           meta.metaTitle ??
-          `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+          `${link?.dataroomDocument?.document?.name} | Powered by DocuSend PaperMaker`
         }
         description={meta.metaDescription ?? null}
         imageUrl={meta.metaImage ?? null}

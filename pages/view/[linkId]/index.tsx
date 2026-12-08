@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { GetStaticPropsContext } from "next";
 import { useRouter } from "next/router";
 
@@ -139,7 +140,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaTitle: publicMeta.metaTitle,
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${marketingUrl}/view/${linkId}`,
             metaFavicon: publicMeta.metaFavicon,
           },
           showPoweredByBanner: false,
@@ -233,7 +234,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${marketingUrl}/view/${linkId}`,
           },
           showPoweredByBanner: link.showBanner || teamPlan === "free",
           showAccountCreationSlide: link.showBanner || teamPlan === "free",
@@ -315,7 +316,7 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
             metaDescription: publicMeta.metaDescription,
             metaImage: publicMeta.metaImage,
             metaFavicon: publicMeta.metaFavicon,
-            metaUrl: `https://www.papermark.com/view/${linkId}`,
+            metaUrl: `${marketingUrl}/view/${linkId}`,
           },
           showPoweredByBanner: false,
           showAccountCreationSlide: false,
@@ -423,7 +424,7 @@ function ViewPageInner({
         <CustomMetaTag
           favicon={meta.metaFavicon}
           enableBranding={false}
-          title="Access Workflow | Powered by Papermark"
+          title="Access Workflow | Powered by DocuSend PaperMaker"
           description={null}
           imageUrl={null}
           url={meta.metaUrl ?? ""}
@@ -444,7 +445,7 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
+              meta.metaTitle ?? `${link?.document?.name} | Powered by DocuSend PaperMaker`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -484,7 +485,7 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.document?.name} | Powered by Papermark`
+            meta.metaTitle ?? `${link?.document?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -526,7 +527,7 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
+              meta.metaTitle ?? `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -566,7 +567,7 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.dataroom?.name} | Powered by Papermark`
+            meta.metaTitle ?? `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}

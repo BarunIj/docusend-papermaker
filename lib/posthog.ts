@@ -1,13 +1,12 @@
-export function getPostHogConfig(): { key: string; host: string } | null {
-  const postHogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-  const postHogHost = `${process.env.NEXT_PUBLIC_BASE_URL}/ingest`;
+export function getPostHogConfig() {
+  const key = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
+  if (!key) return null;
 
-  if (!postHogKey || !postHogHost) {
-    return null;
-  }
+  const host = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim().replace(/\/+$/, "");
 
   return {
-    key: postHogKey,
-    host: postHogHost,
+    key,
+    host: host || "/ingest",
+    captureHost: host || "https://eu.i.posthog.com",
   };
 }

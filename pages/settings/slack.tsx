@@ -513,7 +513,7 @@ export default function SlackSettings() {
                             </Button>
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            To add Papermark to a private channel, type{" "}
+                            To add DocuSend PaperMaker to a private channel, type{" "}
                             <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
                               /invite @Papermark
                             </code>{" "}

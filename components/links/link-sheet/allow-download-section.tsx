@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { DEFAULT_LINK_TYPE } from ".";
@@ -28,7 +29,7 @@ export default function AllowDownloadSection({
       <LinkItem
         title="Download permissions"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/link-settings"
+        link={`${marketingUrl}/help/article/link-settings`}
         action={handleAllowDownload}
         tooltipContent="Allow visitors to download the content."
       />

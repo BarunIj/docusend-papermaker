@@ -1,3 +1,4 @@
+import { defaultLinkHost, marketingUrl } from "@/lib/site-url";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -952,7 +953,7 @@ export default function DataroomBrandPage() {
                   linkText="Click here"
                   content="How to customize data room branding?"
                   key="branding"
-                  link="https://www.papermark.com/help/article/dataroom-branding"
+                  link={`${marketingUrl}/help/article/dataroom-branding`}
                 >
                   <CircleHelpIcon className="inline-block h-4 w-4 shrink-0 align-text-bottom text-muted-foreground hover:text-foreground" />
                 </BadgeTooltip>
@@ -1222,7 +1223,7 @@ export default function DataroomBrandPage() {
                               </Label>
                               <p className="text-xs text-muted-foreground">
                                 {isCustomBrand || hasInheritedEdits
-                                  ? "Visitors see no logo at all, not even the Papermark logo."
+                                  ? "Visitors see no logo at all, not even the DocuSend PaperMaker logo."
                                   : "This setting comes from the selected team brand."}
                               </p>
                             </div>
@@ -2048,7 +2049,7 @@ export default function DataroomBrandPage() {
                 <BrandingPreviewChrome
                   name="dataroom-view"
                   basePath="/room_ppreview_demo"
-                  urlLabel="papermark.com/dataroom/..."
+                  urlLabel={`${defaultLinkHost}/dataroom/...`}
                   params={buildRoomPreviewParams()}
                 />
               </TabsContent>
@@ -2060,7 +2061,7 @@ export default function DataroomBrandPage() {
                 <BrandingPreviewChrome
                   name="document-view"
                   basePath="/nav_ppreview_demo"
-                  urlLabel="papermark.com/view/..."
+                  urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,
                     accentColor: debouncedAccentColor,
@@ -2076,7 +2077,7 @@ export default function DataroomBrandPage() {
                 <BrandingPreviewChrome
                   name="access-screen"
                   basePath="/entrance_ppreview_demo"
-                  urlLabel="papermark.com/view/..."
+                  urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,
                     accentColor: debouncedAccentColor,

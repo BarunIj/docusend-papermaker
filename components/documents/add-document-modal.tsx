@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
@@ -875,7 +876,7 @@ export function AddDocumentModal({
                           <>
                             Upload larger files and more{" "}
                             <Link
-                              href="https://www.papermark.com/help/article/document-types"
+                              href={`${marketingUrl}/help/article/document-types`}
                               target="_blank"
                               className="underline underline-offset-4 transition-all hover:text-muted-foreground/80 hover:dark:text-muted-foreground/80"
                             >

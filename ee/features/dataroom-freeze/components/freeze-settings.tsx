@@ -1,3 +1,4 @@
+import { supportUrl } from "@/lib/site-url";
 import { useCallback, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -275,7 +276,7 @@ export default function FreezeSettings({
                   {isRetrying ? "Retrying..." : "Retry archive generation"}
                 </Button>
                 <a
-                  href="mailto:support@papermark.io?subject=Freeze%20archive%20failed"
+                  href={supportUrl}
                   className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
                 >
                   Contact support

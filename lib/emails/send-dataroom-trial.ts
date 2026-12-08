@@ -18,7 +18,7 @@ export const sendDataroomTrialWelcome = async ({
   try {
     await sendEmail({
       to: to,
-      from: "Marc Seitz <marc@papermark.com>",
+
       subject: `For ${name}`,
       react: DataroomTrialWelcome({ name }),
       test: process.env.NODE_ENV === "development",

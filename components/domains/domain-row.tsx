@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -263,7 +264,7 @@ export default function DomainRow({
                     <p className="mt-1 text-xs text-muted-foreground">
                       Redirect visitors who land on{" "}
                       <span className="font-medium">{domain}</span> to a specific
-                      URL. Leave empty to redirect to papermark.com.
+                      URL. Leave empty to redirect to {defaultLinkHost}.
                     </p>
                     <div className="mt-3 flex items-center gap-2">
                       <Input

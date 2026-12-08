@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { Dispatch, SetStateAction, useMemo } from "react";
 
 import { ImageIcon } from "lucide-react";
@@ -23,7 +24,7 @@ export default function Preview({
     metaFavicon: favicon,
   } = data;
 
-  const hostname = "papermark.com";
+  const hostname = defaultLinkHost;
 
   return (
     <div>

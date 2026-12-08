@@ -17,7 +17,7 @@ export const STAGGER_CHILD_VARIANTS = {
 export const PAPERMARK_HEADERS = {
   headers: {
     "x-powered-by":
-      "Papermark - Secure Data Room Infrastructure for the modern web",
+      "DocuSend PaperMaker - Secure Data Room Infrastructure for the modern web",
   },
 };
 

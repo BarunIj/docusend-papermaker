@@ -4,6 +4,7 @@ import { Axiom } from "@axiomhq/js";
 import { waitUntil } from "@vercel/functions";
 
 import type { ErrorCode } from "@/lib/api/errors";
+import { getPostHogConfig } from "@/lib/posthog";
 
 // One structured event per public-API request. Metadata only — never request
 // bodies, query values, or path-param values — so it's safe to ship to an
@@ -96,8 +97,8 @@ export function routeTemplate(
 // Axiom via the official @axiomhq/js client (handles region + batching);
 // PostHog via a plain keepalive fetch. Both inert until their env is set.
 
-const AXIOM_TOKEN = process.env.AXIOM_TOKEN;
-const AXIOM_DATASET = process.env.AXIOM_DATASET;
+const AXIOM_TOKEN = process.env.AXIOM_TOKEN?.trim();
+const AXIOM_DATASET = process.env.AXIOM_DATASET?.trim();
 // AXIOM_EDGE: region edge domain, e.g. `eu-central-1.aws.edge.axiom.co`; unset → US.
 const AXIOM_EDGE = process.env.AXIOM_EDGE;
 
@@ -109,14 +110,7 @@ const axiom =
       })
     : null;
 
-// Reuses the app's existing project key; posts to the PostHog EU region
-// (matches the browser proxy target in lib/middleware/posthog.ts).
-const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const POSTHOG_HOST = "https://eu.i.posthog.com";
-
-function hasSinkConfigured(): boolean {
-  return Boolean(axiom || POSTHOG_KEY);
-}
+const posthog = getPostHogConfig();
 
 // Raw request events → Axiom. `_time` marks the event timestamp; the flush is
 // wrapped in waitUntil so the batched event survives a post-response
@@ -146,12 +140,12 @@ export async function flushUsage(): Promise<void> {
 // analytics. Only team-attributed requests are sent (anonymous auth failures
 // have no team to group under and would just be noise here).
 async function sendToPostHog(event: ApiUsageEvent): Promise<void> {
-  if (!POSTHOG_KEY || !event.team_id) return;
-  await fetch(`${POSTHOG_HOST}/capture/`, {
+  if (!posthog || !event.team_id) return;
+  await fetch(`${posthog.captureHost}/capture/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      api_key: POSTHOG_KEY,
+      api_key: posthog.key,
       event: "api_request",
       distinct_id: `team:${event.team_id}`,
       timestamp: event.timestamp,
@@ -186,10 +180,12 @@ export function emitApiUsage(event: ApiUsageEvent): void {
     sendToAxiom(event);
     // waitUntil so the delivery fetch survives a post-response serverless
     // freeze — keepalive alone doesn't guarantee completion in the Node runtime.
-    waitUntil(sendToPostHog(event).catch(() => {}));
+    if (posthog && event.team_id) {
+      waitUntil(sendToPostHog(event).catch(() => {}));
+    }
 
     if (
-      !hasSinkConfigured() ||
+      (!axiom && !posthog) ||
       process.env.NODE_ENV !== "production" ||
       process.env.API_USAGE_STDOUT === "1"
     ) {

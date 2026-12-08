@@ -10,7 +10,7 @@ export const sendThousandViewsCongratsEmail = async (params: CreateUserEmailProp
   try {
     await sendEmail({
       to: email as string,
-      subject: `1000 views on Papermark. Awesome, ${name}`,
+      subject: `1000 views on DocuSend PaperMaker. Awesome, ${name}`,
       react: emailTemplate,
       test: process.env.NODE_ENV === "development",
     });

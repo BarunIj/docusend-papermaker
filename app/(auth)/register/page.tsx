@@ -1,25 +1,26 @@
+import { siteUrl } from "@/lib/site-url";
 import { Metadata } from "next";
 
 import RegisterClient from "./page-client";
 
 const data = {
-  description: "Signup to Papermark",
-  title: "Sign up | Papermark",
+  description: "Signup to DocuSend PaperMaker",
+  title: "Sign up | DocuSend PaperMaker",
   url: "/register",
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
+  metadataBase: new URL(siteUrl),
   title: data.title,
   description: data.description,
   openGraph: {
     title: data.title,
     description: data.description,
     url: data.url,
-    siteName: "Papermark",
+    siteName: "DocuSend PaperMaker",
     images: [
       {
-        url: "/_static/meta-image.png",
+        url: "/api/og?title=Secure%20document%20sharing",
         width: 800,
         height: 600,
       },
@@ -31,8 +32,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: data.title,
     description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
+    images: ["/api/og?title=Secure%20document%20sharing"],
   },
 };
 

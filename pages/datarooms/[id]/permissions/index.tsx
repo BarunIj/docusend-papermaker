@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useRouter } from "next/router";
 
 import dynamic from "next/dynamic";
@@ -87,7 +88,7 @@ export default function DataroomLinksPage() {
                 linkText="Learn more"
                 content="Configure access controls for data room links."
                 key="links"
-                link="https://www.papermark.com/help/category/links"
+                link={`${marketingUrl}/help/category/links`}
               >
                 <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
               </BadgeTooltip>

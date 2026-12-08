@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import type {
   IConnectionAPIController,
   IDirectorySyncController,
@@ -7,7 +8,9 @@ import type {
 import samlJackson from "@boxyhq/saml-jackson";
 import crypto from "crypto";
 
-export const samlAudience = "https://saml.papermark.com";
+// Preserve the existing audience for established SSO connections.
+export const samlAudience =
+  process.env.SAML_AUDIENCE || "https://saml.papermark.com";
 
 export { JACKSON_PRODUCT as jacksonProduct } from "@/ee/features/security/sso/product";
 
@@ -58,7 +61,7 @@ function getJacksonDbUrl(): string {
 
 function getJacksonOptions(): JacksonOption {
   return {
-    externalUrl: process.env.NEXTAUTH_URL || "https://app.papermark.com",
+    externalUrl: process.env.NEXTAUTH_URL || siteUrl,
     samlPath: "/api/auth/saml/callback",
     samlAudience,
     db: {

@@ -1,6 +1,6 @@
+import { siteUrl } from "@/lib/site-url";
 import { GetServerSidePropsContext, InferGetServerSidePropsType } from "next";
 import Head from "next/head";
-import Image from "next/image";
 
 import { useCallback, useState } from "react";
 
@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 
-import PapermarkLogo from "@/public/_static/papermark-logo.svg";
 
 import { Button } from "@/components/ui/button";
 
@@ -168,21 +167,16 @@ export default function NotificationPreferencesPage({
   return (
     <>
       <Head>
-        <title>Notification Preferences | Papermark</title>
+        <title>Notification Preferences | DocuSend PaperMaker</title>
       </Head>
       <div className="flex min-h-screen flex-col bg-gray-50">
         <header className="px-6 py-5">
           <a
-            href="https://www.papermark.com"
+            href={siteUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Image
-              src={PapermarkLogo}
-              width={119}
-              height={32}
-              alt="Papermark"
-            />
+            <span className="inline-block text-xl font-semibold tracking-tight">DocuSend PaperMaker</span>
           </a>
         </header>
 
@@ -321,12 +315,12 @@ export default function NotificationPreferencesPage({
             <p className="mt-4 text-center text-xs text-muted-foreground/60">
               Powered by{" "}
               <a
-                href="https://www.papermark.com"
+                href={siteUrl}
                 className="underline underline-offset-2 transition-colors hover:text-muted-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Papermark
+                DocuSend PaperMaker
               </a>
             </p>
           </motion.div>

@@ -4,7 +4,7 @@
     "updatedOn": "Atualizado em {{date}}",
     "lastUpdated": "Última atualização: {{date}}",
     "secureFooter": "Protegido por",
-    "papermark": "Papermark",
+    "papermark": "DocuSend PaperMaker",
     "copyright": "© {{year}}{{name}}"
   },
   "tabs": {

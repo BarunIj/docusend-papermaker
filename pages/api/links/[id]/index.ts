@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
@@ -233,8 +234,8 @@ export default async function handle(
 
     let { domain, slug, ...linkData } = linkDomainData;
 
-    // set domain and slug to null if the domain is papermark.com
-    if (domain && domain === "papermark.com") {
+    // Store the default domain without a custom domain or slug.
+    if (domain === defaultLinkHost || domain === "papermark.com") {
       domain = null;
       slug = null;
     }

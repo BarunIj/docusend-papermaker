@@ -182,7 +182,7 @@ export function SurveySettings() {
           <div>
             <CardTitle>Team Survey</CardTitle>
             <CardDescription>
-              This will help us tailor your Papermark experience
+              This will help us tailor your DocuSend PaperMaker experience
             </CardDescription>
           </div>
           {step === 3 && (
@@ -199,7 +199,7 @@ export function SurveySettings() {
         ) : step === 1 ? (
           <>
             <div className="mb-4">
-              <h3 className="text-lg font-semibold">What do you use Papermark for?</h3>
+              <h3 className="text-lg font-semibold">What do you use DocuSend PaperMaker for?</h3>
             </div>
 
             <div className="grid gap-2">

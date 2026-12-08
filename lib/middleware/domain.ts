@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import { NextRequest, NextResponse } from "next/server";
 
 import { BLOCKED_PATHNAMES } from "@/lib/constants";
@@ -19,7 +20,7 @@ export default async function DomainMiddleware(req: NextRequest) {
       }
     }
 
-    return NextResponse.redirect(new URL("https://www.papermark.com", req.url));
+    return NextResponse.redirect(new URL(siteUrl, req.url));
   }
 
   const url = req.nextUrl.clone();
@@ -37,7 +38,7 @@ export default async function DomainMiddleware(req: NextRequest) {
   const headers: Record<string, string> = {
     "X-Robots-Tag": "noindex",
     "X-Powered-By":
-      "Papermark - Secure Data Room Infrastructure for the modern web",
+      "DocuSend PaperMaker - Secure Data Room Infrastructure for the modern web",
   };
 
   // Allow custom-domain embeds to be framed from any host, matching the

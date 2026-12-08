@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -133,7 +134,7 @@ export default function AccessScreenPreview({
                   </svg>
                 </div>
                 <span className="whitespace-normal text-xs text-muted-foreground">
-                  papermark.com/view/...
+                  {defaultLinkHost}/view/...
                 </span>
               </div>
             </div>

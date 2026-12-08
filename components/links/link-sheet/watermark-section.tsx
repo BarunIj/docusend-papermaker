@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { LinkPreset } from "@prisma/client";
@@ -89,7 +90,7 @@ export default function WatermarkSection({
     <div className="pb-5">
       <LinkItem
         title="Dynamic watermarking"
-        link="https://www.papermark.com/help/article/document-watermark"
+        link={`${marketingUrl}/help/article/document-watermark`}
         tooltipContent="Add a dynamic watermark to your content."
         enabled={enabled}
         action={handleWatermarkToggle}

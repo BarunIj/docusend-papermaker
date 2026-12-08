@@ -1,3 +1,4 @@
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import {
   Dispatch,
   FormEvent,
@@ -677,7 +678,7 @@ export default function AgreementSheet({
           const linkId = document.links[0].id;
           setData((prevData) => ({
             ...prevData,
-            link: `https://www.papermark.com/view/${linkId}`,
+            link: `${marketingUrl}/view/${linkId}`,
           }));
         }
       } catch (error) {
@@ -1142,7 +1143,7 @@ export default function AgreementSheet({
                         required
                         autoComplete="off"
                         data-1p-ignore
-                        placeholder="https://www.papermark.com/nda"
+                        placeholder={`${siteUrl}/nda`}
                         value={data.link}
                         onChange={(event) => {
                           const newValue = event.target.value;

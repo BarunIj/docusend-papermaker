@@ -843,16 +843,16 @@ async function processLinkData(
         : Promise.resolve(null),
     ]);
 
-    let defaultTitle = "Shared link | Powered by Papermark";
+    let defaultTitle = "Shared link | Powered by DocuSend PaperMaker";
     if (linkType === "DOCUMENT_LINK" && linkData?.document?.name) {
-      defaultTitle = `${linkData.document.name} | Powered by Papermark`;
+      defaultTitle = `${linkData.document.name} | Powered by DocuSend PaperMaker`;
     } else if (linkType === "DATAROOM_LINK") {
       const docName =
         linkData?.dataroom?.documents?.[0]?.document?.name ?? null;
       if (docName) {
-        defaultTitle = `${docName} | Powered by Papermark`;
+        defaultTitle = `${docName} | Powered by DocuSend PaperMaker`;
       } else if (linkData?.dataroom?.name) {
-        defaultTitle = `${linkData.dataroom.name} | Powered by Papermark`;
+        defaultTitle = `${linkData.dataroom.name} | Powered by DocuSend PaperMaker`;
       }
     }
 

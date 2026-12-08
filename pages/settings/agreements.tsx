@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useCallback, useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -105,7 +106,7 @@ export default function NdaAgreements() {
                   content="How to require NDA agreement before viewing documents?"
                   key="nda-help"
                   linkText="Learn more"
-                  link="https://www.papermark.com/help/article/require-nda-to-view"
+                  link={`${marketingUrl}/help/article/require-nda-to-view`}
                 >
                   <CircleHelpIcon className="h-4 w-4 text-gray-400" />
                 </BadgeTooltip>

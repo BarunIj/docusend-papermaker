@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { DEFAULT_LINK_TYPE } from ".";
@@ -36,9 +37,9 @@ export function ProBannerSection({
   return (
     <div className="pb-5">
       <LinkItem
-        title="Secured by Papermark badge"
-        tooltipContent="Display 'Secured by Papermark' branding on your shared documents"
-        link="https://www.papermark.com/help/article/remove-papermark-branding"
+        title="Secured by DocuSend PaperMaker badge"
+        tooltipContent="Display 'Secured by DocuSend PaperMaker' branding on your shared documents"
+        link={`${marketingUrl}/help/article/remove-papermark-branding`}
         enabled={enabled}
         action={handleShowBanner}
         isAllowed={isAllowed}

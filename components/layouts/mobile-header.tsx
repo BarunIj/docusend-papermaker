@@ -1,3 +1,4 @@
+import { supportUrl } from "@/lib/site-url";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
@@ -10,7 +11,6 @@ import {
   MailIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { toast } from "sonner";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
 
@@ -56,7 +56,7 @@ export function MobileHeader() {
             href="/dashboard"
             className="text-xl font-bold tracking-tighter text-foreground"
           >
-            Papermark
+            DocuSend PaperMaker
           </Link>
         )}
 
@@ -126,8 +126,7 @@ export function MobileHeader() {
             <DropdownMenuGroup>
               <DropdownMenuItem
                 onClick={() => {
-                  navigator.clipboard.writeText("support@papermark.com");
-                  toast.success("support@papermark.com copied to clipboard");
+                  window.open(supportUrl, "_blank", "noopener,noreferrer");
                 }}
               >
                 <MailIcon className="mr-2 h-4 w-4" />

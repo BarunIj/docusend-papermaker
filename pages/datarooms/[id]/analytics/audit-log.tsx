@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { CircleHelpIcon } from "lucide-react";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
@@ -27,7 +28,7 @@ export default function DataroomAuditLogPage() {
               linkText="Learn more"
               content="Track all document access and activity."
               key="audit-log"
-              link="https://www.papermark.com/help/article/audit-logs"
+              link={`${marketingUrl}/help/article/audit-logs`}
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

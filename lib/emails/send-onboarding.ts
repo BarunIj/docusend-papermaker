@@ -27,7 +27,7 @@ export const sendOnboardingEmail = async (
   switch (emailType) {
     case "onboarding1":
       emailTemplate = Onboarding1Email();
-      subject = "Day 1 with Papermark - Turn your documents into links";
+      subject = "Day 1 with DocuSend PaperMaker - Turn your documents into links";
       break;
     case "onboarding2":
       emailTemplate = Onboarding2Email();
@@ -47,7 +47,7 @@ export const sendOnboardingEmail = async (
       break;
     default:
       emailTemplate = Onboarding1Email();
-      subject = "Day 1 with Papermark - Turn your documents into links";
+      subject = "Day 1 with DocuSend PaperMaker - Turn your documents into links";
       break;
   }
 
@@ -55,7 +55,7 @@ export const sendOnboardingEmail = async (
     await sendEmail({
       to: email as string,
       subject,
-      replyTo: "Papermark <support@papermark.com>",
+
       react: emailTemplate,
       test: process.env.NODE_ENV === "development",
     });

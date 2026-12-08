@@ -1,27 +1,30 @@
 import { Metadata } from "next";
 
+import hanko from "@/lib/hanko";
+import { siteUrl } from "@/lib/site-url";
+
 import { GTMComponent } from "@/components/gtm-component";
 
 import LoginClient from "./page-client";
 
 const data = {
-  description: "Login to Papermark",
-  title: "Login | Papermark",
+  description: "Login to DocuSend PaperMaker",
+  title: "Login | DocuSend PaperMaker",
   url: "/login",
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
+  metadataBase: new URL(siteUrl),
   title: data.title,
   description: data.description,
   openGraph: {
     title: data.title,
     description: data.description,
     url: data.url,
-    siteName: "Papermark",
+    siteName: "DocuSend PaperMaker",
     images: [
       {
-        url: "/_static/meta-image.png",
+        url: "/api/og?title=Secure%20document%20sharing",
         width: 800,
         height: 600,
       },
@@ -33,8 +36,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: data.title,
     description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
+    images: ["/api/og?title=Secure%20document%20sharing"],
   },
 };
 
@@ -42,7 +44,7 @@ export default function LoginPage() {
   return (
     <>
       <GTMComponent />
-      <LoginClient />
+      <LoginClient passkeysEnabled={Boolean(hanko)} />
     </>
   );
 }

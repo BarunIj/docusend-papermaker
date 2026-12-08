@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
 
 import { motion } from "motion/react";
@@ -42,7 +43,7 @@ export default function PasswordSection({
         enabled={enabled}
         action={handleEnablePassword}
         tooltipContent="Users must enter a password to access the content."
-        link="https://www.papermark.com/password-protection"
+        link={`${marketingUrl}/password-protection`}
       />
 
       {enabled && (

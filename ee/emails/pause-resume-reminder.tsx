@@ -1,10 +1,10 @@
+import { siteUrl } from "@/lib/site-url";
 import {
   Body,
   Container,
   Head,
   Heading,
   Html,
-  Img,
   Link,
   Preview,
   Section,
@@ -21,7 +21,7 @@ interface PauseResumeReminderEmailProps {
 }
 
 const baseUrl =
-  process.env.NEXT_PUBLIC_MARKETING_URL || "https://www.papermark.com";
+  process.env.NEXT_PUBLIC_MARKETING_URL || siteUrl;
 
 export default function PauseResumeReminderEmail({
   teamName = "Your Team",
@@ -40,13 +40,7 @@ export default function PauseResumeReminderEmail({
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-[40px] w-[465px] rounded border border-solid border-[#eaeaea] p-[20px]">
             <Section className="mt-[32px]">
-              <Img
-                src={`${baseUrl}/_static/papermark-logo.png`}
-                width="160"
-                height="48"
-                alt="Papermark"
-                className="mx-auto my-0"
-              />
+              <Text className="text-xl font-bold">DocuSend PaperMaker</Text>
             </Section>
 
             <Heading className="mx-0 my-[30px] p-0 text-center text-[24px] font-normal text-black">
@@ -59,7 +53,7 @@ export default function PauseResumeReminderEmail({
 
             <Text className="text-[14px] leading-[24px] text-black">
               This is a friendly reminder that your <strong>{teamName}</strong>{" "}
-              team's paused subscription will automatically resume billing in{" "}
+              team&apos;s paused subscription will automatically resume billing in{" "}
               <strong>3 days</strong>.
             </Text>
 
@@ -97,7 +91,7 @@ export default function PauseResumeReminderEmail({
             </Text>
 
             <Text className="text-[14px] leading-[24px] text-black">
-              If you'd like to cancel your subscription instead of resuming, or
+              If you&apos;d like to cancel your subscription instead of resuming, or
               need to update your billing information, you can manage your
               subscription in your account settings.
             </Text>
@@ -112,25 +106,25 @@ export default function PauseResumeReminderEmail({
             </Section>
 
             <Text className="text-[14px] leading-[24px] text-black">
-              If you have any questions or concerns, please don't hesitate to
+              If you have any questions or concerns, please don&apos;t hesitate to
               reach out to our support team.
             </Text>
 
             <Text className="text-[14px] leading-[24px] text-black">
               Best regards,
               <br />
-              The Papermark Team
+              The DocuSend PaperMaker Team
             </Text>
 
             <Section className="mt-[32px] border-t border-solid border-[#eaeaea] pt-[20px]">
               <Text className="text-[12px] leading-[16px] text-[#666]">
                 This email was sent to you as an admin/manager of the {teamName}{" "}
-                team on Papermark. If you believe this was sent in error, please
+                team on DocuSend PaperMaker. If you believe this was sent in error, please
                 contact our support team.
               </Text>
 
               <Text className="text-[12px] leading-[16px] text-[#666]">
-                Papermark - The secure document sharing platform
+                DocuSend PaperMaker - The secure document sharing platform
               </Text>
             </Section>
           </Container>

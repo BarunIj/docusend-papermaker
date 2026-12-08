@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { CircleHelpIcon } from "lucide-react";
 
 import { useDataroom } from "@/lib/swr/use-dataroom";
@@ -26,7 +27,7 @@ export default function DataroomUsersPage() {
               linkText="Learn more"
               content="Track who has accessed your data room."
               key="visitors"
-              link="https://www.papermark.com/help/article/viewer-analytics"
+              link={`${marketingUrl}/help/article/viewer-analytics`}
             >
               <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
             </BadgeTooltip>

@@ -1,13 +1,13 @@
 <div align="center">
-  <h1 align="center">Papermark</h1>
+  <h1 align="center">DocuSend PaperMaker</h1>
   <a href="https://www.papermark.com/enterprise">Get an Enterprise License</a>
 </div>
 
 # Enterprise Edition
 
-Welcome to the Enterprise Edition of Papermark.
+This directory contains enterprise features from upstream Papermark.
 
-The [/(ee)](https://github.com/mfts/papermark/tree/main/ee) subfolder is the place for all the **Enterprise Edition** features from our [hosted](https://www.papermark.com/pricing) plan and enterprise-grade features for [Enterprise](https://www.papermark.com/enterprise), included but not limited to the following:
+The [ee/](./) subfolder is the place for all the **Enterprise Edition** features from our [hosted](https://www.papermark.com/pricing) plan and enterprise-grade features for [Enterprise](https://www.papermark.com/enterprise), included but not limited to the following:
 
 - Data Rooms
 - Q&A Conversations

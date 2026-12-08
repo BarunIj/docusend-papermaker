@@ -1,3 +1,4 @@
+import { apiDocsUrl } from "@/lib/site-url";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
@@ -43,9 +44,8 @@ export const config = {
 };
 
 const MAX_WEBHOOK_FILE_BYTES = 100 * 1024 * 1024;
-const API_DOCS_URL = "https://www.papermark.com/docs/api";
 const LEGACY_API_NOTICE =
-  `This endpoint is deprecated; use the v1 API: ${API_DOCS_URL}`;
+  `This endpoint is deprecated; use the v1 API: ${apiDocsUrl}`;
 
 // Define a common link schema to reuse
 const LinkSchema = z.object({
@@ -148,7 +148,7 @@ export default async function incomingWebhookHandler(
   res: NextApiResponse,
 ) {
   res.setHeader("Deprecation", "true");
-  res.setHeader("Link", `<${API_DOCS_URL}>; rel="successor-version"`);
+  res.setHeader("Link", `<${apiDocsUrl}>; rel="successor-version"`);
   res.setHeader("X-Papermark-API-Notice", LEGACY_API_NOTICE);
 
   if (req.method !== "POST") {

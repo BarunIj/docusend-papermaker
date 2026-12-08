@@ -11,8 +11,8 @@ services:
       - path: .env
         required: false
     environment:
-      POSTGRES_PRISMA_URL: postgresql://papermark:papermark@db:5432/papermark
-      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://papermark:papermark@db:5432/papermark
+      POSTGRES_PRISMA_URL: postgresql://${POSTGRES_USER:-docusend}:${POSTGRES_PASSWORD:-docusend}@db:5432/${POSTGRES_DB:-docusend}
+      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://${POSTGRES_USER:-docusend}:${POSTGRES_PASSWORD:-docusend}@db:5432/${POSTGRES_DB:-docusend}
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
       NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://localhost:3000}
       NEXT_PUBLIC_MARKETING_URL: ${NEXT_PUBLIC_MARKETING_URL:-http://localhost:3000}
@@ -28,23 +28,15 @@ services:
   db:
     image: postgres:16.14-bookworm
     environment:
-      POSTGRES_DB: papermark
-      POSTGRES_USER: papermark
-      POSTGRES_PASSWORD: papermark
+      POSTGRES_DB: ${POSTGRES_DB:-docusend}
+      POSTGRES_USER: ${POSTGRES_USER:-docusend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docusend}
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
       test:
-        [
-          "CMD",
-          "pg_isready",
-          "-h",
-          "127.0.0.1",
-          "-U",
-          "papermark",
-          "-d",
-          "papermark",
-        ]
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
       interval: 2s
       timeout: 3s
       retries: 20

@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import Link from "next/link";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -328,7 +329,7 @@ export default function DataroomNav({
       case "papermark":
         return (
           <Link
-            href={`https://www.papermark.com?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
+            href={`${siteUrl}?utm_campaign=navbar&utm_medium=navbar&utm_source=papermark-${linkId}`}
             target="_blank"
             className={cn(
               "text-2xl font-bold tracking-tighter",
@@ -337,7 +338,7 @@ export default function DataroomNav({
                 : "text-white",
             )}
           >
-            Papermark
+            DocuSend PaperMaker
           </Link>
         );
       case "none":

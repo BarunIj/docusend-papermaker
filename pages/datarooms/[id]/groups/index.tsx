@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import Link from "next/link";
 
 import { useState } from "react";
@@ -58,7 +59,7 @@ export default function DataroomGroupPage() {
                 linkText="Learn more"
                 content="Manage Access with Granular Permissions for Data Room Groups"
                 key="groups"
-                link="https://www.papermark.com/help/article/granular-permissions"
+                link={`${marketingUrl}/help/article/granular-permissions`}
               >
                 <CircleHelpIcon className="h-4 w-4 shrink-0 text-muted-foreground hover:text-foreground" />
               </BadgeTooltip>

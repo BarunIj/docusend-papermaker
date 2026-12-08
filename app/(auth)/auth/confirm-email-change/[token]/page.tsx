@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -20,22 +21,22 @@ export const runtime = "nodejs";
 
 const data = {
   description: "Confirm email change",
-  title: "Confirm email change | Papermark",
+  title: "Confirm email change | DocuSend PaperMaker",
   url: "/auth/confirm-email-change",
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
+  metadataBase: new URL(siteUrl),
   title: data.title,
   description: data.description,
   openGraph: {
     title: data.title,
     description: data.description,
     url: data.url,
-    siteName: "Papermark",
+    siteName: "DocuSend PaperMaker",
     images: [
       {
-        url: "/_static/meta-image.png",
+        url: "/api/og?title=Secure%20document%20sharing",
         width: 800,
         height: 600,
       },
@@ -47,8 +48,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: data.title,
     description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
+    images: ["/api/og?title=Secure%20document%20sharing"],
   },
 };
 

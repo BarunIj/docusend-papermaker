@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { GetStaticPropsContext } from "next";
 import { useRouter } from "next/router";
 
@@ -132,7 +133,7 @@ function DataroomDocumentViewPageInner({
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
             meta.metaTitle ??
-            `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+            `${link?.dataroomDocument?.document?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -173,7 +174,7 @@ function DataroomDocumentViewPageInner({
         enableBranding={meta.enableCustomMetatag ?? false}
         title={
           meta.metaTitle ??
-          `${link?.dataroomDocument?.document?.name} | Powered by Papermark`
+          `${link?.dataroomDocument?.document?.name} | Powered by DocuSend PaperMaker`
         }
         description={meta.metaDescription ?? null}
         imageUrl={meta.metaImage ?? null}
@@ -324,7 +325,7 @@ export async function getStaticProps(context: GetStaticPropsContext) {
           metaDescription: publicMeta.metaDescription,
           metaImage: publicMeta.metaImage,
           metaFavicon: publicMeta.metaFavicon,
-          metaUrl: `https://www.papermark.com/view/${linkId}`,
+          metaUrl: `${marketingUrl}/view/${linkId}`,
         },
         showPoweredByBanner: false,
         showAccountCreationSlide: false,

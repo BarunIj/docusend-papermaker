@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import { useEffect, useMemo, useState } from "react";
 
 import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
@@ -294,13 +295,13 @@ export default function AccessForm({
                     "This document is securely shared with you using",
                   )}{" "}
               <a
-                href="https://www.papermark.com"
+                href={siteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium"
                 style={{ color: accessFormTheme.mutedTextColor }}
               >
-                {t("footer.papermark", "Papermark")}
+                {t("footer.papermark", "DocuSend PaperMaker")}
               </a>
               .
             </p>

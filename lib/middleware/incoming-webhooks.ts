@@ -17,14 +17,8 @@ export default async function IncomingWebhookMiddleware(req: NextRequest) {
   return NextResponse.rewrite(url, { status: 404 });
 }
 
-export function isWebhookPath(host: string | null) {
-  if (!process.env.NEXT_PUBLIC_WEBHOOK_BASE_HOST) {
-    return false;
-  }
-
-  if (host === process.env.NEXT_PUBLIC_WEBHOOK_BASE_HOST) {
-    return true;
-  }
-
-  return false;
+export function isWebhookPath(host: string) {
+  return (
+    host === process.env.NEXT_PUBLIC_WEBHOOK_BASE_HOST?.trim().toLowerCase()
+  );
 }

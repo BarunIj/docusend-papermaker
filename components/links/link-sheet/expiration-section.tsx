@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useCallback, useEffect, useState } from "react";
 
 import { LinkPreset } from "@prisma/client";
@@ -124,7 +125,7 @@ export default function ExpirationSection({
       <LinkItem
         title="Expiration date"
         enabled={enabled}
-        link="https://www.papermark.com/help/article/expiration-date"
+        link={`${marketingUrl}/help/article/expiration-date`}
         action={handleEnableExpiration}
         tooltipContent="Set a date after which the link will no longer be accessible."
       />

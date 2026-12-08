@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import React from "react";
 
 import {
@@ -17,8 +18,8 @@ export default function DataroomNotification({
   dataroomName = "Example Data Room",
   documentName = "Example Document",
   senderEmail,
-  url = "https://app.papermark.com/datarooms/123",
-  unsubscribeUrl = "https://app.papermark.com/datarooms/123/unsubscribe",
+  url = `${siteUrl}/datarooms/123`,
+  unsubscribeUrl = `${siteUrl}/datarooms/123/unsubscribe`,
 }: {
   dataroomName: string;
   documentName: string | undefined;
@@ -34,7 +35,7 @@ export default function DataroomNotification({
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mb-8 mt-4 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">Papermark</span>
+              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
             </Text>
             <Text className="mb-8 mt-4 text-center text-xl">
               {`New document available for ${dataroomName}`}
@@ -43,7 +44,7 @@ export default function DataroomNotification({
               A new document{" "}
               <span className="font-semibold">{documentName}</span> has been
               added to <span className="font-semibold">{dataroomName}</span>{" "}
-              dataroom on Papermark.
+              dataroom on DocuSend PaperMaker.
             </Text>
             <Section className="my-8 text-center">
               <Button
@@ -58,7 +59,7 @@ export default function DataroomNotification({
               or copy and paste this URL into your browser: <br />
               {`${url}`}
             </Text>
-            <Text className="text-sm text-gray-400">Papermark</Text>
+            <Text className="text-sm text-gray-400">DocuSend PaperMaker</Text>
 
             <Hr />
             <Section className="text-gray-400">
@@ -76,7 +77,7 @@ export default function DataroomNotification({
                 ) : null}
                 because you viewed the dataroom{" "}
                 <span className="font-semibold">{dataroomName}</span> on
-                Papermark. If you have any feedback or questions about this
+                DocuSend PaperMaker. If you have any feedback or questions about this
                 email, simply reply to it.{" "}
                 <a
                   href={unsubscribeUrl}

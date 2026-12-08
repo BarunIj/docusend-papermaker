@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import type { MouseEvent, MutableRefObject } from "react";
 
 import { getContainedImageRect } from "@/lib/hooks/use-fullscreen";
@@ -104,7 +105,7 @@ export function HorizontalPageContent({
           }
         }}
         useMap={`#page-map-${index + 1}`}
-        src={page.file || "https://www.papermark.com/_static/blank.gif"}
+        src={page.file || `${siteUrl}/_static/blank.gif`}
         alt={`Page ${index + 1}`}
       />
 

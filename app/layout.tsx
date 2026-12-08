@@ -1,3 +1,4 @@
+import { siteUrl } from "@/lib/site-url";
 import { Metadata } from "next";
 import { Inter } from "next/font/google";
 
@@ -7,23 +8,23 @@ const inter = Inter({ subsets: ["latin"] });
 
 const data = {
   description:
-    "Papermark is an open-source document sharing infrastructure. Free alternative to Docsend with custom domain. Manage secure document sharing with real-time analytics.",
-  title: "Papermark | The Open Source DocSend Alternative",
+    "DocuSend PaperMaker is an open-source document sharing infrastructure. Free alternative to Docsend with custom domain. Manage secure document sharing with real-time analytics.",
+  title: "DocuSend PaperMaker | The Open Source DocSend Alternative",
   url: "/",
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.papermark.com"),
+  metadataBase: new URL(siteUrl),
   title: data.title,
   description: data.description,
   openGraph: {
     title: data.title,
     description: data.description,
     url: data.url,
-    siteName: "Papermark",
+    siteName: "DocuSend PaperMaker",
     images: [
       {
-        url: "/_static/meta-image.png",
+        url: "/api/og?title=Secure%20document%20sharing",
         width: 800,
         height: 600,
       },
@@ -35,8 +36,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: data.title,
     description: data.description,
-    creator: "@papermarkio",
-    images: ["/_static/meta-image.png"],
+    images: ["/api/og?title=Secure%20document%20sharing"],
   },
 };
 

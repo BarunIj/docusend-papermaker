@@ -12,6 +12,7 @@ import { signIn } from "next-auth/react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { cn } from "@/lib/utils";
 
 import { LastUsed, useLastUsed } from "@/components/hooks/useLastUsed";
@@ -23,7 +24,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export default function Login() {
+export default function Login({
+  passkeysEnabled,
+}: {
+  passkeysEnabled: boolean;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams?.get("next") ?? undefined;
@@ -56,16 +61,14 @@ export default function Login() {
       <div className="flex w-full justify-center bg-white md:w-[55%] lg:w-[55%]">
         <div className="z-10 mx-5 mt-0 h-fit w-full max-w-md overflow-hidden sm:mx-0 sm:mt-[calc(0.5vh)] md:mt-[calc(1vh)]">
           <div className="items-left flex flex-col space-y-3 px-4 py-6 pt-5 sm:px-12 sm:pt-6">
-            <Link href="https://www.papermark.com" target="_blank">
-              <img
-                src="/_static/papermark-logo.svg"
-                alt="Papermark Logo"
-                className="mb-24 h-7 w-auto self-start sm:mb-20"
-              />
+            <Link href={siteUrl} target="_blank">
+              <span className="mb-24 inline-block text-xl font-semibold tracking-tight sm:mb-20">
+                DocuSend PaperMaker
+              </span>
             </Link>
             <Link href="/">
               <span className="text-balance text-3xl font-semibold text-gray-900">
-                Welcome to Papermark
+                Welcome to DocuSend PaperMaker
               </span>
             </Link>
             <h3 className="text-balance text-sm text-gray-800">
@@ -203,35 +206,38 @@ export default function Login() {
                 )}
               </Button>
             </div>
-            <div className="relative">
-              <Button
-                onClick={() => {
-                  setLastUsed("passkey");
-                  setClickedMethod("passkey");
-                  signInWithPasskey({
-                    tenantId: process.env.NEXT_PUBLIC_HANKO_TENANT_ID as string,
-                  }).then(() => {
-                    setClickedMethod(undefined);
-                  });
-                }}
-                variant="outline"
-                loading={clickedMethod === "passkey"}
-                disabled={clickedMethod && clickedMethod !== "passkey"}
-                className="flex w-full items-center justify-center space-x-2 border border-gray-300 bg-gray-100 font-normal text-gray-900 hover:bg-gray-200 hover:text-gray-900"
-              >
-                <Passkey className="h-4 w-4" />
-                <span>Continue with a passkey</span>
-                {lastUsed === "passkey" && <LastUsed />}
-              </Button>
-            </div>
+            {passkeysEnabled && (
+              <div className="relative">
+                <Button
+                  onClick={() => {
+                    setLastUsed("passkey");
+                    setClickedMethod("passkey");
+                    signInWithPasskey({
+                      tenantId: process.env
+                        .NEXT_PUBLIC_HANKO_TENANT_ID as string,
+                    }).then(() => {
+                      setClickedMethod(undefined);
+                    });
+                  }}
+                  variant="outline"
+                  loading={clickedMethod === "passkey"}
+                  disabled={clickedMethod && clickedMethod !== "passkey"}
+                  className="flex w-full items-center justify-center space-x-2 border border-gray-300 bg-gray-100 font-normal text-gray-900 hover:bg-gray-200 hover:text-gray-900"
+                >
+                  <Passkey className="h-4 w-4" />
+                  <span>Continue with a passkey</span>
+                  {lastUsed === "passkey" && <LastUsed />}
+                </Button>
+              </div>
+            )}
             <div className="relative">
               <SSOLogin autoExpand={isSSORequired} />
             </div>
           </div>
           <p className="mt-10 w-full max-w-md px-4 text-xs text-muted-foreground sm:px-12">
-            By continuing, you agree to Papermark&apos;s{" "}
+            By continuing, you agree to DocuSend PaperMaker&apos;s{" "}
             <a
-              href="https://www.papermark.com/terms"
+              href={`${marketingUrl}/terms`}
               target="_blank"
               rel="noopener noreferrer"
               className="underline"
@@ -240,7 +246,7 @@ export default function Login() {
             </a>{" "}
             and{" "}
             <a
-              href="https://www.papermark.com/privacy"
+              href={`${marketingUrl}/privacy`}
               target="_blank"
               rel="noopener noreferrer"
               className="underline"

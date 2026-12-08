@@ -1,3 +1,5 @@
+import { marketingUrl } from "@/lib/site-url";
+
 export function constructLinkUrl(link: {
   id: string;
   domainId?: string | null;
@@ -8,7 +10,5 @@ export function constructLinkUrl(link: {
     return `https://${link.domainSlug}/${link.slug}`;
   }
 
-  return `${process.env.NEXT_PUBLIC_MARKETING_URL}/view/${link.id}`;
+  return `${marketingUrl}/view/${link.id}`;
 }
-
-

@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -62,7 +63,7 @@ export default function Domains() {
                   content="How to connect a custom domain to your link?"
                   key="verified"
                   linkText="Click here"
-                  link="https://www.papermark.com/help/article/how-to-add-custom-domain-to-link"
+                  link={`${marketingUrl}/help/article/how-to-add-custom-domain-to-link`}
                 >
                   <CircleHelpIcon className="h-4 w-4 text-gray-400" />
                 </BadgeTooltip>

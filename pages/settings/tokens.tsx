@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useMemo, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -151,7 +152,7 @@ export default function TokenSettings() {
               <div className="flex items-center gap-2">
                 <Button asChild variant="ghost">
                   <a
-                    href="https://www.papermark.com/docs"
+                    href={`${marketingUrl}/docs`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -280,7 +281,7 @@ function EmptyState() {
           No API keys yet
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Create your first API key to use the Papermark API.
+          Create your first API key to use the DocuSend PaperMaker API.
         </p>
       </div>
     </div>

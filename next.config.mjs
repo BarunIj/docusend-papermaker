@@ -59,8 +59,8 @@ const nextConfig = {
         // generic /api/:path* → /404 rule cascades and catches /api/v1/*
         // (the target of the /v1 rewrite above), breaking the v1 surface
         // we're trying to expose. The internal /api/* routes are already
-        // auth-gated by NextAuth or bearer-token middleware, so reachability
-        // on api.papermark.com adds no net exposure beyond app.papermark.com.
+        // auth-gated by NextAuth or bearer-token middleware, so the
+        // API host applies the same auth checks as the app host.
         {
           source: "/oauth/:path*",
           destination: "/404",
@@ -92,9 +92,7 @@ const nextConfig = {
         },
       );
     }
-    // mcp.papermark.com — Linear-style short MCP entry point. Clients paste
-    // `https://mcp.papermark.com/mcp` in their configs; this host rewrites
-    // it to the underlying /api/mcp handler. /.well-known and /oauth paths
+    // The configured MCP host exposes /mcp through the /api/mcp handler. /.well-known and /oauth paths
     // pass through to their app-domain handlers so OAuth discovery +
     // flow work identically from either host.
     const mcpHost = process.env.NEXT_PUBLIC_MCP_BASE_HOST;
@@ -147,17 +145,6 @@ const nextConfig = {
   async redirects() {
     const redirects = [
       {
-        source: "/",
-        destination: "/dashboard",
-        permanent: false,
-        has: [
-          {
-            type: "host",
-            value: process.env.NEXT_PUBLIC_APP_BASE_HOST,
-          },
-        ],
-      },
-      {
         source: "/settings",
         destination: "/settings/general",
         permanent: false,
@@ -176,14 +163,20 @@ const nextConfig = {
         has: [{ type: "host", value: "pitchdeck.jonpagels.com" }],
       },
     ];
-    // mcp.papermark.com/ → docs. 302 (not 301) so we can repoint later
-    // when docs move. The /mcp endpoint and /.well-known/* + /oauth/*
-    // paths are rewritten above and take precedence, so this only
-    // catches the subdomain's bare root + any other unknown path.
+    const appHost = process.env.NEXT_PUBLIC_APP_BASE_HOST;
+    if (appHost) {
+      redirects.unshift({
+        source: "/",
+        destination: "/dashboard",
+        permanent: false,
+        has: [{ type: "host", value: appHost }],
+      });
+    }
+
     const mcpHost = process.env.NEXT_PUBLIC_MCP_BASE_HOST;
     const mcpDocsUrl =
-      process.env.NEXT_PUBLIC_MCP_DOCS_URL ??
-      "https://www.papermark.com/docs/mcp";
+      process.env.NEXT_PUBLIC_MCP_DOCS_URL?.trim() ||
+      `${process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/+$/, "") ?? ""}/docs/mcp`;
     if (mcpHost) {
       redirects.push({
         source: "/",
@@ -196,6 +189,8 @@ const nextConfig = {
   },
   async headers() {
     const isDev = process.env.NODE_ENV === "development";
+
+    const webhookHost = process.env.NEXT_PUBLIC_WEBHOOK_BASE_HOST;
 
     return [
       {
@@ -283,21 +278,15 @@ const nextConfig = {
           },
         ],
       },
-      {
-        source: "/services/:path*",
-        has: [
-          {
-            type: "host",
-            value: process.env.NEXT_PUBLIC_WEBHOOK_BASE_HOST,
-          },
-        ],
-        headers: [
-          {
-            key: "X-Robots-Tag",
-            value: "noindex",
-          },
-        ],
-      },
+      ...(webhookHost
+        ? [
+            {
+              source: "/services/:path*",
+              has: [{ type: "host", value: webhookHost }],
+              headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+            },
+          ]
+        : []),
       {
         source: "/api/webhooks/services/:path*",
         headers: [
@@ -399,11 +388,6 @@ function prepareRemotePatterns() {
     { protocol: "https", hostname: "media.licdn.com" },
     // google img
     { protocol: "https", hostname: "lh3.googleusercontent.com" },
-    // papermark img
-    { protocol: "https", hostname: "www.papermark.io" },
-    { protocol: "https", hostname: "app.papermark.io" },
-    { protocol: "https", hostname: "www.papermark.com" },
-    { protocol: "https", hostname: "app.papermark.com" },
     // useragent img
     { protocol: "https", hostname: "faisalman.github.io" },
     // special document pages
@@ -411,6 +395,15 @@ function prepareRemotePatterns() {
     // us special storage
     { protocol: "https", hostname: "d35vw2hoyyl88.cloudfront.net" },
   ];
+
+  if (process.env.NEXT_PUBLIC_BASE_URL) {
+    const url = new URL(process.env.NEXT_PUBLIC_BASE_URL);
+    patterns.push({
+      protocol: url.protocol.slice(0, -1),
+      hostname: url.hostname,
+      port: url.port,
+    });
+  }
 
   // Default region patterns
   if (process.env.NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST) {

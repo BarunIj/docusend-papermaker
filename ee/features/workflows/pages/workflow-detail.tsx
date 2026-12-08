@@ -1,3 +1,4 @@
+import { marketingUrl } from "@/lib/site-url";
 import { useRouter } from "next/router";
 
 import { useState } from "react";
@@ -103,7 +104,7 @@ export default function WorkflowDetailPage() {
     if (workflow.entryLink.domainSlug && workflow.entryLink.slug) {
       return `https://${workflow.entryLink.domainSlug}/${workflow.entryLink.slug}`;
     }
-    return `${process.env.NEXT_PUBLIC_MARKETING_URL || "https://www.papermark.com"}/view/${workflow.entryLink.id}`;
+    return `${marketingUrl}/view/${workflow.entryLink.id}`;
   };
 
   const handleDeleteStep = async (stepId: string) => {

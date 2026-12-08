@@ -1,3 +1,4 @@
+import { defaultLinkHost } from "@/lib/site-url";
 import { WatermarkConfig } from "@/lib/types";
 
 import { SVGWatermark } from "@/components/view/watermark-svg";
@@ -136,7 +137,7 @@ export default function WatermarkPreview({
                   </svg>
                 </div>
                 <span className="whitespace-normal text-xs text-muted-foreground">
-                  papermark.com/view/...
+                  {defaultLinkHost}/view/...
                 </span>
               </div>
             </div>
