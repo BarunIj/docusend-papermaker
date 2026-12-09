@@ -1,12 +1,12 @@
-import { DataroomFolder, Document, DocumentVersion } from "@prisma/client";
+import type { DataroomFolder } from "@prisma/client";
 import ExcelJS from "exceljs";
 
-import { LinkWithDataroom } from "../types";
 import {
   DataroomIndex,
   DataroomIndexEntry,
   IndexFileFormat,
 } from "../types/index-file";
+import { escapeCsvField } from "../utils/csv-parse";
 
 interface GenerateIndexOptions {
   format?: IndexFileFormat;
@@ -38,6 +38,24 @@ interface DataroomDocumentWithVersion {
   };
 }
 
+type IndexFolder = Pick<
+  DataroomFolder,
+  "id" | "parentId" | "name" | "hierarchicalIndex" | "createdAt" | "updatedAt"
+>;
+
+/** Filtered room data supplied by the authorized internal and visitor exports. */
+export interface DataroomIndexSource {
+  id: string;
+  dataroom: {
+    id: string;
+    name: string;
+    createdAt: Date;
+    lastUpdatedAt: Date;
+    folders: IndexFolder[];
+    documents: DataroomDocumentWithVersion[];
+  };
+}
+
 const formatBytes = (bytes: number): number => {
   if (bytes === 0) return 0;
   // Convert bytes to MB by dividing by 1024^2 (1MB = 1024 * 1024 bytes)
@@ -47,7 +65,7 @@ const formatBytes = (bytes: number): number => {
 };
 
 export async function generateDataroomIndex(
-  link: LinkWithDataroom,
+  link: DataroomIndexSource,
   options: GenerateIndexOptions = {},
 ): Promise<{ data: Buffer; filename: string; mimeType: string }> {
   const { format = "excel", baseUrl, showHierarchicalIndex = false } = options;
@@ -66,7 +84,7 @@ export async function generateDataroomIndex(
 
   // Helper function to process folders recursively
   function processFolder(
-    folder: DataroomFolder,
+    folder: IndexFolder,
     parentPath: string = "",
   ): DataroomIndexEntry[] {
     const entries: DataroomIndexEntry[] = [];
@@ -88,9 +106,9 @@ export async function generateDataroomIndex(
     indexData.totalFolders++;
 
     // Process documents in the folder
-    const documents = (
-      link.dataroom?.documents as DataroomDocumentWithVersion[]
-    ).filter((doc) => doc.folderId === folder.id);
+    const documents = link.dataroom.documents.filter(
+      (doc) => doc.folderId === folder.id,
+    );
 
     for (const doc of documents) {
       const latestVersion =
@@ -106,7 +124,7 @@ export async function generateDataroomIndex(
         createdAt: doc.createdAt,
         pages: latestVersion?.numPages ?? 0,
         size: formatBytes(latestVersion?.fileSize ?? 0),
-        onlineUrl: `${baseUrl}/d/${doc.id}`,
+        onlineUrl: baseUrl ? `${baseUrl}/d/${doc.id}` : undefined,
         mimeType: latestVersion?.type,
         version: latestVersion?.versionNumber,
       };
@@ -117,7 +135,7 @@ export async function generateDataroomIndex(
 
     // Process subfolders recursively
     const childFolders = link.dataroom.folders.filter(
-      (f: DataroomFolder) => f.parentId === folder.id,
+      (f) => f.parentId === folder.id,
     );
     for (const childFolder of childFolders) {
       entries.push(...processFolder(childFolder, currentPath));
@@ -127,12 +145,8 @@ export async function generateDataroomIndex(
   }
 
   // Process root level items
-  const rootFolders = link.dataroom.folders.filter(
-    (f: DataroomFolder) => !f.parentId,
-  );
-  const rootDocuments = (
-    link.dataroom.documents as DataroomDocumentWithVersion[]
-  ).filter((d) => !d.folderId);
+  const rootFolders = link.dataroom.folders.filter((f) => !f.parentId);
+  const rootDocuments = link.dataroom.documents.filter((doc) => !doc.folderId);
 
   // Add root dataroom entry
   indexData.entries.push({
@@ -142,7 +156,7 @@ export async function generateDataroomIndex(
     path: "",
     lastUpdated: link.dataroom.lastUpdatedAt,
     createdAt: link.dataroom.createdAt,
-    onlineUrl: `${baseUrl}`,
+    onlineUrl: baseUrl,
   });
 
   // Process root folders
@@ -168,7 +182,7 @@ export async function generateDataroomIndex(
       createdAt: doc.createdAt,
       pages: latestVersion?.numPages ?? 0,
       size: formatBytes(latestVersion?.fileSize ?? 0),
-      onlineUrl: `${baseUrl}/d/${doc.id}`,
+      onlineUrl: baseUrl ? `${baseUrl}/d/${doc.id}` : undefined,
       mimeType: latestVersion?.type || "unknown",
       version: latestVersion?.versionNumber,
     });
@@ -379,7 +393,9 @@ export async function generateDataroomIndex(
           entry.lastUpdated.toISOString(),
         ]),
       ];
-      const csvContent = csvRows.map((row) => row.join(",")).join("\n");
+      const csvContent = csvRows
+        .map((row) => row.map(escapeCsvField).join(","))
+        .join("\r\n");
 
       return {
         data: Buffer.from(csvContent),

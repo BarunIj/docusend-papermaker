@@ -9,13 +9,13 @@ import {
   DataroomViewerLayoutPresetSchema,
 } from "@/ee/features/branding/lib/dataroom-viewer-layout";
 import { upsertDataroomBrandAndClearInherited } from "@/ee/features/branding/lib/upsert-dataroom-brand";
-import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { del } from "@vercel/blob";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
 
+import {
+  type PagesRouterTeamContext,
+  withTeamApi,
+} from "@/lib/api/auth/with-session-team";
 import { validateRedirectUrl } from "@/lib/api/domains/validate-redirect-url";
-import { enforceDataroomMemberScope } from "@/lib/api/rbac/guard";
 import {
   teamPlanAllowsCustomWelcomeAndCta,
   teamPlanAllowsLayoutCustomization,
@@ -24,7 +24,6 @@ import {
 import { errorhandler } from "@/lib/errorHandler";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALE_CODES } from "@/lib/i18n/locales";
 import prisma from "@/lib/prisma";
-import { CustomUser } from "@/lib/types";
 
 const updateDataroomBrandingSchema = z.object({
   logo: z.string().nullable().optional(),
@@ -99,37 +98,15 @@ function sanitizeLayoutPayload(input: LayoutFields): LayoutFields {
   return out;
 }
 
-/** Vercel Blob `del` only accepts URLs we uploaded there; skip sentinels & local paths */
-function maybeDeleteBlobAsset(url: string | null | undefined): Promise<void> {
-  if (!url || url === "no-banner") return Promise.resolve();
-  if (url.startsWith("/") || url.startsWith("data:")) return Promise.resolve();
-  return del(url).catch(() => {});
-}
-
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
-  const session = await getServerSession(req, res, authOptions);
-  if (!session) {
-    return res.status(401).end("Unauthorized");
-  }
-
-  const { teamId, id: dataroomId } = req.query as {
-    teamId: string;
-    id: string;
-  };
-
-  // Scoped members may only manage branding for their assigned rooms.
-  if (
-    await enforceDataroomMemberScope({
-      userId: (session.user as CustomUser).id,
-      teamId,
-      dataroomId,
-      res,
-    })
-  ) {
-    return;
+async function handleBranding({
+  req,
+  res,
+  teamId,
+  team,
+}: PagesRouterTeamContext) {
+  const { id: dataroomId } = req.query;
+  if (typeof dataroomId !== "string" || !dataroomId) {
+    return res.status(400).json({ message: "A data room is required" });
   }
 
   let roomBrandId: string | null = null;
@@ -167,19 +144,9 @@ export default async function handle(
     });
   } else if (req.method === "POST") {
     // POST /api/teams/:teamId/datarooms/:id/branding
-    const teamAuth = await prisma.team.findFirst({
-      where: {
-        id: teamId,
-        users: { some: { userId: (session.user as CustomUser).id } },
-      },
-      select: { plan: true },
-    });
-    if (!teamAuth) {
-      return res.status(403).end("Unauthorized to access this team");
-    }
-    const messagingAllowed = teamPlanAllowsCustomWelcomeAndCta(teamAuth.plan);
-    const layoutAllowed = teamPlanAllowsLayoutCustomization(teamAuth.plan);
-    const languageAllowed = teamPlanAllowsVisitorLanguage(teamAuth.plan);
+    const messagingAllowed = teamPlanAllowsCustomWelcomeAndCta(team.plan);
+    const layoutAllowed = teamPlanAllowsLayoutCustomization(team.plan);
+    const languageAllowed = teamPlanAllowsVisitorLanguage(team.plan);
 
     const parsed = updateDataroomBrandingSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -259,19 +226,9 @@ export default async function handle(
     return res.status(200).json(brand);
   } else if (req.method === "PUT") {
     // PUT /api/teams/:teamId/datarooms/:id/branding
-    const teamAuth = await prisma.team.findFirst({
-      where: {
-        id: teamId,
-        users: { some: { userId: (session.user as CustomUser).id } },
-      },
-      select: { plan: true },
-    });
-    if (!teamAuth) {
-      return res.status(403).end("Unauthorized to access this team");
-    }
-    const messagingAllowed = teamPlanAllowsCustomWelcomeAndCta(teamAuth.plan);
-    const layoutAllowed = teamPlanAllowsLayoutCustomization(teamAuth.plan);
-    const languageAllowed = teamPlanAllowsVisitorLanguage(teamAuth.plan);
+    const messagingAllowed = teamPlanAllowsCustomWelcomeAndCta(team.plan);
+    const layoutAllowed = teamPlanAllowsLayoutCustomization(team.plan);
+    const languageAllowed = teamPlanAllowsVisitorLanguage(team.plan);
 
     const parsed = updateDataroomBrandingSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -364,36 +321,38 @@ export default async function handle(
     return res.status(200).json(brand);
   } else if (req.method === "DELETE") {
     // DELETE /api/teams/:teamId/datarooms/:id/branding
-    const brand = await prisma.dataroomBrand.findFirst({
-      where: {
-        dataroomId,
-      },
-      select: {
-        id: true,
-        logo: true,
-        banner: true,
-        linkPreviewImage: true,
-        linkPreviewFavicon: true,
-      },
-    });
-
-    if (brand) {
-      await Promise.all([
-        maybeDeleteBlobAsset(brand.logo),
-        maybeDeleteBlobAsset(brand.banner),
-        maybeDeleteBlobAsset(brand.linkPreviewImage),
-        maybeDeleteBlobAsset(brand.linkPreviewFavicon),
-      ]);
-    }
-
+    // Media can be shared by multiple brands or supplied as external URLs.
+    // Dropping this reference must not delete a shared file.
     await prisma.dataroomBrand.deleteMany({
-      where: { dataroomId },
+      where: { dataroomId, dataroom: { teamId } },
     });
 
     return res.status(204).end();
-  } else {
-    // We only allow GET, POST, PUT, DELETE requests
-    res.setHeader("Allow", ["GET", "POST", "PUT", "DELETE"]);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
+}
+
+const readBranding = withTeamApi(handleBranding, {
+  requiredPermissions: ["datarooms.read"],
+  dataroomParam: "id",
+});
+
+const writeBranding = withTeamApi(handleBranding, {
+  requiredPermissions: ["datarooms.write"],
+  dataroomParam: "id",
+});
+
+export default async function handle(
+  req: NextApiRequest,
+  res: NextApiResponse,
+) {
+  if (req.method === "GET") return readBranding(req, res);
+  if (
+    req.method === "POST" ||
+    req.method === "PUT" ||
+    req.method === "DELETE"
+  ) {
+    return writeBranding(req, res);
+  }
+  res.setHeader("Allow", ["GET", "POST", "PUT", "DELETE"]);
+  return res.status(405).end(`Method ${req.method} Not Allowed`);
 }

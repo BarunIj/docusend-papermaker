@@ -1,34 +1,31 @@
 import Stripe from "stripe";
 
-const stripeOld = new Stripe(
-  process.env.STRIPE_SECRET_KEY_LIVE_OLD ??
-    process.env.STRIPE_SECRET_KEY_OLD ??
-    "",
-  {
-    apiVersion: "2024-06-20",
-    appInfo: {
-      name: "DocuSend PaperMaker",
-      version: "0.1.0",
-    },
-    typescript: true,
-  },
-);
+const clients = new Map<boolean, Stripe>();
+type StripeApiVersion = NonNullable<
+  ConstructorParameters<typeof Stripe>[1]
+>["apiVersion"];
 
-const stripeNew = new Stripe(
-  process.env.STRIPE_SECRET_KEY_LIVE ?? process.env.STRIPE_SECRET_KEY ?? "",
-  {
-    apiVersion: "2024-06-20",
-    appInfo: {
-      name: "DocuSend PaperMaker",
-      version: "0.1.0",
-    },
-    typescript: true,
-  },
-);
+export function stripeInstance(oldAccount = false) {
+  const client = clients.get(oldAccount);
+  if (client) return client;
 
-export const stripeInstance = (account: boolean = false) => {
-  return account ? stripeOld : stripeNew;
-};
+  const secretKey = oldAccount
+    ? (process.env.STRIPE_SECRET_KEY_LIVE_OLD ??
+      process.env.STRIPE_SECRET_KEY_OLD)
+    : (process.env.STRIPE_SECRET_KEY_LIVE ?? process.env.STRIPE_SECRET_KEY);
+  if (!secretKey) throw new Error("Stripe billing is not configured");
+
+  const stripe = new Stripe(secretKey, {
+    // The SDK accepts older versions at runtime, but its configuration type
+    // names only the latest version. Existing customers and webhooks still use
+    // 2024-06-20. subscription-shapes.ts validates fields that changed since.
+    apiVersion: "2024-06-20" as StripeApiVersion,
+    appInfo: { name: "DocuSend PaperMaker", version: "0.1.0" },
+    typescript: true,
+  });
+  clients.set(oldAccount, stripe);
+  return stripe;
+}
 
 export async function cancelSubscription(
   customer?: string,

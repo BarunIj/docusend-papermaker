@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 
-import { authOptions } from "@/lib/auth/auth-options";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { authOptions } from "@/lib/auth/auth-options";
 import { getSlackInstallationUrl } from "@/lib/integrations/slack/install";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { getSearchParams } from "@/lib/utils/get-search-params";
+
+export const dynamic = "force-dynamic";
 
 const oAuthAuthorizeSchema = z.object({
   teamId: z.string().cuid(),

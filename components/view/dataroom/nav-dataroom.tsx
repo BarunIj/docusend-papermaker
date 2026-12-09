@@ -1,4 +1,3 @@
-import { siteUrl } from "@/lib/site-url";
 import Link from "next/link";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -21,6 +20,7 @@ import { toast } from "sonner";
 
 import { formatDateLocalized } from "@/lib/i18n/format";
 import { DEFAULT_LOCALE, asSupportedLocale } from "@/lib/i18n/locales";
+import { siteUrl } from "@/lib/site-url";
 import { cn } from "@/lib/utils";
 
 import { ConversationSidebar } from "../conversations/sidebar";
@@ -81,7 +81,6 @@ function NotionLogoChip({
         className="h-full w-full object-contain"
         src={src}
         alt=""
-        crossOrigin="anonymous"
         referrerPolicy="no-referrer"
         {...imgProps}
       />
@@ -137,7 +136,12 @@ export default function DataroomNav({
   // Lock the formatter to the active i18next language so dates re-render when
   // the visitor uses the language switcher without forcing a full page reload.
   const activeLocale = asSupportedLocale(i18n.language) ?? DEFAULT_LOCALE;
-  const [showConversations, setShowConversations] = useState<boolean>(false);
+  const conversationSidebar = useConversationSidebarSafe();
+  const [localConversationOpen, setLocalConversationOpen] = useState(false);
+  const showConversations =
+    conversationSidebar?.isOpen ?? localConversationOpen;
+  const setShowConversations =
+    conversationSidebar?.setOpen ?? setLocalConversationOpen;
   const [showRequestList, setShowRequestList] = useState<boolean>(false);
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false);
   const [downloadModalJobId, setDownloadModalJobId] = useState<string | null>(
@@ -161,7 +165,6 @@ export default function DataroomNav({
   // The AI chat and Q&A sidebar each shift the body content by padding it. The
   // banner lives in the nav (above the body), so shift it in lockstep here so
   // the whole page below the top bar moves together while the top bar stays put.
-  const conversationSidebar = useConversationSidebarSafe();
   const chat = useViewerChatSafe();
   const panelOpen =
     !!conversationSidebar?.isOpen || !!(chat?.isOpen && chat?.isEnabled);

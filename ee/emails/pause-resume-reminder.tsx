@@ -1,4 +1,3 @@
-import { siteUrl } from "@/lib/site-url";
 import {
   Body,
   Container,
@@ -10,7 +9,9 @@ import {
   Section,
   Tailwind,
   Text,
-} from "@react-email/components";
+} from "react-email";
+
+import { siteUrl } from "@/lib/site-url";
 
 interface PauseResumeReminderEmailProps {
   teamName?: string;
@@ -20,8 +21,7 @@ interface PauseResumeReminderEmailProps {
   userRole?: string;
 }
 
-const baseUrl =
-  process.env.NEXT_PUBLIC_MARKETING_URL || siteUrl;
+const baseUrl = process.env.NEXT_PUBLIC_MARKETING_URL || siteUrl;
 
 export default function PauseResumeReminderEmail({
   teamName = "Your Team",
@@ -53,8 +53,8 @@ export default function PauseResumeReminderEmail({
 
             <Text className="text-[14px] leading-[24px] text-black">
               This is a friendly reminder that your <strong>{teamName}</strong>{" "}
-              team&apos;s paused subscription will automatically resume billing in{" "}
-              <strong>3 days</strong>.
+              team&apos;s paused subscription will automatically resume billing
+              in <strong>3 days</strong>.
             </Text>
 
             <Section className="my-[32px] rounded-lg border border-solid border-[#e5e7eb] bg-[#f9fafb] p-[24px]">
@@ -91,9 +91,9 @@ export default function PauseResumeReminderEmail({
             </Text>
 
             <Text className="text-[14px] leading-[24px] text-black">
-              If you&apos;d like to cancel your subscription instead of resuming, or
-              need to update your billing information, you can manage your
-              subscription in your account settings.
+              If you&apos;d like to cancel your subscription instead of
+              resuming, or need to update your billing information, you can
+              manage your subscription in your account settings.
             </Text>
 
             <Section className="my-[32px] text-center">
@@ -106,8 +106,8 @@ export default function PauseResumeReminderEmail({
             </Section>
 
             <Text className="text-[14px] leading-[24px] text-black">
-              If you have any questions or concerns, please don&apos;t hesitate to
-              reach out to our support team.
+              If you have any questions or concerns, please don&apos;t hesitate
+              to reach out to our support team.
             </Text>
 
             <Text className="text-[14px] leading-[24px] text-black">
@@ -119,8 +119,8 @@ export default function PauseResumeReminderEmail({
             <Section className="mt-[32px] border-t border-solid border-[#eaeaea] pt-[20px]">
               <Text className="text-[12px] leading-[16px] text-[#666]">
                 This email was sent to you as an admin/manager of the {teamName}{" "}
-                team on DocuSend PaperMaker. If you believe this was sent in error, please
-                contact our support team.
+                team on DocuSend PaperMaker. If you believe this was sent in
+                error, please contact our support team.
               </Text>
 
               <Text className="text-[12px] leading-[16px] text-[#666]">

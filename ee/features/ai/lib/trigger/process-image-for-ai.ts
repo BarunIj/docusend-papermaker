@@ -1,11 +1,11 @@
 import { vertex } from "@/ee/features/ai/lib/models/google";
-import { openai } from "@/ee/features/ai/lib/models/openai";
 import { logger, metadata, task } from "@trigger.dev/sdk";
 import { generateText } from "ai";
 import path from "path";
 
 import { getFile } from "@/lib/files/get-file";
 import { putFileServer } from "@/lib/files/put-file-server";
+import { getOpenAI } from "@/lib/openai";
 import prisma from "@/lib/prisma";
 import { processImageForAIQueue } from "@/lib/trigger/queues";
 
@@ -150,7 +150,7 @@ ${imageDescription}
     const file = new File([markdownBuffer], `${documentName}.md`, {
       type: "text/markdown",
     });
-    const fileResponse = await openai.files.create({
+    const fileResponse = await getOpenAI().files.create({
       file,
       purpose: "assistants",
     });

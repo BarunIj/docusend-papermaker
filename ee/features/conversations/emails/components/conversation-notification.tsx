@@ -11,7 +11,7 @@ import {
   Section,
   Tailwind,
   Text,
-} from "@react-email/components";
+} from "react-email";
 
 export default function ConversationNotification({
   conversationTitle,
@@ -34,7 +34,9 @@ export default function ConversationNotification({
         <Body className="mx-auto my-auto bg-white font-sans">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-center text-2xl font-normal">
-              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
+              <span className="font-bold tracking-tighter">
+                DocuSend PaperMaker
+              </span>
             </Text>
             <Text className="font-seminbold mx-0 mb-8 mt-4 p-0 text-center text-xl">
               {`New message in ${dataroomName}`}
@@ -71,9 +73,9 @@ export default function ConversationNotification({
                 <span className="font-semibold">{conversationTitle}</span> in
                 the dataroom{" "}
                 <span className="font-semibold">{dataroomName}</span> on
-                DocuSend PaperMaker. If you have any feedback or questions about this
-                email, simply reply to it. To unsubscribe from updates about
-                this dataroom,{" "}
+                DocuSend PaperMaker. If you have any feedback or questions about
+                this email, simply reply to it. To unsubscribe from updates
+                about this dataroom,{" "}
                 <a
                   href={unsubscribeUrl}
                   className="text-gray-400 underline underline-offset-2 hover:text-gray-400"

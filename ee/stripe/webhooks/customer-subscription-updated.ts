@@ -15,6 +15,7 @@ import { planSupportsRedirects } from "@/lib/api/domains/redis";
 import prisma from "@/lib/prisma";
 import { log } from "@/lib/utils";
 
+import { readSubscriptionPeriod } from "../subscription-shapes";
 import { getPlanFromPriceId } from "../utils";
 
 export async function customerSubsciptionUpdated(
@@ -23,7 +24,9 @@ export async function customerSubsciptionUpdated(
   isOldAccount: boolean = false,
 ) {
   const subscriptionUpdated = event.data.object as Stripe.Subscription;
-  const priceId = subscriptionUpdated.items.data[0].price.id;
+  const item = subscriptionUpdated.items.data[0];
+  if (!item) return res.status(200).json({ received: true });
+  const priceId = item.price.id;
 
   const plan = getPlanFromPriceId(priceId, isOldAccount);
 
@@ -54,9 +57,10 @@ export async function customerSubsciptionUpdated(
 
   const newPlan = plan.slug;
   const subscriptionId = subscriptionUpdated.id;
-  const startsAt = new Date(subscriptionUpdated.current_period_start * 1000);
-  const endsAt = new Date(subscriptionUpdated.current_period_end * 1000);
-  const quantity = subscriptionUpdated.items.data[0].quantity;
+  const { start, end } = readSubscriptionPeriod(subscriptionUpdated, item);
+  const startsAt = new Date(start * 1000);
+  const endsAt = new Date(end * 1000);
+  const quantity = item.quantity;
 
   let teamPlan = team.plan;
   if (isOldAccount) {
@@ -72,7 +76,8 @@ export async function customerSubsciptionUpdated(
       | typeof DATAROOMS_PLAN_LIMITS
       | typeof DATAROOMS_PLUS_PLAN_LIMITS
       | typeof DATAROOMS_PREMIUM_PLAN_LIMITS
-      | typeof DATAROOMS_UNLIMITED_PLAN_LIMITS = structuredClone(PRO_PLAN_LIMITS);
+      | typeof DATAROOMS_UNLIMITED_PLAN_LIMITS =
+      structuredClone(PRO_PLAN_LIMITS);
     if (plan.slug === "pro") {
       planLimits = structuredClone(PRO_PLAN_LIMITS);
     } else if (plan.slug === "business") {

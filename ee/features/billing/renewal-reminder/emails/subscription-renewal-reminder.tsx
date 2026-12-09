@@ -1,4 +1,3 @@
-import { siteUrl } from "@/lib/site-url";
 import React from "react";
 
 import {
@@ -10,7 +9,9 @@ import {
   Preview,
   Tailwind,
   Text,
-} from "@react-email/components";
+} from "react-email";
+
+import { siteUrl } from "@/lib/site-url";
 
 import { Footer } from "@/components/emails/shared/footer";
 
@@ -31,14 +32,16 @@ const SubscriptionRenewalReminderEmail = ({
         <Body className="mx-auto my-auto bg-white font-sans text-sm">
           <Container className="mx-auto my-10 w-[465px] p-5">
             <Text className="mx-0 mb-8 mt-4 p-0 text-2xl font-normal">
-              <span className="font-bold tracking-tighter">DocuSend PaperMaker</span>
+              <span className="font-bold tracking-tighter">
+                DocuSend PaperMaker
+              </span>
             </Text>
             <Text className="text-2xl font-bold">
               Is your payment information up to date?
             </Text>
             <Text>
-              Another year has come and gone, which means your annual DocuSend PaperMaker
-              subscription will automatically renew on {renewalDate}.
+              Another year has come and gone, which means your annual DocuSend
+              PaperMaker subscription will automatically renew on {renewalDate}.
             </Text>
             <Text>
               We know many things can change in a year, so if you could ask your

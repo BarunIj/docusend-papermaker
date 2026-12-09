@@ -1,5 +1,6 @@
-import { openai } from "@/ee/features/ai/lib/models/openai";
 import { type OpenAI } from "openai";
+
+import { getOpenAI } from "@/lib/openai";
 
 /**
  * Get information about a vector store
@@ -10,7 +11,7 @@ export async function getVectorStoreInfo(
   vectorStoreId: string,
 ): Promise<OpenAI.VectorStores.VectorStore> {
   try {
-    const vectorStore = await openai.vectorStores.retrieve(vectorStoreId);
+    const vectorStore = await getOpenAI().vectorStores.retrieve(vectorStoreId);
     return vectorStore;
   } catch (error) {
     console.error("Error getting vector store info:", error);

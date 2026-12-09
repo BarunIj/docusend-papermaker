@@ -32,7 +32,7 @@ type PlanResponse = {
   cancelledAt: Date | null;
   trialEndsAt: Date | null;
   isCustomer: boolean;
-  subscriptionCycle: "monthly" | "yearly";
+  subscriptionCycle: "monthly" | "yearly" | null;
   discount: SubscriptionDiscount | null;
 };
 
@@ -110,9 +110,17 @@ export function usePlan({
     isPro: parsedPlan.plan === "pro",
     isBusiness: parsedPlan.plan === "business",
     isDatarooms:
-      parsedPlan.plan === "datarooms" || parsedPlan.plan === "datarooms-plus" || parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
-    isDataroomsPlus: parsedPlan.plan === "datarooms-plus" || parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
-    isDataroomsPremium: parsedPlan.plan === "datarooms-premium" || parsedPlan.plan === "datarooms-unlimited",
+      parsedPlan.plan === "datarooms" ||
+      parsedPlan.plan === "datarooms-plus" ||
+      parsedPlan.plan === "datarooms-premium" ||
+      parsedPlan.plan === "datarooms-unlimited",
+    isDataroomsPlus:
+      parsedPlan.plan === "datarooms-plus" ||
+      parsedPlan.plan === "datarooms-premium" ||
+      parsedPlan.plan === "datarooms-unlimited",
+    isDataroomsPremium:
+      parsedPlan.plan === "datarooms-premium" ||
+      parsedPlan.plan === "datarooms-unlimited",
     isDataroomsUnlimited: parsedPlan.plan === "datarooms-unlimited",
     loading: !plan && !error && !!teamId, // Only show loading if we have a teamId but no data
     error,

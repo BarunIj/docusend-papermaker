@@ -1,4 +1,3 @@
-import { siteUrl } from "@/lib/site-url";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
@@ -21,6 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import { siteUrl } from "@/lib/site-url";
 import { cn } from "@/lib/utils";
 import { createAdaptiveSurfacePalette } from "@/lib/utils/create-adaptive-surface-palette";
 import { determineTextColor } from "@/lib/utils/determine-text-color";
@@ -140,7 +140,11 @@ export default function Nav({
   } = navData;
 
   const { t } = useTranslation("viewer");
-  const [showConversations, setShowConversations] = useState(false);
+  const [localConversationOpen, setLocalConversationOpen] = useState(false);
+  const showConversations =
+    conversationSidebar?.isOpen ?? localConversationOpen;
+  const setShowConversations =
+    conversationSidebar?.setOpen ?? setLocalConversationOpen;
   const brandColor = brand?.brandColor || "black";
   const navColorPalette = createAdaptiveSurfacePalette(brandColor);
   const resolvedBrandLogo = resolveBrandLogo(brand);

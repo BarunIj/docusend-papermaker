@@ -7,17 +7,20 @@ import { useDocumentOverview } from "@/lib/swr/use-document-overview";
 import AppLayout from "@/components/layouts/app";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 
-/**
- * Full-page redaction workspace.
- *
- * The detection and apply phases run in background Trigger.dev tasks, so this
- * page is safe to close and revisit at any time — the job state lives on the
- * `DocumentRedactionJob` row and real-time progress is re-subscribed on load.
- */
 export default function DocumentRedactionJobPage() {
   const router = useRouter();
   const { id, jobId } = router.query as { id?: string; jobId?: string };
-  const { document: prismaDocument, loading } = useDocumentOverview();
+  const { document: prismaDocument, loading, error } = useDocumentOverview();
+
+  if (error) {
+    return (
+      <AppLayout>
+        <p role="alert" className="p-6 text-sm text-destructive">
+          The document could not be loaded. Check that you have access.
+        </p>
+      </AppLayout>
+    );
+  }
 
   if (!id || !jobId || loading || !prismaDocument) {
     return (

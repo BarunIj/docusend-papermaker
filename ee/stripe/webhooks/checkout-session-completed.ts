@@ -16,6 +16,7 @@ import prisma from "@/lib/prisma";
 import { sendUpgradeOneMonthCheckinEmailTask } from "@/lib/trigger/send-scheduled-email";
 import { log } from "@/lib/utils";
 
+import { readSubscriptionPeriod } from "../subscription-shapes";
 import { getPlanFromPriceId } from "../utils";
 
 export async function checkoutSessionCompleted(
@@ -39,14 +40,14 @@ export async function checkoutSessionCompleted(
   const subscription = await stripe.subscriptions.retrieve(
     checkoutSession.subscription as string,
   );
-  const priceId = subscription.items.data[0].price.id;
+  const item = subscription.items.data[0];
+  if (!item) throw new Error("Stripe subscription has no line items");
+  const priceId = item.price.id;
   const subscriptionId = subscription.id;
-  const subscriptionStart = new Date(subscription.current_period_start * 1000);
-  const subscriptionEnd = new Date(subscription.current_period_end * 1000);
-  const quantity = subscription.items.data[0].quantity;
-
-  console.log("subscription", subscription);
-  console.log("subscription items", subscription.items.data);
+  const { start, end } = readSubscriptionPeriod(subscription, item);
+  const subscriptionStart = new Date(start * 1000);
+  const subscriptionEnd = new Date(end * 1000);
+  const quantity = item.quantity;
 
   const plan = getPlanFromPriceId(priceId, isOldAccount);
 

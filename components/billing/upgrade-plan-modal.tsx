@@ -344,9 +344,7 @@ export function UpgradePlanModal({
               )}
               <div className="flex items-center justify-center gap-2">
                 <PeriodToggle value={period} onChange={setPeriod} />
-                <span className="text-sm text-[#fb7a00]">
-                  (Save up to 35%)
-                </span>
+                <span className="text-sm text-[#fb7a00]">(Save up to 35%)</span>
               </div>
             </div>
           </div>
@@ -654,7 +652,7 @@ export function UpgradePlanModal({
                             feature.id === "assign" &&
                             !(
                               highlightItem?.includes("assign") ||
-                              feature.aliasIds?.some((alias) =>
+                              feature.aliasIds?.some((alias: string) =>
                                 highlightItem?.includes(alias),
                               )
                             )
@@ -664,7 +662,7 @@ export function UpgradePlanModal({
                           if (!hideItems?.length) return true;
                           if (hideItems.includes(feature.id)) return false;
                           if (
-                            feature.aliasIds?.some((alias) =>
+                            feature.aliasIds?.some((alias: string) =>
                               hideItems.includes(alias),
                             )
                           ) {
@@ -685,7 +683,7 @@ export function UpgradePlanModal({
                                   isHighlighted:
                                     feature.isHighlighted ||
                                     highlightItem?.includes(feature.id) ||
-                                    feature.aliasIds?.some((alias) =>
+                                    feature.aliasIds?.some((alias: string) =>
                                       highlightItem?.includes(alias),
                                     ),
                                 }}
