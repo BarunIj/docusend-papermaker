@@ -64,6 +64,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { IntentScoreBadge } from "./intent-score-badge";
 import { VisitorAvatar } from "./visitor-avatar";
 import VisitorChart from "./visitor-chart";
 import VisitorClicks from "./visitor-clicks";
@@ -384,11 +385,19 @@ export default function VisitorsTable({
                       </TableCell>
                       {/* Completion */}
                       <TableCell className="flex justify-start">
-                        <div className="text-sm text-muted-foreground">
+                        <div className"=flex items-center gap-2 text-sm text-muted-foreground">
                           <Gauge
                             value={view.completionRate}
                             size={"small"}
                             showValue={true}
+                          />
+                         <IntentScoreBadge
+                           totalDurationMs={view.totalDuration}
+                           completionRate={view.completionRate}
+                           downloaded={Boolean(view.downloadedAt)}
+                           verifiedEmail={Boolean(view.verified)}
+                           viewerName={view.viewerName}
+                           viewerEmail={view.viewerEmail}
                           />
                         </div>
                       </TableCell>
