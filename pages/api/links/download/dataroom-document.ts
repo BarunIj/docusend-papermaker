@@ -11,6 +11,7 @@ import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
 } from "@/lib/utils";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -58,6 +59,7 @@ export default async function handle(
               deletedAt: true,
               emailAuthenticated: true,
               enableWatermark: true,
+              enableScreenshotProtection: true,
               watermarkConfig: true,
               name: true,
               permissionGroupId: true,
@@ -241,8 +243,13 @@ export default async function handle(
         console.log("No teamId found, skipping Slack notification");
       }
 
+      const watermarkConfig = getDownloadWatermark(
+        view.link,
+        getIpAddress(req.headers, req.socket.remoteAddress ?? ""),
+        view.viewedAt,
+      );
       const file =
-        view.link.enableWatermark &&
+        watermarkConfig &&
         downloadDocuments[0].document!.versions[0].type === "pdf"
           ? downloadDocuments[0].document!.versions[0].file
           : (downloadDocuments[0].document!.versions[0].originalFile ??
@@ -275,8 +282,7 @@ export default async function handle(
       // converted to a watermarked PDF.
       if (
         (versionType === "pdf" || versionType === "image") &&
-        view.link.enableWatermark &&
-        view.link.watermarkConfig
+        watermarkConfig
       ) {
         const response = await fetch(
           `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
@@ -296,7 +302,7 @@ export default async function handle(
               // Flatten form/annotation/layers; the watermark is drawn into
               // the page content stream so it can't be removed as a layer.
               flatten: true,
-              watermarkConfig: view.link.watermarkConfig,
+              watermarkConfig,
               originalFileName: downloadDocuments[0].document!.name,
               viewerData: {
                 email: view.viewerEmail,

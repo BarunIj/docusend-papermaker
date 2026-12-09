@@ -14,6 +14,7 @@ import { useDisablePrint } from "@/lib/hooks/use-disable-print";
 import { LinkWithDataroom } from "@/lib/types";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
+import { ScreenProtector } from "@/components/view/ScreenProtection";
 import AccessForm, {
   DEFAULT_ACCESS_FORM_DATA,
   DEFAULT_ACCESS_FORM_TYPE,
@@ -40,6 +41,7 @@ export type DEFAULT_DATAROOM_VIEW_TYPE = {
   viewId?: string;
   isPreview?: boolean;
   verificationToken?: string;
+  forensicStamp?: string;
   viewerEmail?: string;
   viewerId?: string;
   conversationsEnabled?: boolean;
@@ -49,9 +51,7 @@ export type DEFAULT_DATAROOM_VIEW_TYPE = {
    * allow-list. `null`/`undefined` means "no restriction — visitor may upload
    * into whichever folder they're currently browsing".
    */
-  uploadFolderAllowList?:
-    | { id: string; name: string; path: string }[]
-    | null;
+  uploadFolderAllowList?: { id: string; name: string; path: string }[] | null;
   isTeamMember?: boolean;
   agentsEnabled?: boolean;
   dataroomName?: string;
@@ -193,6 +193,7 @@ export default function DataroomView({
           isTeamMember,
           agentsEnabled,
           dataroomName,
+          forensicStamp,
         } = fetchData as DEFAULT_DATAROOM_VIEW_TYPE;
 
         analytics.identify(
@@ -221,6 +222,7 @@ export default function DataroomView({
         }
 
         setViewData({
+          forensicStamp,
           viewId,
           isPreview,
           viewerEmail,
@@ -329,13 +331,16 @@ export default function DataroomView({
   if (submitted) {
     return (
       <PendingUploadsProvider
-          linkId={trackViewerUploads ? link.id : undefined}
-          dataroomId={trackViewerUploads ? dataroom?.id : undefined}
-        >
+        linkId={trackViewerUploads ? link.id : undefined}
+        dataroomId={trackViewerUploads ? dataroom?.id : undefined}
+      >
         <div
           className="flex min-h-screen flex-col bg-white"
           style={{ backgroundColor: dataroomViewBackgroundColor ?? undefined }}
         >
+          {link.enableScreenshotProtection && (
+            <ScreenProtector forensicStamp={viewData.forensicStamp} />
+          )}
           <DataroomViewer
             accessControls={link.accessControls || group?.accessControls || []}
             brand={brand!}

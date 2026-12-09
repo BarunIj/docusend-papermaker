@@ -6,6 +6,7 @@ import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import prisma from "@/lib/prisma";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
 import { bulkDownloadTask } from "@/lib/trigger/bulk-download";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { getIpAddress } from "@/lib/utils/ip";
 
 export const config = {
@@ -25,13 +26,12 @@ export default async function handler(
   }
 
   try {
-    const { folderId, dataroomId, linkId, emailNotification } =
-      req.body as {
-        folderId: string;
-        dataroomId: string;
-        linkId: string;
-        emailNotification?: boolean;
-      };
+    const { folderId, dataroomId, linkId, emailNotification } = req.body as {
+      folderId: string;
+      dataroomId: string;
+      linkId: string;
+      emailNotification?: boolean;
+    };
     if (!folderId) {
       return res
         .status(400)
@@ -67,6 +67,7 @@ export default async function handler(
             isArchived: true,
             deletedAt: true,
             enableWatermark: true,
+            enableScreenshotProtection: true,
             watermarkConfig: true,
             name: true,
             permissionGroupId: true,
@@ -140,6 +141,12 @@ export default async function handler(
     const sendEmail =
       !!emailNotification && !!view.viewerEmail && !!session.verified;
 
+    const watermarkConfig = getDownloadWatermark(
+      view.link,
+      getIpAddress(req.headers, req.socket.remoteAddress ?? ""),
+      view.viewedAt,
+    );
+
     const job = await downloadJobStore.createJob({
       type: "folder",
       status: "PENDING",
@@ -167,10 +174,10 @@ export default async function handler(
         dataroomId,
         dataroomName,
         teamId,
-        watermarkConfig: view.link.enableWatermark
+        watermarkConfig: watermarkConfig
           ? {
               enabled: true,
-              config: view.link.watermarkConfig,
+              config: watermarkConfig,
               viewerData: {
                 email: view.viewerEmail,
                 date: new Date(
@@ -201,7 +208,8 @@ export default async function handler(
           groupId: view.groupId ?? undefined,
           permissionGroupId: view.link.permissionGroupId ?? undefined,
           verified: view.verified ?? false,
-          enableWatermark: !!view.link.enableWatermark,
+          enableWatermark: !!watermarkConfig,
+          enableScreenshotProtection: !!view.link.enableScreenshotProtection,
           notifySlack: true,
         },
       },

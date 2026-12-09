@@ -1,33 +1,96 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { XOctagonIcon } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { Button } from "@/components/ui/button";
 
-export const ScreenProtector = () => {
-  const [blockScreen, setBlockScreen] = useState<boolean>(false);
+const CAPTURE_SHORTCUTS = [
+  "printscreen",
+  "alt+printscreen",
+  "meta+printscreen",
+  "ctrl+printscreen",
+  "shift+printscreen",
+  "ctrl+alt+printscreen",
+  "meta+shift+s",
+  "meta+g",
+  "meta+shift",
+  "meta+shift+3",
+  "meta+shift+4",
+  "meta+shift+5",
+  "meta+shift+4+space",
+  "f12",
+  "ctrl+shift+i",
+  "meta+alt+i",
+  "ctrl+shift+c",
+  "meta+alt+c",
+];
 
-  // Comprehensive screenshot prevention for all major platforms
-  const handleScreenshotAttempt = (event: KeyboardEvent) => {
-    setBlockScreen(true);
-    event.preventDefault();
-    event.stopPropagation();
-  };
+export function ScreenProtector({ forensicStamp }: { forensicStamp?: string }) {
+  const [container, setContainer] = useState<Element | null>(null);
+  const [pageHidden, setPageHidden] = useState(false);
+  const [captureBlocked, setCaptureBlocked] = useState(false);
 
-  // PrintScreen-based shortcuts (Windows + Linux).
-  // The PrintScreen key only emits a `keyup` event in browsers (no `keydown`),
-  // so these must be registered with `keyup` enabled to be detected at all.
+  useEffect(() => {
+    const syncContainer = () =>
+      setContainer(document.fullscreenElement ?? document.body);
+    const hide = () => setPageHidden(true);
+    const syncVisibility = () =>
+      setPageHidden(document.hidden || !document.hasFocus());
+    const onBlur = () => {
+      // Focusing an embedded document can emit a window blur even though
+      // focus is still inside this tab.
+      if (
+        document.activeElement instanceof HTMLIFrameElement &&
+        document.hasFocus() &&
+        !document.hidden
+      ) {
+        return;
+      }
+      hide();
+    };
+    const prevent = (event: Event) => event.preventDefault();
+    const preventPrint = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        prevent(event);
+      }
+    };
+
+    syncContainer();
+    syncVisibility();
+    document.addEventListener("fullscreenchange", syncContainer);
+    document.addEventListener("visibilitychange", syncVisibility);
+    document.addEventListener("contextmenu", prevent, true);
+    document.addEventListener("copy", prevent, true);
+    document.addEventListener("cut", prevent, true);
+    document.addEventListener("keydown", preventPrint, true);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", syncVisibility);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", syncVisibility);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncContainer);
+      document.removeEventListener("visibilitychange", syncVisibility);
+      document.removeEventListener("contextmenu", prevent, true);
+      document.removeEventListener("copy", prevent, true);
+      document.removeEventListener("cut", prevent, true);
+      document.removeEventListener("keydown", preventPrint, true);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", syncVisibility);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", syncVisibility);
+    };
+  }, []);
+
+  // Some capture shortcuts are reported only on keyup.
   useHotkeys(
-    [
-      "printscreen", // PrintScreen key
-      "alt+printscreen", // Alt + PrintScreen (active window)
-      "meta+printscreen", // Win + PrintScreen (save to file)
-      "ctrl+printscreen", // Ctrl + PrintScreen
-      "shift+printscreen", // Shift + PrintScreen (selection in some Linux distros)
-      "ctrl+alt+printscreen", // Ctrl + Alt + PrintScreen (some Linux distros)
-    ],
-    handleScreenshotAttempt,
+    CAPTURE_SHORTCUTS,
+    (event) => {
+      setCaptureBlocked(true);
+      event.preventDefault();
+      event.stopPropagation();
+    },
     {
       preventDefault: true,
       enableOnFormTags: true,
@@ -37,86 +100,40 @@ export const ScreenProtector = () => {
     },
   );
 
-  // Windows snipping/recording shortcuts
-  useHotkeys(
-    [
-      "meta+shift+s", // Win + Shift + S (Snipping Tool)
-      "meta+g", // Win + G (Game Bar)
-    ],
-    handleScreenshotAttempt,
-    {
-      preventDefault: true,
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-      keyup: true,
-      keydown: true,
-    },
-  );
+  if (!container) return null;
 
-  // macOS screenshot shortcuts.
-  // `meta+shift` (the shared prefix of the macOS screenshot shortcuts) is
-  // intercepted on its own so the block overlay appears as soon as Cmd+Shift
-  // is held — before the user presses 3/4/5. Unlike the full combos, the bare
-  // modifier keydowns always reach the page (the OS only swallows the final
-  // key), so this fires even when the specific combos don't. Trade-off: it
-  // also fires on other Cmd+Shift shortcuts (e.g. reopen-tab).
-  useHotkeys(
-    [
-      "meta+shift", // Cmd + Shift (prefix for macOS screenshot shortcuts)
-      "meta+shift+3", // Cmd + Shift + 3 (full screen)
-      "meta+shift+4", // Cmd + Shift + 4 (selection)
-      "meta+shift+5", // Cmd + Shift + 5 (screenshot utility)
-      "meta+shift+4+space", // Cmd + Shift + 4 + Space (window)
-    ],
-    handleScreenshotAttempt,
-    {
-      preventDefault: true,
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-      keyup: true,
-      keydown: true,
-    },
-  );
-
-  // Developer tools that could be used for screenshots
-  useHotkeys(
-    [
-      "f12", // F12 (Developer Tools)
-      "ctrl+shift+i", // Ctrl + Shift + I (Developer Tools)
-      "meta+alt+i", // Cmd + Option + I (macOS Developer Tools)
-      "ctrl+shift+c", // Ctrl + Shift + C (Inspect Element)
-      "meta+alt+c", // Cmd + Option + C (macOS Inspect Element)
-    ],
-    handleScreenshotAttempt,
-    {
-      preventDefault: true,
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-      keyup: true,
-      keydown: true,
-    },
-  );
-
-  if (blockScreen) {
-    return (
-      <div className="absolute inset-0 z-50 flex w-screen items-center justify-center bg-white">
-        <div className="flex flex-col gap-4">
-          <div className="flex gap-2">
-            <XOctagonIcon className="size-5 text-destructive" />
-            <p className="text-sm text-destructive">
-              Screenshot is not allowed.
+  return createPortal(
+    <>
+      <style>{"@media print { body { display: none !important; } }"}</style>
+      {pageHidden ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[100] bg-black"
+        />
+      ) : captureBlocked ? (
+        <div
+          role="alert"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-background"
+        >
+          <div className="flex flex-col items-center gap-4 p-4">
+            <p className="flex items-center gap-2 text-sm text-destructive">
+              <XOctagonIcon aria-hidden="true" className="size-5" />
+              Screen capture shortcut detected.
             </p>
+            <Button size="sm" onClick={() => setCaptureBlocked(false)}>
+              Back to document
+            </Button>
           </div>
-          <Button size="sm" onClick={() => setBlockScreen(false)}>
-            Back to document
-          </Button>
         </div>
-      </div>
-    );
-  }
-
-  // will be hidden unless user prints the screen
-  return (
-    <div className="absolute inset-0 hidden h-screen w-screen bg-white print:block"></div>
+      ) : forensicStamp ? (
+        <p
+          aria-hidden="true"
+          className="pointer-events-none fixed bottom-3 right-3 z-[90] max-w-[calc(100%-1.5rem)] select-none rounded bg-black/70 px-2 py-1 text-xs text-white"
+        >
+          {forensicStamp}
+        </p>
+      ) : null}
+    </>,
+    container,
   );
-};
+}

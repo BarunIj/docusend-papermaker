@@ -1,16 +1,14 @@
-import { marketingUrl, siteUrl } from "@/lib/site-url";
-import { logger, task } from "@trigger.dev/sdk";
-
 import {
-  getTeamStorageConfigById,
   type StorageConfig,
+  getTeamStorageConfigById,
 } from "@/ee/features/storage/config";
-import { ItemType } from "@prisma/client";
 import {
   InvocationType,
   InvokeCommand,
   type LambdaClient,
 } from "@aws-sdk/client-lambda";
+import { ItemType } from "@prisma/client";
+import { logger, task } from "@trigger.dev/sdk";
 
 import { buildBulkDownloadStructure } from "@/lib/dataroom/build-bulk-download-structure";
 import { collectDescendantIds } from "@/lib/dataroom/build-folder-hierarchy";
@@ -20,6 +18,7 @@ import { parseS3PresignedUrl } from "@/lib/files/bulk-download-presign";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { constructLinkUrl } from "@/lib/utils/link-url";
 
 // Maximum files per batch (Lambda payload limit)
@@ -112,6 +111,7 @@ export type BulkDownloadPayload = {
     permissionGroupId?: string;
     verified: boolean;
     enableWatermark: boolean;
+    enableScreenshotProtection?: boolean;
     notifySlack: boolean;
   };
   watermarkConfig?: {
@@ -223,8 +223,7 @@ export const bulkDownloadTask = task({
       // Calculate total size from folder structure for batch decisions
       const totalPayloadSize = Object.values(folderStructure).reduce(
         (sum, folder) =>
-          sum +
-          folder.files.reduce((fSum, file) => fSum + (file.size || 0), 0),
+          sum + folder.files.reduce((fSum, file) => fSum + (file.size || 0), 0),
         0,
       );
       const filesWithKnownSize = Object.values(folderStructure).reduce(
@@ -349,9 +348,7 @@ export const bulkDownloadTask = task({
           batchNumber,
           fileCount: batch.fileKeys.length,
           knownSizeMB: Math.round(batch.knownSizeBytes / (1024 * 1024)),
-          estimatedSizeMB: Math.round(
-            batch.estimatedSizeBytes / (1024 * 1024),
-          ),
+          estimatedSizeMB: Math.round(batch.estimatedSizeBytes / (1024 * 1024)),
         });
 
         try {
@@ -733,6 +730,7 @@ async function revalidateDownloadContext(params: {
   linkId: string;
 }): Promise<{
   enableWatermark: boolean;
+  enableScreenshotProtection: boolean;
   permissionGroupId: string | null;
 }> {
   const { jobId, dataroomId, teamId, type, linkId } = params;
@@ -749,6 +747,7 @@ async function revalidateDownloadContext(params: {
       deletedAt: true,
       expiresAt: true,
       enableWatermark: true,
+      enableScreenshotProtection: true,
       permissionGroupId: true,
       dataroom: {
         select: { id: true, allowBulkDownload: true },
@@ -770,7 +769,10 @@ async function revalidateDownloadContext(params: {
   if (type === "bulk" && !link.dataroom.allowBulkDownload) throw NOT_PERMITTED;
 
   return {
-    enableWatermark: !!link.enableWatermark,
+    enableWatermark: !!(
+      link.enableWatermark || link.enableScreenshotProtection
+    ),
+    enableScreenshotProtection: !!link.enableScreenshotProtection,
     permissionGroupId: link.permissionGroupId ?? null,
   };
 }
@@ -808,9 +810,20 @@ async function buildDownloadContext({
   // 1. Re-validate the link/dataroom against the live DB. We use the live
   //    `enableWatermark` and `permissionGroupId` from here on, ignoring
   //    any snapshots in `sourceContext`.
-  const { enableWatermark, permissionGroupId } = await revalidateDownloadContext(
-    { jobId, dataroomId, teamId, type, linkId },
-  );
+  const { enableWatermark, enableScreenshotProtection, permissionGroupId } =
+    await revalidateDownloadContext({
+      jobId,
+      dataroomId,
+      teamId,
+      type,
+      linkId,
+    });
+
+  if (enableScreenshotProtection && !sourceContext.enableScreenshotProtection) {
+    throw new DownloadNotPermittedError(
+      "Link protection changed. Start a new download to continue.",
+    );
+  }
 
   // 2. Heavy DB work + tree building.
   await downloadJobStore.updateJob(jobId, { phase: "BUILDING" });
@@ -830,7 +843,9 @@ async function buildDownloadContext({
   if (type === "folder") {
     rootFolder = allDataroomFolders.find((f) => f.id === folderId);
     if (!rootFolder) {
-      throw new Error(`Folder ${folderId} not found for dataroom ${dataroomId}`);
+      throw new Error(
+        `Folder ${folderId} not found for dataroom ${dataroomId}`,
+      );
     }
     const descendantIds = collectDescendantIds(folderId!, allDataroomFolders);
     foldersInScope = allDataroomFolders.filter(

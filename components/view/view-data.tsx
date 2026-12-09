@@ -29,6 +29,7 @@ import {
 } from "@/lib/types";
 import { useMediaQuery } from "@/lib/utils/use-media-query";
 
+import { ScreenProtector } from "@/components/view/ScreenProtection";
 import { DEFAULT_DOCUMENT_VIEW_TYPE } from "@/components/view/document-view";
 import { NotionPage } from "@/components/view/viewer/notion-page";
 import PDFViewer from "@/components/view/viewer/pdf-default-viewer";
@@ -168,6 +169,9 @@ export default function ViewData({
 
   return (
     <ConversationSidebarProvider>
+      {link.enableScreenshotProtection && (
+        <ScreenProtector forensicStamp={viewData.forensicStamp} />
+      )}
       <ViewerChatProvider
         enabled={agentsEnabled}
         documentId={document.id}
@@ -185,7 +189,6 @@ export default function ViewData({
                 recordMap={notionData.recordMap}
                 versionNumber={document.versions[0].versionNumber}
                 theme={notionData.theme}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 textSelectionEnabled={textSelectionEnabled ?? false}
                 navData={navData}
@@ -209,7 +212,6 @@ export default function ViewData({
                 htmlContent={viewData.htmlContent}
                 documentName={document.name}
                 versionNumber={document.versions[0].versionNumber}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 navData={navData}
               />
@@ -217,7 +219,6 @@ export default function ViewData({
               <ExcelViewer
                 versionNumber={document.versions[0].versionNumber}
                 sheetData={viewData.sheetData}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 navData={navData}
               />
@@ -225,13 +226,11 @@ export default function ViewData({
               <AdvancedExcelViewer
                 file={viewData.file!}
                 versionNumber={document.versions[0].versionNumber}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 navData={navData}
               />
             ) : viewData.fileType === "image" ? (
               <ImageViewer
                 file={viewData.file!}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 versionNumber={document.versions[0].versionNumber}
                 showPoweredByBanner={showPoweredByBanner}
@@ -249,7 +248,6 @@ export default function ViewData({
               <PagesHorizontalViewer
                 pages={lazyPages}
                 feedbackEnabled={link.enableFeedback!}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 versionNumber={document.versions[0].versionNumber}
                 showPoweredByBanner={showPoweredByBanner}
@@ -271,7 +269,6 @@ export default function ViewData({
               <PagesVerticalViewer
                 pages={lazyPages}
                 feedbackEnabled={link.enableFeedback!}
-                screenshotProtectionEnabled={link.enableScreenshotProtection!}
                 confidentialViewEnabled={!!link.enableConfidentialView}
                 versionNumber={document.versions[0].versionNumber}
                 showPoweredByBanner={showPoweredByBanner}

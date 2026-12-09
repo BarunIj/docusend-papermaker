@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { parse } from "cookie";
 
+import { consumeViewerOtp } from "@/lib/api/views/consume-viewer-otp";
 import {
   collectFingerprintHeaders,
   createDataroomSession,
@@ -41,7 +42,12 @@ export default async function handler(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 
-  const { linkId, viewId: providedViewId, email, code } = req.body as {
+  const {
+    linkId,
+    viewId: providedViewId,
+    email,
+    code,
+  } = req.body as {
     linkId?: string;
     viewId?: string;
     email?: string;
@@ -49,9 +55,7 @@ export default async function handler(
   };
 
   if (!linkId || !email) {
-    return res
-      .status(400)
-      .json({ error: "linkId and email are required" });
+    return res.status(400).json({ error: "linkId and email are required" });
   }
 
   // Look up the view: use provided viewId if given, otherwise find by email + linkId
@@ -163,33 +167,13 @@ export default async function handler(
     return res.status(429).json({ error: "Too many requests." });
   }
 
-  const verification = await prisma.verificationToken.findUnique({
-    where: {
-      token: code,
-      identifier: `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`,
-    },
-  });
-
-  if (!verification) {
+  const identifier = `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`;
+  if (!(await consumeViewerOtp(prisma.verificationToken, identifier, code))) {
     return res.status(401).json({
       error: "Invalid or expired code. Request a new code.",
       resetVerification: true,
     });
   }
-
-  if (Date.now() > verification.expires.getTime()) {
-    await prisma.verificationToken.delete({
-      where: { token: code },
-    });
-    return res.status(401).json({
-      error: "Code expired. Request a new code.",
-      resetVerification: true,
-    });
-  }
-
-  await prisma.verificationToken.delete({
-    where: { token: code },
-  });
 
   await prisma.view.update({
     where: { id: viewId },

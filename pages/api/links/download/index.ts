@@ -11,6 +11,7 @@ import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
 } from "@/lib/utils";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -48,6 +49,7 @@ export default async function handle(
               isArchived: true,
               deletedAt: true,
               enableWatermark: true,
+              enableScreenshotProtection: true,
               watermarkConfig: true,
               name: true,
             },
@@ -176,13 +178,13 @@ export default async function handle(
         }
       }
 
-      // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
-      // if watermark is enabled and watermark config is present and document version is pdf, then get the file
-      // if watermark is not enabled, then get the original file
+      const watermarkConfig = getDownloadWatermark(
+        view.link,
+        getIpAddress(req.headers, req.socket.remoteAddress ?? ""),
+        view.viewedAt,
+      );
       const file =
-        view.link.enableWatermark &&
-        view.link.watermarkConfig &&
-        view.document!.versions[0].type === "pdf"
+        watermarkConfig && view.document!.versions[0].type === "pdf"
           ? view.document!.versions[0].file
           : (view.document!.versions[0].originalFile ??
             view.document!.versions[0].file);
@@ -209,8 +211,7 @@ export default async function handle(
 
       if (
         (versionType === "pdf" || versionType === "image") &&
-        view.link.enableWatermark &&
-        view.link.watermarkConfig
+        watermarkConfig
       ) {
         const response = await fetch(
           `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
@@ -231,7 +232,7 @@ export default async function handle(
               // Flatten form/annotation/layers; the watermark is drawn into
               // the page content stream so it can't be removed as a layer.
               flatten: true,
-              watermarkConfig: view.link.watermarkConfig,
+              watermarkConfig,
               originalFileName: view.document!.name,
               viewerData: {
                 email: view.viewerEmail,
