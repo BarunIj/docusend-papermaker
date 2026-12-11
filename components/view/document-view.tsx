@@ -53,6 +53,11 @@ export type DEFAULT_DOCUMENT_VIEW_TYPE = {
   sheetData?: SheetData[] | null;
   htmlContent?: string | null;
   fileType?: string;
+  notionData?: {
+    rootNotionPageId: string | null;
+    recordMap: ExtendedRecordMap | null;
+    theme: NotionTheme | null;
+  };
   isPreview?: boolean;
   ipAddress?: string;
   verificationToken?: string;
@@ -187,6 +192,7 @@ export default function DocumentView({
           pages,
           sheetData,
           htmlContent,
+          notionData,
           fileType,
           isPreview,
           ipAddress,
@@ -228,6 +234,7 @@ export default function DocumentView({
           pages,
           sheetData,
           htmlContent,
+          notionData,
           fileType,
           isPreview,
           ipAddress,
@@ -353,7 +360,7 @@ export default function DocumentView({
             link={link}
             viewData={viewData}
             document={document as unknown as TViewDocumentData}
-            notionData={notionData}
+            notionData={viewData.notionData ?? notionData}
             brand={brand}
             showPoweredByBanner={showPoweredByBanner}
             showAccountCreationSlide={showAccountCreationSlide}

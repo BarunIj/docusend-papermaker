@@ -26,6 +26,7 @@ import {
   notifyDataroomAccess,
   notifyDocumentView,
 } from "@/lib/integrations/slack/events";
+import { getNotionViewerData } from "@/lib/notion/get-viewer-data";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -38,6 +39,8 @@ import {
   normalizeSignerEmail,
   normalizeSignerName,
 } from "@/lib/signing/agreements";
+import { validateClickwrapAcceptance } from "@/lib/signing/clickwrap";
+import { createClickwrapResponse } from "@/lib/signing/clickwrap-certificate";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
@@ -97,12 +100,14 @@ export async function POST(request: NextRequest) {
       name,
       agreementResponseId,
       hasConfirmedAgreement,
+      clickwrapTerms,
     } = data as {
       email: string;
       password: string;
       name?: string;
       agreementResponseId?: string;
       hasConfirmedAgreement?: boolean;
+      clickwrapTerms?: unknown;
     };
 
     // Add customFields to the data extraction
@@ -156,6 +161,10 @@ export async function POST(request: NextRequest) {
           select: {
             id: true,
             signingProvider: true,
+            name: true,
+            content: true,
+            teamId: true,
+            deletedAt: true,
             contentType: true,
             requireName: true,
           },
@@ -267,7 +276,7 @@ export async function POST(request: NextRequest) {
           },
         },
       });
-      if (teamMembership) {
+      if (teamMembership?.status === "ACTIVE" && !teamMembership.blockedAt) {
         isTeamMember = true;
         isPreview = true;
         isEmailVerified = true;
@@ -316,11 +325,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const clickwrap =
+      link.enableAgreement && link.agreement?.signingProvider === "CLICKWRAP"
+        ? link.agreement
+        : null;
     let effectiveEmail = normalizeSignerEmail(email);
     let effectiveName = normalizeSignerName(name);
 
     const signedAccessCookieValue =
-      link.enableAgreement && link.agreement
+      link.enableAgreement && link.agreement && !clickwrap
         ? request.cookies.get(getSignedAgreementAccessCookieName(linkId))?.value
         : undefined;
     const signedAccessPayload = parseSignedAgreementAccessToken(
@@ -424,7 +437,8 @@ export async function POST(request: NextRequest) {
       if (
         link.enableAgreement &&
         link.agreement &&
-        !verifiedAgreementResponse
+        !verifiedAgreementResponse &&
+        !clickwrap
       ) {
         const resolvedAgreementResponseId =
           agreementResponseId ?? cookieAgreementResponseId ?? undefined;
@@ -462,6 +476,29 @@ export async function POST(request: NextRequest) {
             { status: 400 },
           );
         }
+      }
+
+      if (clickwrap) {
+        if (clickwrap.deletedAt || clickwrap.teamId !== link.teamId) {
+          return NextResponse.json(
+            { message: "Agreement is unavailable." },
+            { status: 404 },
+          );
+        }
+        const acceptance = validateClickwrapAcceptance(clickwrap, {
+          agreed: hasConfirmedAgreement,
+          terms: clickwrapTerms,
+          email: effectiveEmail,
+          name: effectiveName,
+        });
+        if ("error" in acceptance) {
+          return NextResponse.json(
+            { message: acceptance.error },
+            { status: 400 },
+          );
+        }
+        effectiveEmail = acceptance.email;
+        effectiveName = acceptance.name;
       }
 
       // Allow list and viewer-group audience override the team-wide global
@@ -864,6 +901,20 @@ export async function POST(request: NextRequest) {
     );
 
     // Common fields for the view object shared between DATAROOM_VIEW and DOCUMENT_VIEW
+    const clickwrapResponse =
+      clickwrap && !isPreview && !dataroomSession
+        ? await createClickwrapResponse({
+            terms: clickwrap,
+            linkId,
+            name: effectiveName!,
+            email: effectiveEmail!,
+            emailVerified: isEmailVerified,
+            ip:
+              ipAddress(request) ??
+              request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+          })
+        : undefined;
+
     const viewFields = {
       linkId: linkId,
       viewerEmail: viewer?.email ?? effectiveEmail,
@@ -903,7 +954,13 @@ export async function POST(request: NextRequest) {
           if (!dataroomSession) {
             console.time("create-view");
             newDataroomView = await prisma.view.create({
-              data: { ...viewFields, viewType: "DATAROOM_VIEW" },
+              data: {
+                ...viewFields,
+                viewType: "DATAROOM_VIEW",
+                ...(clickwrapResponse && {
+                  agreementResponse: { create: clickwrapResponse },
+                }),
+              },
               select: { id: true },
             });
 
@@ -1202,7 +1259,13 @@ export async function POST(request: NextRequest) {
         // if dataroomSession is not present, create a dataroom view first
         if (!dataroomSession) {
           dataroomView = await prisma.view.create({
-            data: { ...viewFields, viewType: "DATAROOM_VIEW" },
+            data: {
+              ...viewFields,
+              viewType: "DATAROOM_VIEW",
+              ...(clickwrapResponse && {
+                agreementResponse: { create: clickwrapResponse },
+              }),
+            },
             select: { id: true },
           });
 
@@ -1420,6 +1483,13 @@ export async function POST(request: NextRequest) {
         ? await isEmbeddableUrl(documentVersion?.file)
         : false;
 
+      // Clickwrap-protected Notion pages are fetched here after access checks,
+      // rather than included in the public viewer page's static props.
+      const notionData =
+        clickwrap && documentVersion?.type === "notion"
+          ? await getNotionViewerData(documentVersion.file)
+          : undefined;
+
       const returnObject = {
         message: "View recorded",
         viewId: !isPreview && newView ? newView.id : undefined,
@@ -1435,7 +1505,7 @@ export async function POST(request: NextRequest) {
             ? documentVersion.file
             : undefined,
         pages: documentPages ? documentPages : undefined,
-        notionData: undefined,
+        notionData,
         sheetData:
           documentVersion &&
           documentVersion.type === "sheet" &&

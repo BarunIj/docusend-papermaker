@@ -10,6 +10,7 @@ import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
+import { checkLinkClickwrapAccess } from "@/lib/signing/clickwrap-access";
 import { CustomUser } from "@/lib/types";
 import { log } from "@/lib/utils";
 
@@ -58,10 +59,7 @@ export async function POST(request: NextRequest) {
 
       const session = await getServerSession(authOptions);
       if (!session) {
-        return NextResponse.json(
-          { message: "Unauthorized." },
-          { status: 401 },
-        );
+        return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
       }
       const userId = (session.user as CustomUser).id;
 
@@ -174,10 +172,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!view) {
-      return NextResponse.json(
-        { message: "View not found." },
-        { status: 404 },
-      );
+      return NextResponse.json({ message: "View not found." }, { status: 404 });
     }
 
     if (Date.now() - view.viewedAt.getTime() > VIEW_MAX_AGE_MS) {
@@ -222,6 +217,17 @@ export async function POST(request: NextRequest) {
           { status: 403 },
         );
       }
+    }
+
+    if (
+      !view.dataroomId &&
+      view.linkId &&
+      !(await checkLinkClickwrapAccess(view.linkId, view.id))
+    ) {
+      return NextResponse.json(
+        { message: "Accept the current NDA to continue." },
+        { status: 403 },
+      );
     }
 
     return await fetchAndReturnPages(documentVersionId, pageNumbers);

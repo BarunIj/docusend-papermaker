@@ -421,6 +421,10 @@ model AgreementResponse {
   signedAt          DateTime?
   completedAt       DateTime?
 
+  // Completed clickwrap receipts are committed together with the gated view.
+  clickwrapRevision    String? @db.VarChar(64)
+  clickwrapCertificate Bytes?
+
   // Papermark-side mirror of the signed PDF. Populated by the signing webhook
   // once the document is final so downloads can be served from our own storage
   // without depending on Documenso's uptime.

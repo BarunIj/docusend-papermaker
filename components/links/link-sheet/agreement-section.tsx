@@ -1,4 +1,3 @@
-import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useMemo, useState } from "react";
 
 import { Agreement } from "@prisma/client";
@@ -6,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { motion } from "motion/react";
 
 import { FADE_IN_ANIMATION_SETTINGS } from "@/lib/constants";
+import { marketingUrl } from "@/lib/site-url";
 import { useAgreements } from "@/lib/swr/use-agreements";
 
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ export default function AgreementSection({
   return (
     <div className="pb-5">
       <LinkItem
-        title="NDA agreement"
+        title="Require NDA before viewing"
         link={`${marketingUrl}/help/article/require-nda-to-view`}
         tooltipContent="Users must acknowledge an agreement to access the content."
         enabled={enabled}

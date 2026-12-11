@@ -10,8 +10,8 @@ import prisma from "@/lib/prisma";
 import { getAgreementResponseSignedState } from "@/lib/signing/agreements";
 import { getEnvelopeSignedDownloadUrl } from "@/lib/signing/envelopes";
 import { mirrorSignedAgreementToStorage } from "@/lib/signing/mirror";
-import { buildContentDisposition } from "@/lib/utils";
 import { CustomUser } from "@/lib/types";
+import { buildContentDisposition } from "@/lib/utils";
 
 // `waitUntil` requires response streaming to be enabled on Pages API routes.
 export const config = {
@@ -54,6 +54,8 @@ export default async function handle(
             users: {
               some: {
                 userId,
+                status: "ACTIVE",
+                blockedAt: null,
               },
             },
           },
@@ -65,6 +67,7 @@ export default async function handle(
         signingExternalId: true,
         signingEnvelopeId: true,
         signingDocumentId: true,
+        clickwrapCertificate: true,
         signedFileKey: true,
         signedFileName: true,
         signedFileStorageType: true,
@@ -96,6 +99,18 @@ export default async function handle(
       viewerEmail: agreementResponse.view?.viewerEmail,
     });
 
+    if (agreementResponse.clickwrapCertificate) {
+      const filename = agreementResponse.signedFileName ?? fallbackName;
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        buildContentDisposition(filename, filename),
+      );
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.send(Buffer.from(agreementResponse.clickwrapCertificate));
+    }
+
     // Fast path: serve the webhook-mirrored PDF straight from our own storage, with zero Documenso traffic.
     if (
       agreementResponse.signedFileKey &&
@@ -106,10 +121,7 @@ export default async function handle(
         type: agreementResponse.signedFileStorageType,
         data: agreementResponse.signedFileKey,
         isDownload: true,
-        responseContentDisposition: buildContentDisposition(
-          filename,
-          filename,
-        ),
+        responseContentDisposition: buildContentDisposition(filename, filename),
       });
       return res.redirect(302, url);
     }

@@ -26,7 +26,9 @@ const createAgreementSchema = z
       .string()
       .max(3000, "Content must be less than 3000 characters")
       .optional(),
-    contentType: z.enum(["LINK", "TEXT", "SIGNING"]).default("SIGNING"),
+    contentType: z
+      .enum(["LINK", "TEXT", "SIGNING", "CLICKWRAP"])
+      .default("SIGNING"),
     requireName: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
@@ -139,7 +141,7 @@ export default async function handle(
       const { name, content, contentType, requireName } = parseResult.data;
 
       const sanitizedContent =
-        contentType === "SIGNING"
+        contentType === "SIGNING" || contentType === "CLICKWRAP"
           ? content?.trim()
           : validateContent(content || "", 3000);
 
