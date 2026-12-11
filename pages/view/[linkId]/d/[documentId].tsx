@@ -1,4 +1,3 @@
-import { marketingUrl } from "@/lib/site-url";
 import { GetStaticPropsContext } from "next";
 import { useRouter } from "next/router";
 
@@ -24,6 +23,7 @@ import {
   fetchMissingPageReferences,
   normalizeRecordMap,
 } from "@/lib/notion/utils";
+import { marketingUrl } from "@/lib/site-url";
 import { CustomUser, LinkWithDataroomDocument, NotionTheme } from "@/lib/types";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
@@ -259,7 +259,10 @@ export async function getStaticProps(context: GetStaticPropsContext) {
     const { type, file, ...versionWithoutTypeAndFile } =
       link.dataroomDocument.document.versions[0];
 
-    if (type === "notion") {
+    if (
+      type === "notion" &&
+      !(link.enableAgreement && link.agreement?.signingProvider === "CLICKWRAP")
+    ) {
       theme = new URL(file).searchParams.get("mode");
       const notionPageId = parsePageId(file, { uuid: false });
       if (!notionPageId) {

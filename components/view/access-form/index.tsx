@@ -1,4 +1,3 @@
-import { siteUrl } from "@/lib/site-url";
 import { useEffect, useMemo, useState } from "react";
 
 import { resolveBrandLogo } from "@/ee/features/branding/lib/brand-logo";
@@ -6,6 +5,7 @@ import { Brand, CustomField, DataroomBrand, LinkType } from "@prisma/client";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { siteUrl } from "@/lib/site-url";
 import { stripTrailingPasswordWhitespace } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export type DEFAULT_ACCESS_FORM_TYPE = {
   hasConfirmedAgreement?: boolean;
   agreementResponseId?: string | null;
   agreementStatus?: string | null;
+  clickwrapTerms?: { id: string; name: string; content: string };
   name?: string | null;
   customFields?: { [key: string]: string };
 };
@@ -43,7 +44,7 @@ export default function AccessForm({
   brand,
   setData,
   onSubmitHandler,
-  requireEmail,
+  requireEmail: linkRequiresEmail,
   requirePassword,
   requireAgreement,
   agreementId,
@@ -51,7 +52,7 @@ export default function AccessForm({
   agreementContent,
   agreementContentType,
   signingProvider,
-  requireName,
+  requireName: agreementRequiresName,
   isLoading,
   linkId,
   disableEditEmail,
@@ -103,10 +104,17 @@ export default function AccessForm({
     customPrivacyPolicyUrl ||
     `${process.env.NEXT_PUBLIC_MARKETING_URL}/privacy`;
 
+  const isClickwrap = requireAgreement && signingProvider === "CLICKWRAP";
+  const requireEmail = linkRequiresEmail || !!isClickwrap;
+  const requireName = agreementRequiresName || !!isClickwrap;
+
   const isSigningAgreement =
     signingProvider === "DOCUMENSO" || agreementContentType === "SIGNING";
   const isAgreementLocked = Boolean(
-    requireAgreement && isSigningAgreement && data.hasConfirmedAgreement,
+    requireAgreement &&
+    (isSigningAgreement ||
+      (isClickwrap && data.name && data.email && isEmailValid)) &&
+    data.hasConfirmedAgreement,
   );
   const lockEmailField = Boolean(disableEditEmail) || isAgreementLocked;
   const lockNameField = isAgreementLocked;
@@ -273,7 +281,9 @@ export default function AccessForm({
                     color: accessFormTheme.ctaTextColor,
                   }}
                 >
-                  {t("buttons.continue", "Continue")}
+                  {isClickwrap
+                    ? "Agree and continue"
+                    : t("buttons.continue", "Continue")}
                 </Button>
               </div>
             </form>

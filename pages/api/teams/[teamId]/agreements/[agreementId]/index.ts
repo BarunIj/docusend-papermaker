@@ -1,13 +1,17 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
+import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { revalidateLinksForAgreement } from "@/lib/api/links/revalidate";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { validateContent } from "@/lib/utils/sanitize-html";
+
+export const config = { supportsResponseStreaming: true };
 
 const updateAgreementSchema = z.object({
   name: z
@@ -50,6 +54,8 @@ export default async function handle(
           users: {
             some: {
               userId,
+              status: "ACTIVE",
+              blockedAt: null,
             },
           },
         },
@@ -74,7 +80,7 @@ export default async function handle(
           teamId,
           deletedAt: null,
         },
-        select: { id: true, contentType: true },
+        select: { id: true, contentType: true, signingProvider: true },
       });
 
       if (!existing) {
@@ -92,7 +98,10 @@ export default async function handle(
       if (typeof name === "string") {
         data.name = name.trim();
       }
-      if (typeof requireName === "boolean") {
+      if (
+        typeof requireName === "boolean" &&
+        existing.signingProvider !== "CLICKWRAP"
+      ) {
         data.requireName = requireName;
       }
       if (typeof content === "string") {
@@ -102,8 +111,12 @@ export default async function handle(
               "Signing agreement content is managed through the signing template and cannot be edited here.",
           });
         }
+        if (existing.signingProvider === "CLICKWRAP" && !content.trim()) {
+          return res.status(400).json({ error: "NDA text is required." });
+        }
         data.content =
-          existing.contentType === "LINK"
+          existing.contentType === "LINK" ||
+          existing.signingProvider === "CLICKWRAP"
             ? content.trim()
             : validateContent(content, 3000);
       }
@@ -117,6 +130,9 @@ export default async function handle(
         data,
       });
 
+      if (updated.signingProvider === "CLICKWRAP") {
+        waitUntil(revalidateLinksForAgreement(teamId, agreementId));
+      }
       return res.status(200).json(updated);
     } catch (error) {
       errorhandler(error, res);

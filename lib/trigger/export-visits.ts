@@ -236,7 +236,8 @@ async function exportDocumentVisits(
     include: {
       link: { select: { name: true } },
       agreementResponse: {
-        include: {
+        select: {
+          createdAt: true,
           agreement: {
             select: {
               name: true,
@@ -547,7 +548,8 @@ async function exportDataroomVisits(
     include: {
       link: { select: { name: true } },
       agreementResponse: {
-        include: {
+        select: {
+          createdAt: true,
           agreement: {
             select: {
               name: true,
@@ -695,7 +697,13 @@ async function exportDataroomVisits(
   // Fetch user agent data per dataroom view (stored in pm_click_events via recordLinkView)
   const userAgentDataMap = new Map<
     string,
-    { browser: string; os: string; device: string; country: string; city: string }
+    {
+      browser: string;
+      os: string;
+      device: string;
+      country: string;
+      city: string;
+    }
   >();
   for (const drView of dataroomViews) {
     const userAgentData = await tinybirdLimiter.schedule(() =>

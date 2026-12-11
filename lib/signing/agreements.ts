@@ -13,7 +13,11 @@ import {
 } from "./client";
 import { getEnvelope } from "./envelopes";
 
-export const SIGNING_PROVIDER_SCHEMA = z.enum(["LEGACY", "DOCUMENSO"]);
+export const SIGNING_PROVIDER_SCHEMA = z.enum([
+  "LEGACY",
+  "DOCUMENSO",
+  "CLICKWRAP",
+]);
 export const SIGNING_STATUS_SCHEMA = z.enum([
   "PENDING",
   "SIGNED",
@@ -178,9 +182,7 @@ const isSigningTemplateViewerRecipient = (
   recipient.name === SIGNING_TEMPLATE_VIEWER_RECIPIENT_NAME &&
   recipient.role === "SIGNER";
 
-const findSigningTemplateViewerRecipient = <
-  T extends SigningTemplateRecipient,
->(
+const findSigningTemplateViewerRecipient = <T extends SigningTemplateRecipient>(
   recipients: T[],
 ) =>
   recipients.find(isSigningTemplateViewerRecipient) ??
@@ -1027,7 +1029,7 @@ export const getSigningAgreementCreateData = ({
   teamId: string;
   name: string;
   content?: string;
-  contentType: "LINK" | "TEXT" | "SIGNING";
+  contentType: "LINK" | "TEXT" | "SIGNING" | "CLICKWRAP";
   requireName: boolean;
 }): Prisma.AgreementCreateInput => {
   const trimmedName = name.trim();
@@ -1057,9 +1059,9 @@ export const getSigningAgreementCreateData = ({
     },
     name: trimmedName,
     content: content?.trim() || "",
-    contentType,
-    signingProvider: "LEGACY",
-    requireName,
+    contentType: contentType === "CLICKWRAP" ? "TEXT" : contentType,
+    signingProvider: contentType === "CLICKWRAP" ? "CLICKWRAP" : "LEGACY",
+    requireName: contentType === "CLICKWRAP" || requireName,
   };
 };
 

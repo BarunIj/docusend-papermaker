@@ -152,7 +152,13 @@ export const getStaticProps = async (context: GetStaticPropsContext) => {
       const { type, file, ...versionWithoutTypeAndFile } =
         link.document.versions[0];
 
-      if (type === "notion") {
+      if (
+        type === "notion" &&
+        !(
+          link.enableAgreement &&
+          link.agreement?.signingProvider === "CLICKWRAP"
+        )
+      ) {
         theme = new URL(file).searchParams.get("mode");
         const notionPageId = parsePageId(file, { uuid: false });
         if (!notionPageId) {
@@ -438,7 +444,8 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.document?.name} | Powered by DocuSend PaperMaker`
+              meta.metaTitle ??
+              `${link?.document?.name} | Powered by DocuSend PaperMaker`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -477,7 +484,8 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.document?.name} | Powered by DocuSend PaperMaker`
+            meta.metaTitle ??
+            `${link?.document?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}
@@ -517,7 +525,8 @@ function ViewPageInner({
             favicon={meta.metaFavicon}
             enableBranding={meta.enableCustomMetatag ?? false}
             title={
-              meta.metaTitle ?? `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
+              meta.metaTitle ??
+              `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
             }
             description={meta.metaDescription ?? null}
             imageUrl={meta.metaImage ?? null}
@@ -557,7 +566,8 @@ function ViewPageInner({
           favicon={meta.metaFavicon}
           enableBranding={meta.enableCustomMetatag ?? false}
           title={
-            meta.metaTitle ?? `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
+            meta.metaTitle ??
+            `${link?.dataroom?.name} | Powered by DocuSend PaperMaker`
           }
           description={meta.metaDescription ?? null}
           imageUrl={meta.metaImage ?? null}

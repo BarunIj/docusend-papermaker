@@ -16,6 +16,7 @@ export function RequestListSheet({
   linkId,
   dataroomId,
   viewerId,
+  requestedTaskId,
   isOpen,
   onOpenChange,
 }: {
@@ -23,6 +24,7 @@ export function RequestListSheet({
   dataroomId: string;
   viewId?: string;
   viewerId?: string | null;
+  requestedTaskId?: string | null;
   isOpen: boolean;
   onOpenChange: (value: boolean) => void;
 }) {
@@ -30,7 +32,13 @@ export function RequestListSheet({
     linkId,
     dataroomId,
     viewerId,
+    requestedTaskId,
   });
+  const tasks = (data?.tasks ?? []).filter(
+    (task) =>
+      !requestedTaskId ||
+      (task.id === requestedTaskId && task.type === "UPLOAD"),
+  );
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -57,9 +65,13 @@ export function RequestListSheet({
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Requests</SheetTitle>
+          <SheetTitle>
+            {requestedTaskId ? "Client document upload" : "Requests"}
+          </SheetTitle>
           <SheetDescription>
-            Items shared with you by the data room team.
+            {requestedTaskId
+              ? "Upload the files requested by the data room team."
+              : "Items shared with you by the data room team."}
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6 space-y-3">
@@ -69,14 +81,16 @@ export function RequestListSheet({
               {message || "Could not load requests."}
             </p>
           )}
-          {!isLoading && !error && !data?.tasks.length && (
+          {!isLoading && !error && !tasks.length && (
             <p className="text-sm text-muted-foreground">
-              No requests are assigned to you.
+              {requestedTaskId
+                ? "This request is unavailable for your account."
+                : "No requests are assigned to you."}
             </p>
           )}
-          {data?.tasks.map((task) => {
+          {tasks.map((task) => {
             const actionable =
-              !data.frozen && ["OPEN", "IN_PROGRESS"].includes(task.status);
+              !data?.frozen && ["OPEN", "IN_PROGRESS"].includes(task.status);
             return (
               <section
                 className="space-y-2 rounded-md border p-4"

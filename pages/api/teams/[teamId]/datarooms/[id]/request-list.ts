@@ -4,11 +4,13 @@ import { z } from "zod";
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { resolveRequestListEnabled } from "@/lib/featureFlags/request-list";
 import prisma from "@/lib/prisma";
+import { constructLinkUrl } from "@/lib/utils/link-url";
 
 const createTask = z.object({
   action: z.literal("create"),
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).optional(),
+  category: z.enum(["KYC", "Tax", "Onboarding", ""]).optional(),
   email: z.string().trim().email().max(254),
   type: z.enum(["TODO", "ACKNOWLEDGE", "UPLOAD"]),
 });
@@ -50,6 +52,7 @@ export default withTeamApi(
           id: true,
           title: true,
           description: true,
+          category: true,
           type: true,
           status: true,
           dueDate: true,
@@ -64,10 +67,38 @@ export default withTeamApi(
           _count: { select: { uploads: true } },
         },
       });
+      const clientLinks = room.requestListEnabled
+        ? await prisma.link.findMany({
+            where: {
+              teamId,
+              dataroomId,
+              linkType: "DATAROOM_LINK",
+              emailAuthenticated: true,
+              deletedAt: null,
+              isArchived: false,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+            },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            select: {
+              id: true,
+              name: true,
+              domainId: true,
+              domainSlug: true,
+              slug: true,
+            },
+          })
+        : [];
+
       return res.json({
         tasks,
         frozen: room.isFrozen,
         enabled: room.requestListEnabled,
+        clientLinks: clientLinks.map((link) => ({
+          id: link.id,
+          name: link.name,
+          url: constructLinkUrl(link),
+        })),
       });
     }
 
@@ -110,6 +141,7 @@ export default withTeamApi(
                 taskListId: list.id,
                 title: action.title,
                 description: action.description,
+                category: action.category || null,
                 type: action.type,
                 createdByUserId: userId,
                 assignments: {

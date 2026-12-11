@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import { isViewerAssigned } from "@/ee/features/request-lists/lib/assignments";
+import { getClientUploadRequestId } from "@/ee/features/request-lists/lib/client-upload-link";
 import {
   assignmentFields,
   resolveRequestListViewer,
@@ -35,10 +36,16 @@ export default async function handler(
       return res.status(404).json({ error: "Request list not available." });
     const scope = viewerTaskScope(viewer);
     if (req.method === "GET") {
+      const taskId = getClientUploadRequestId(req.query.taskId);
+      if (req.query.taskId !== undefined && !taskId)
+        return res.status(400).json({ error: "Invalid request." });
       const tasks = await prisma.task.findMany({
-        where: scope,
+        where: {
+          ...scope,
+          ...(taskId ? { id: taskId, type: "UPLOAD" } : {}),
+        },
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-        take: 500,
+        take: taskId ? 1 : 500,
         select: {
           id: true,
           title: true,
