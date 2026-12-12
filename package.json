@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "verify:intent": "node --import tsx lib/intent/intent-scoring.verify.ts && node --import tsx --test lib/intent/intent-api.verify.ts",
+    "verify:intent:db": "node --import tsx --test lib/intent/intent-delivery.verify.ts",
     "postinstall": "prisma generate",
     "vercel-build": "prisma migrate deploy && next build",
     "email": "email dev --dir ./components/emails --port 3001",

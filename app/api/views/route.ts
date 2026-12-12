@@ -37,6 +37,7 @@ import {
   normalizeSignerName,
 } from "@/lib/signing/agreements";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   checkPassword,
@@ -907,6 +908,7 @@ export async function POST(request: NextRequest) {
           : false;
 
       if (newView) {
+        scheduleHotLeadCheck(newView.id);
         // Record view in the background to avoid blocking the response
         waitUntil(
           // Record link view in Tinybird
