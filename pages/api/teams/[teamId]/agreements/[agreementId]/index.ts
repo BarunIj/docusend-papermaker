@@ -1,14 +1,10 @@
-import { NextApiRequest, NextApiResponse } from "next";
-
-import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { waitUntil } from "@vercel/functions";
-import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { revalidateLinksForAgreement } from "@/lib/api/links/revalidate";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { CustomUser } from "@/lib/types";
 import { validateContent } from "@/lib/utils/sanitize-html";
 
 export const config = { supportsResponseStreaming: true };
@@ -16,6 +12,7 @@ export const config = { supportsResponseStreaming: true };
 const updateAgreementSchema = z.object({
   name: z
     .string()
+    .trim()
     .min(1, "Name is required")
     .max(150, "Name must be less than 150 characters")
     .optional(),
@@ -26,150 +23,103 @@ const updateAgreementSchema = z.object({
   requireName: z.boolean().optional(),
 });
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
-  if (req.method === "PATCH") {
-    const session = await getServerSession(req, res, authOptions);
-    if (!session) {
-      res.status(401).end("Unauthorized");
-      return;
+export default withTeamApi(
+  async ({ req, res, teamId, userId }) => {
+    const { agreementId } = req.query;
+    if (typeof agreementId !== "string" || !agreementId) {
+      return res.status(400).json({ error: "Missing agreement ID" });
     }
-
-    const userId = (session.user as CustomUser).id;
-    const { teamId, agreementId } = req.query as {
-      teamId: string;
-      agreementId: string;
-    };
-
-    if (!teamId || !agreementId) {
-      return res.status(401).json("Unauthorized");
-    }
-
-    try {
-      const team = await prisma.team.findUnique({
-        where: {
-          id: teamId,
-          users: {
-            some: {
-              userId,
-              status: "ACTIVE",
-              blockedAt: null,
-            },
-          },
-        },
-        select: { id: true },
-      });
-
-      if (!team) {
-        return res.status(401).json("Unauthorized");
-      }
-
-      const parseResult = updateAgreementSchema.safeParse(req.body);
-      if (!parseResult.success) {
-        return res.status(400).json({
-          error: "Invalid request body",
-          details: parseResult.error.flatten().fieldErrors,
-        });
-      }
-
-      const existing = await prisma.agreement.findFirst({
-        where: {
-          id: agreementId,
-          teamId,
-          deletedAt: null,
-        },
-        select: { id: true, contentType: true, signingProvider: true },
-      });
-
-      if (!existing) {
-        return res.status(404).json({ error: "Agreement not found" });
-      }
-
-      const { name, content, requireName } = parseResult.data;
-
-      const data: {
-        name?: string;
-        content?: string;
-        requireName?: boolean;
-      } = {};
-
-      if (typeof name === "string") {
-        data.name = name.trim();
-      }
-      if (
-        typeof requireName === "boolean" &&
-        existing.signingProvider !== "CLICKWRAP"
-      ) {
-        data.requireName = requireName;
-      }
-      if (typeof content === "string") {
-        if (existing.contentType === "SIGNING") {
+    if (req.method === "PATCH") {
+      try {
+        const parseResult = updateAgreementSchema.safeParse(req.body);
+        if (!parseResult.success) {
           return res.status(400).json({
-            error:
-              "Signing agreement content is managed through the signing template and cannot be edited here.",
+            error: "Invalid request body",
+            details: parseResult.error.flatten().fieldErrors,
           });
         }
-        if (existing.signingProvider === "CLICKWRAP" && !content.trim()) {
-          return res.status(400).json({ error: "NDA text is required." });
+
+        const existing = await prisma.agreement.findFirst({
+          where: {
+            id: agreementId,
+            teamId,
+            deletedAt: null,
+          },
+          select: { id: true, contentType: true, signingProvider: true },
+        });
+
+        if (!existing) {
+          return res.status(404).json({ error: "Agreement not found" });
         }
-        data.content =
-          existing.contentType === "LINK" ||
-          existing.signingProvider === "CLICKWRAP"
-            ? content.trim()
-            : validateContent(content, 3000);
+
+        const { name, content, requireName } = parseResult.data;
+
+        const data: {
+          name?: string;
+          content?: string;
+          requireName?: boolean;
+        } = {};
+
+        if (typeof name === "string") {
+          data.name = name.trim();
+        }
+        if (
+          typeof requireName === "boolean" &&
+          existing.signingProvider !== "CLICKWRAP"
+        ) {
+          data.requireName = requireName;
+        }
+        if (typeof content === "string") {
+          if (existing.contentType === "SIGNING") {
+            return res.status(400).json({
+              error:
+                "Signing agreement content is managed through the signing template and cannot be edited here.",
+            });
+          }
+          if (existing.signingProvider === "CLICKWRAP" && !content.trim()) {
+            return res.status(400).json({ error: "NDA text is required." });
+          }
+          data.content =
+            existing.contentType === "LINK" ||
+            existing.signingProvider === "CLICKWRAP"
+              ? content.trim()
+              : validateContent(content, 3000);
+        }
+
+        if (Object.keys(data).length === 0) {
+          return res.status(400).json({ error: "No fields to update" });
+        }
+
+        const updated = await prisma.agreement.update({
+          where: { id: agreementId, teamId, deletedAt: null },
+          data,
+        });
+
+        if (updated.signingProvider === "CLICKWRAP") {
+          waitUntil(revalidateLinksForAgreement(teamId, agreementId));
+        }
+        return res.status(200).json(updated);
+      } catch (error) {
+        errorhandler(error, res);
       }
-
-      if (Object.keys(data).length === 0) {
-        return res.status(400).json({ error: "No fields to update" });
-      }
-
-      const updated = await prisma.agreement.update({
-        where: { id: agreementId },
-        data,
-      });
-
-      if (updated.signingProvider === "CLICKWRAP") {
+    } else if (req.method === "PUT") {
+      try {
+        const removed = await prisma.agreement.updateMany({
+          where: { id: agreementId, teamId, deletedAt: null },
+          data: { deletedAt: new Date(), deletedBy: userId },
+        });
+        if (!removed.count) {
+          return res.status(404).json({ error: "Agreement not found" });
+        }
         waitUntil(revalidateLinksForAgreement(teamId, agreementId));
+        return res.status(200).json({ message: "Agreement deleted" });
+      } catch (error) {
+        errorhandler(error, res);
       }
-      return res.status(200).json(updated);
-    } catch (error) {
-      errorhandler(error, res);
+    } else {
+      res.setHeader("Allow", ["PATCH", "PUT"]);
+      return res.status(405).end(`Method ${req.method} Not Allowed`);
     }
-  } else if (req.method === "PUT") {
-    const session = await getServerSession(req, res, authOptions);
-    if (!session) {
-      res.status(401).end("Unauthorized");
-      return;
-    }
-
-    const userId = (session.user as CustomUser).id;
-    const { teamId } = req.query as { teamId: string };
-    const { agreementId } = req.query as { agreementId: string };
-
-    if (!teamId || !agreementId) {
-      return res.status(401).json("Unauthorized");
-    }
-
-    try {
-      await prisma.agreement.update({
-        where: {
-          id: agreementId,
-          teamId,
-        },
-        data: {
-          deletedAt: new Date(),
-          deletedBy: userId,
-        },
-      });
-
-      return res.status(200).json({ message: "Agreement deleted" });
-    } catch (error) {
-      errorhandler(error, res);
-    }
-  } else {
-    res.setHeader("Allow", ["PATCH", "PUT"]);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+  },
+  { requiredPermissions: ["team.write"] },
+);

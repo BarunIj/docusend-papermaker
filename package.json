@@ -12,6 +12,8 @@
     "lint": "next lint",
     "postinstall": "prisma generate",
     "vercel-build": "prisma migrate deploy && next build",
+    "verify:nda": "node --import tsx --test lib/signing/clickwrap.test.ts ee/features/request-lists/lib/client-upload-link.test.ts",
+    "verify:nda:db": "node --import tsx --test lib/signing/nda-access.verify.ts",
     "email": "email dev --dir ./components/emails --port 3001",
     "trigger:v4:dev": "npx trigger.dev@4 dev",
     "trigger:v4:deploy": "npx trigger.dev@4 deploy",

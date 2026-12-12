@@ -43,23 +43,40 @@ export async function checkLinkClickwrapAccess(
   linkId: string,
   viewId: string,
 ): Promise<boolean> {
-  const link = await prisma.link.findUnique({
-    where: { id: linkId },
+  // Verify the actual visit on every session resume. A cached cookie must
+  // stop working when the visit or its link has been revoked.
+  const view = await prisma.view.findFirst({
+    where: {
+      id: viewId,
+      linkId,
+      isArchived: false,
+      link: {
+        isArchived: false,
+        deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+    },
     select: {
-      id: true,
-      teamId: true,
-      enableAgreement: true,
-      agreement: {
+      link: {
         select: {
           id: true,
-          name: true,
-          content: true,
           teamId: true,
-          signingProvider: true,
-          deletedAt: true,
+          enableAgreement: true,
+          agreement: {
+            select: {
+              id: true,
+              name: true,
+              content: true,
+              teamId: true,
+              signingProvider: true,
+              deletedAt: true,
+            },
+          },
         },
       },
     },
   });
-  return link !== null && (await hasCurrentClickwrapAcceptance(link, viewId));
+  return (
+    view !== null && (await hasCurrentClickwrapAcceptance(view.link, viewId))
+  );
 }

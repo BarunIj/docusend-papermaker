@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { type ClickwrapTerms, getClickwrapRevision } from "./clickwrap";
+import { certificateMac, currentSigningKey } from "./clickwrap-integrity";
 
 export async function createClickwrapResponse({
   terms,
@@ -13,7 +14,7 @@ export async function createClickwrapResponse({
   emailVerified,
   ip,
   acceptedAt = new Date(),
-  secret = process.env.NEXTAUTH_SECRET,
+  secret = currentSigningKey(),
 }: {
   terms: ClickwrapTerms;
   linkId: string;
@@ -24,13 +25,13 @@ export async function createClickwrapResponse({
   acceptedAt?: Date;
   secret?: string;
 }): Promise<Prisma.AgreementResponseUncheckedCreateWithoutViewInput> {
-  if (!secret)
+  if (!secret?.trim())
     throw new Error("The NDA certificate signing key is not configured.");
 
   const id = randomUUID();
   const revision = getClickwrapRevision(terms);
   const evidence = {
-    version: 1,
+    version: 2,
     certificateId: id,
     agreementId: terms.id,
     linkId,
@@ -41,7 +42,7 @@ export async function createClickwrapResponse({
     signerEmail: email,
     emailVerified,
     acceptedAt: acceptedAt.toISOString(),
-    ipAddress: ip && isIP(ip) ? ip : null,
+    ipAddress: ip && isIP(ip.trim()) ? ip.trim() : null,
     assent: "I agree to these NDA terms and sign with my name and email.",
   };
   const signature = createHmac("sha256", secret)
@@ -116,6 +117,7 @@ export async function createClickwrapResponse({
     },
   );
 
+  const certificate = await pdf.save();
   return {
     id,
     agreementId: terms.id,
@@ -127,6 +129,16 @@ export async function createClickwrapResponse({
     completedAt: acceptedAt,
     signedFileName: `nda-certificate-${id}.pdf`,
     clickwrapRevision: revision,
-    clickwrapCertificate: await pdf.save(),
+    clickwrapCertificate: certificate,
+    clickwrapCertificateMac: certificateMac(
+      {
+        id,
+        agreementId: terms.id,
+        linkId,
+        clickwrapRevision: revision,
+        clickwrapCertificate: certificate,
+      },
+      secret,
+    ).toString("hex"),
   };
 }

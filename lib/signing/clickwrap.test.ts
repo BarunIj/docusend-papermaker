@@ -12,6 +12,7 @@ import {
 
 import { getClickwrapRevision, validateClickwrapAcceptance } from "./clickwrap";
 import { createClickwrapResponse } from "./clickwrap-certificate";
+import { verifyStoredCertificate } from "./clickwrap-integrity";
 
 const terms = {
   id: "agreement-one",
@@ -35,6 +36,7 @@ test("requires identity, explicit assent, and the exact current NDA", () => {
     { ...input, agreed: false },
     { ...input, agreed: "true" },
     { ...input, name: "" },
+    { ...input, name: "Alex\nAccepted by another viewer" },
     { ...input, email: "missing-address" },
     { ...input, terms: { ...terms, id: "another-link-nda" } },
     { ...input, terms: { ...terms, content: "Old language" } },
@@ -69,18 +71,8 @@ test("stores an audit PDF with exact UTF-8 terms, identity, timestamp, and IP", 
   const pdf = await PDFDocument.load(certificate);
   assert.equal(pdf.getTitle(), "NDA clickwrap certificate");
   assert.ok(pdf.getPageCount() >= 1);
-  const files = pdf.catalog
-    .lookup(PDFName.of("Names"), PDFDict)
-    .lookup(PDFName.of("EmbeddedFiles"), PDFDict)
-    .lookup(PDFName.of("Names"), PDFArray);
-  const stream = files
-    .lookup(1, PDFDict)
-    .lookup(PDFName.of("EF"), PDFDict)
-    .lookup(PDFName.of("F"));
-  assert.ok(stream instanceof PDFRawStream);
-  const { evidence, signature } = JSON.parse(
-    Buffer.from(decodePDFRawStream(stream).decode()).toString("utf8"),
-  );
+  const { evidence, signature } = attachment(pdf);
+  assert.equal(evidence.version, 2);
   assert.equal(evidence.agreementText, terms.content);
   assert.equal(evidence.agreementId, terms.id);
   assert.equal(evidence.linkId, "link-one");
@@ -108,4 +100,112 @@ test("fails instead of issuing an unsigned certificate when the key is empty", a
     }),
     /signing key is not configured/,
   );
+});
+
+function attachment(pdf: PDFDocument) {
+  const files = pdf.catalog
+    .lookup(PDFName.of("Names"), PDFDict)
+    .lookup(PDFName.of("EmbeddedFiles"), PDFDict)
+    .lookup(PDFName.of("Names"), PDFArray);
+  const stream = files
+    .lookup(1, PDFDict)
+    .lookup(PDFName.of("EF"), PDFDict)
+    .lookup(PDFName.of("F"));
+  assert.ok(stream instanceof PDFRawStream);
+  return JSON.parse(
+    Buffer.from(decodePDFRawStream(stream).decode()).toString("utf8"),
+  );
+}
+
+test("authenticates the PDF and its association with the record across key rotation", async (t) => {
+  const initial = process.env;
+  t.after(() => {
+    process.env = initial;
+  });
+  const oldKey = "old-test-key";
+  process.env = {
+    ...initial,
+    CLICKWRAP_SIGNING_KEY: oldKey,
+    CLICKWRAP_PREVIOUS_KEYS: "[]",
+  };
+  const options = {
+    terms,
+    linkId: "link",
+    name: "Alex",
+    email: input.email,
+    emailVerified: false,
+    acceptedAt,
+  };
+  for (const ip of [undefined, "bad value"]) {
+    const record = await createClickwrapResponse({ ...options, ip });
+    const { evidence } = attachment(
+      await PDFDocument.load(record.clickwrapCertificate!),
+    );
+    assert.equal(evidence.ipAddress, null);
+  }
+  const created = await createClickwrapResponse({
+    ...options,
+    ip: " 192.0.2.4 ",
+  });
+  const receipt = {
+    id: created.id!,
+    agreementId: created.agreementId,
+    linkId: created.linkId!,
+    clickwrapRevision: created.clickwrapRevision!,
+    clickwrapCertificate: created.clickwrapCertificate!,
+    clickwrapCertificateMac: created.clickwrapCertificateMac!,
+  };
+  assert.ok(await verifyStoredCertificate(receipt));
+  const { evidence } = attachment(
+    await PDFDocument.load(receipt.clickwrapCertificate),
+  );
+  assert.equal(evidence.ipAddress, "192.0.2.4");
+  process.env.CLICKWRAP_SIGNING_KEY = "new-test-key";
+  assert.equal(await verifyStoredCertificate(receipt), false);
+  process.env.CLICKWRAP_PREVIOUS_KEYS = "invalid";
+  assert.equal(await verifyStoredCertificate(receipt), false);
+  process.env.CLICKWRAP_PREVIOUS_KEYS = JSON.stringify([oldKey]);
+  assert.ok(await verifyStoredCertificate(receipt));
+  const edited = receipt.clickwrapCertificate.slice();
+  edited[10] ^= 1;
+  for (const changes of [
+    { clickwrapCertificate: edited },
+    { clickwrapCertificateMac: null },
+    { clickwrapCertificateMac: "broken" },
+    { id: "unrelated" },
+    { clickwrapRevision: "other terms" },
+    { linkId: "unrelated" },
+    { agreementId: "unrelated" },
+  ]) {
+    assert.equal(
+      await verifyStoredCertificate({ ...receipt, ...changes }),
+      false,
+    );
+  }
+
+  // Receipts issued before PDF authentication signed just the attachment.
+  const legacy = { ...evidence, version: 1 };
+  const signature = createHmac("sha256", oldKey)
+    .update(JSON.stringify(legacy))
+    .digest("hex");
+  for (const text of [terms.content, "altered"]) {
+    const pdf = await PDFDocument.create();
+    await pdf.attach(
+      Buffer.from(
+        JSON.stringify({
+          evidence: { ...legacy, agreementText: text },
+          signature,
+        }),
+      ),
+      "acceptance.json",
+    );
+    assert.equal(
+      await verifyStoredCertificate({
+        ...receipt,
+        clickwrapCertificate: await pdf.save(),
+        clickwrapCertificateMac: null,
+      }),
+      text === terms.content,
+    );
+  }
 });

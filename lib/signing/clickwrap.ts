@@ -16,7 +16,12 @@ const acceptanceSchema = z.object({
     .email()
     .max(254)
     .transform((value) => value.toLowerCase()),
-  name: z.string().trim().min(1).max(200),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .regex(/^[^\r\n\t]+$/),
 });
 
 export function getClickwrapRevision(terms: ClickwrapTerms): string {
