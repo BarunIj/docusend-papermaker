@@ -6,6 +6,7 @@ import {
   allowedSourceUrl,
   annotationService,
 } from "./download-protection";
+import { readRenderedPdf } from "./read-rendered-pdf";
 
 type Result = { pdf: Buffer } | { status: number; error: string };
 
@@ -46,15 +47,8 @@ export async function prepareProtectedDownload(options: {
         error: failed,
       };
     }
-    const pdf = Buffer.from(await response.arrayBuffer());
-    // A proxy error page or an interrupted response is not a completed render.
-    if (
-      pdf.subarray(0, 5).toString("ascii") !== "%PDF-" ||
-      !pdf.subarray(-1024).includes("%%EOF")
-    ) {
-      return { status: 502, error: failed };
-    }
-    return { pdf };
+    const pdf = await readRenderedPdf(response);
+    return pdf ? { pdf } : { status: 502, error: failed };
   } catch (error) {
     return {
       status:
