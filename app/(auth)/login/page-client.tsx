@@ -74,6 +74,14 @@ export default function Login({
             <h3 className="text-balance text-sm text-gray-800">
               Share documents. Not attachments.
             </h3>
+            {!next?.startsWith("/roast") && (
+              <Link
+                href="/roast"
+                className="text-sm text-gray-700 underline underline-offset-4"
+              >
+                Get a free AI pitch deck or proposal review
+              </Link>
+            )}
           </div>
           {isSSORequired && (
             <div className="mx-4 mb-2 flex items-start gap-3 rounded-[4px] border border-orange-200 bg-orange-50 px-4 py-3 sm:mx-12">

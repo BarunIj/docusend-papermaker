@@ -91,6 +91,8 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
 
   // Handle standard app paths
   if (
+    path !== "/roast" &&
+    path !== "/roast/" &&
     !path.startsWith("/view/") &&
     !path.startsWith("/verify") &&
     !path.startsWith("/unsubscribe") &&

@@ -18,6 +18,7 @@ type LastVisited = { path: string; ts: number };
 // (/dashboard), the onboarding flow (/welcome), and shared viewer links
 // (/view) are intentionally excluded.
 const TRACK_DENYLIST = [
+  "/roast",
   "/dashboard",
   "/welcome",
   "/login",
@@ -44,6 +45,7 @@ const PREVIEW_DEMO_SUFFIX = "_ppreview_demo";
 // Pages that don't count as "being inside the app" yet for entry handling:
 // rendering any page outside this list marks the tab session as entered.
 const ENTRY_NEUTRAL_PATHS = [
+  "/roast",
   "/dashboard",
   "/welcome",
   "/login",
