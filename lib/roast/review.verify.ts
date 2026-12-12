@@ -1,9 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parseEnv } from "node:util";
 import { PDFDocument } from "pdf-lib";
 
+import { assertS3Transport, isS3Transport } from "../files/transport";
 import { validateFile } from "./render";
 import {
   JPEG_PREFIX,
@@ -12,6 +15,7 @@ import {
   MAX_PREVIEW_LENGTH,
   reviewFor,
 } from "./review";
+import { reviewWorkspace } from "./workspace";
 
 const page = {
   title: "Traction",
@@ -167,6 +171,48 @@ test("public API validates requests and responses and fails closed on quota erro
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers["Retry-After"]) > 0);
   assert.equal(calls, 2);
+});
+
+test("the example configuration enables sharing with the document uploader", () => {
+  const original = process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT;
+  try {
+    const example = parseEnv(readFileSync(".env.example", "utf8"));
+    process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT =
+      example.NEXT_PUBLIC_UPLOAD_TRANSPORT;
+    assert.equal(isS3Transport(), true);
+    assert.doesNotThrow(assertS3Transport);
+    process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT = "vercel";
+    assert.equal(isS3Transport(), false);
+    assert.throws(assertS3Transport, /NEXT_PUBLIC_UPLOAD_TRANSPORT/);
+  } finally {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT;
+    else process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT = original;
+  }
+});
+
+test("workspace lookup distinguishes waiting, failure, no membership and recovery", () => {
+  const teams = [
+    { id: "a", name: "Personal" },
+    { id: "b", name: "Company" },
+  ];
+  const failed = new Error("503");
+  assert.equal(
+    reviewWorkspace(undefined, null, true, undefined).status,
+    "loading",
+  );
+  assert.equal(reviewWorkspace(undefined, null, false, failed).status, "error");
+  assert.equal(reviewWorkspace(teams, "b", false, failed).status, "error");
+  assert.equal(
+    reviewWorkspace([{ id: "" }], null, false, undefined).status,
+    "error",
+  );
+  assert.equal(reviewWorkspace([], null, false, undefined).status, "empty");
+  const ready = reviewWorkspace(teams, "b", false, undefined);
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.currentTeam, teams[1]);
+  const first = reviewWorkspace(teams, null, false, undefined);
+  assert.equal(first.status, "ready");
+  assert.equal(first.currentTeam, teams[0]);
 });
 
 test("sharing uploads the original PDF and creates a link in the selected workspace", async (t) => {

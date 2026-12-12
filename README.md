@@ -34,7 +34,7 @@ Use the following for local development:
 
 - Node.js 24 or newer and npm 11
 - PostgreSQL (the local Compose setup uses PostgreSQL 16)
-- Blob storage (currently [AWS S3](https://aws.amazon.com/s3/) or [Vercel Blob](https://vercel.com/storage/blob))
+- [AWS S3](https://aws.amazon.com/s3/) or compatible storage for documents and [Vercel Blob](https://vercel.com/storage/blob) for public assets
 - [Resend](https://resend.com) (for sending emails)
 
 On Windows, run the development commands inside WSL 2. Enable Docker Desktop's
@@ -89,6 +89,10 @@ Visit [http://localhost:3000](http://localhost:3000) in your browser.
 Open [`/roast`](http://localhost:3000/roast) or follow the free review link on the login page. Choose a pitch deck or proposal and select an unlocked PDF of up to 20 MB and 20 pages. No account is required to review it.
 
 The browser renders each page locally. When the visitor requests feedback, the app sends JPEG previews to OpenAI through the Vercel AI SDK with response storage disabled. The reviewer does not save the PDF or feedback in the database. Keep the review tab open during sign-in. **Create trackable link** uploads the original PDF to the selected workspace using the existing S3 upload and document APIs. Only the PDF is shared.
+
+Set `NEXT_PUBLIC_UPLOAD_TRANSPORT=s3` before building the app. Configure the bucket, region and credentials in the storage section of `.env`. If you copied an older example with `vercel`, change the value and rebuild. Visitors can still review a PDF when sharing is unavailable.
+
+If the workspace fails to load, use **Retry**. If no workspace appears, open **Documents** in a new tab to set up your workspace, then return and select **Check again**. Keep the original tab open to preserve your review and PDF.
 
 Set `OPENAI_API_KEY` with access to `gpt-4.1-mini`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for shared rate limiting. The public endpoint allows three reviews per IP per hour and 100 per deployment per day. Configure your reverse proxy to overwrite client IP headers. Missing credentials or an unavailable limiter prevent AI calls.
 

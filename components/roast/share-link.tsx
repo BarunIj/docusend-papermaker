@@ -7,7 +7,9 @@ import { ArrowUpRight, Copy, Link2 } from "lucide-react";
 import { getSession, useSession } from "next-auth/react";
 import useSWR from "swr";
 
+import { isS3Transport } from "@/lib/files/transport";
 import type { createReviewLink } from "@/lib/roast/share";
+import { reviewWorkspace } from "@/lib/roast/workspace";
 import type { Team } from "@/lib/types";
 import { fetcher } from "@/lib/utils";
 
@@ -40,19 +42,31 @@ export function ShareLink({
         !value && Date.now() - loginStarted < 60_000 ? 3000 : 0,
     },
   );
-  const { data: teams = [], mutate: refreshTeams } = useSWR<Team[]>(
+  const {
+    data: teams,
+    error: teamsError,
+    isLoading,
+    isValidating,
+    mutate: refreshTeams,
+  } = useSWR<Team[]>(
     session || returnedSession ? "/api/teams" : null,
     fetcher,
+    { focusThrottleInterval: 0 },
   );
-  const currentTeam =
-    teams.find((team) => team.id === currentTeamId) ?? teams[0];
+  const workspace = reviewWorkspace(
+    teams,
+    currentTeamId,
+    status === "loading" || isLoading,
+    teamsError,
+  );
   const [link, setLink] =
     useState<Awaited<ReturnType<typeof createReviewLink>>>();
   const [error, setError] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
 
   async function share() {
-    if (!currentTeam || busy || link) return;
+    if (workspace.status !== "ready" || busy || link) return;
+    const { currentTeam } = workspace;
     setBusy(true);
     setError(false);
     try {
@@ -65,6 +79,15 @@ export function ShareLink({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!isS3Transport()) {
+    return (
+      <p role="status" className="text-sm text-zinc-600">
+        Link sharing is unavailable. Ask the site administrator to enable S3
+        uploads. You can still read your review below.
+      </p>
+    );
   }
 
   if (status === "unauthenticated" && !returnedSession) {
@@ -145,37 +168,65 @@ export function ShareLink({
     );
   }
 
-  if (!currentTeam || status === "loading") {
+  if (workspace.status === "loading") {
     return (
-      <div role="status" className="text-sm text-zinc-600">
-        Loading your workspace…{" "}
-        <button
+      <p role="status" className="text-sm text-zinc-600">
+        Loading your workspace…
+      </p>
+    );
+  }
+
+  if (workspace.status !== "ready") {
+    const failed = workspace.status === "error";
+    return (
+      <div className="space-y-2 text-sm text-zinc-600">
+        {failed ? (
+          <p role="alert">
+            We couldn’t load your workspace. Your PDF and review are still here.
+          </p>
+        ) : (
+          <p role="status">
+            No workspace found. Open{" "}
+            <Link
+              href="/documents"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              Documents
+            </Link>{" "}
+            in a new tab to set up your workspace, then return here.
+          </p>
+        )}
+        <Button
+          variant="outline"
           type="button"
-          className="underline"
+          disabled={isValidating}
           onClick={() => void refreshTeams()}
         >
-          Retry
-        </button>
+          {isValidating ? "Checking…" : failed ? "Retry" : "Check again"}
+        </Button>
       </div>
     );
   }
 
+  const { currentTeam } = workspace;
   return (
     <div className="space-y-3">
-      {teams.length > 1 && (
+      {workspace.teams.length > 1 && (
         <select
           aria-label="Workspace"
           className="w-full rounded-md border border-zinc-300 bg-white text-sm"
           value={currentTeam.id}
           disabled={busy}
           onChange={(event) => {
-            const selected = teams.find(
+            const selected = workspace.teams.find(
               (team) => team.id === event.target.value,
             );
             if (selected) setCurrentTeam(selected);
           }}
         >
-          {teams.map((team) => (
+          {workspace.teams.map((team) => (
             <option key={team.id} value={team.id}>
               {team.name}
             </option>
