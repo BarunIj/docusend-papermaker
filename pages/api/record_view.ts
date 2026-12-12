@@ -3,9 +3,9 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { z } from "zod";
 
 import { newId } from "@/lib/id-helper";
-import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import { verifyTrackedView } from "@/lib/intent/verify-view";
 import { publishPageView } from "@/lib/tinybird";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { Geo } from "@/lib/types";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
 import { LOCALHOST_GEO_DATA, getGeoData } from "@/lib/utils/geo";

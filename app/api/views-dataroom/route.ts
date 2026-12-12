@@ -26,7 +26,6 @@ import {
   notifyDataroomAccess,
   notifyDocumentView,
 } from "@/lib/integrations/slack/events";
-import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -40,6 +39,7 @@ import {
   normalizeSignerName,
 } from "@/lib/signing/agreements";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   checkPassword,

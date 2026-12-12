@@ -2,12 +2,13 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { LinkType } from "@prisma/client";
 
+import { readRenderedPdf } from "@/lib/api/links/read-rendered-pdf";
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
-import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import prisma from "@/lib/prisma";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
@@ -269,7 +270,12 @@ export default async function handle(
           return res.status(500).json({ error: errorMessage });
         }
 
-        const pdfBuffer = await response.arrayBuffer();
+        const pdfBuffer = await readRenderedPdf(response);
+        if (!pdfBuffer) {
+          return res
+            .status(502)
+            .json({ error: "Could not prepare the protected download." });
+        }
         await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");
@@ -279,12 +285,14 @@ export default async function handle(
             getFileNameWithPdfExtension(view.document!.name),
           ),
         );
-        res.setHeader("Content-Length", Buffer.from(pdfBuffer).length);
+        res.setHeader("Content-Length", pdfBuffer.length);
 
         // Send the watermarked buffer directly
-        return res.send(Buffer.from(pdfBuffer));
+        return res.send(pdfBuffer);
       }
 
+      if (!downloadUrl)
+        return res.status(502).json({ error: "Download unavailable" });
       await recordDownload();
       return res.status(200).json({
         downloadUrl,

@@ -1,3 +1,4 @@
+import { PDF } from "@libpdf/core";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -48,6 +49,10 @@ stub("@/lib/auth/link-session", {
       : null,
 });
 stub("@/lib/auth/dataroom-auth", {
+  getDataroomSessionByLinkIdInPagesRouter: async (req: any, linkId: string) =>
+    req.headers.cookie && linkId === ids.linkId
+      ? { viewId: "parent", dataroomId: "room", verified: true }
+      : null,
   verifyDataroomSessionInPagesRouter: async (
     req: any,
     linkId: string,
@@ -65,7 +70,7 @@ stub("@/lib/tinybird", {
     published++;
   },
 });
-stub("@/lib/intent/schedule-hot-lead", {
+stub("@/lib/tracking/schedule-hot-lead", {
   scheduleHotLeadCheck: (id: string) => scheduled.push(id),
 });
 stub("@/lib/utils", {
@@ -230,47 +235,103 @@ test("only session-bound page and countable video events schedule checks", async
   assert.equal(published, 4);
 });
 
-test("a failed PDF render never records a download or schedules an alert", async (t) => {
-  let updates = 0;
+test("only ready downloads schedule alerts for the matching document visit", async (t) => {
+  Object.assign(process.env, {
+    NEXTAUTH_URL: "http://localhost:3000",
+    INTERNAL_API_KEY: "test-only",
+    NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST: "example.invalid",
+  });
   const before = scheduled.length;
+  const recorded: string[] = [];
   const link = {
+    teamId: "t",
     linkType: "DOCUMENT_LINK",
     allowDownload: true,
     enableWatermark: true,
-    watermarkConfig: {},
+    watermarkConfig: {
+      text: "Confidential",
+      fontSize: 18,
+      color: "#222222",
+      rotation: 0,
+      opacity: 0.35,
+      position: "middle-center",
+      isTiled: false,
+    },
   };
+  const document = {
+    id: ids.documentId,
+    name: "Proposal",
+    teamId: "t",
+    versions: [{ type: "pdf", file: "demo.pdf", numPages: 1 }],
+  };
+  let previous = true;
   Object.assign(db.view, {
-    findUnique: async () => ({
-      id: ids.viewId,
+    findUnique: async ({ where }: any) => ({
+      id: where.id,
       viewedAt: new Date(),
       link,
-      document: {
-        id: ids.documentId,
-        name: "Proposal",
-        versions: [{ type: "pdf", file: "demo.pdf", numPages: 1 }],
-      },
+      document,
+      dataroom: { id: "room", documents: [{ id: "rd", document }] },
     }),
-    update: async () => {
-      updates++;
+    findFirst: async ({ where }: any) => {
+      assert.equal(where.documentId, ids.documentId);
+      assert.equal(where.linkId, ids.linkId);
+      assert.equal(where.dataroomViewId, "parent");
+      assert.equal(where.dataroomId, "room");
+      assert.equal(where.teamId, "t");
+      return previous ? { id: "roomVisit" } : null;
+    },
+    update: async ({ where }: any) => {
+      recorded.push(where.id);
+      return { id: where.id };
+    },
+    create: async ({ data }: any) => {
+      assert.equal(data.dataroomViewId, "parent");
+      assert.equal(data.documentId, ids.documentId);
+      recorded.push("created");
+      return { id: "created" };
     },
   });
   stub("@/lib/integrations/slack/events", {
     notifyDocumentDownload: async () => {},
   });
-  stub("@/lib/files/get-file", {
-    getFile: async () => "https://example.invalid/demo.pdf",
-  });
-  const download = require("@/pages/api/links/download/index").default;
+  let url = "https://example.invalid/demo.pdf";
+  stub("@/lib/files/get-file", { getFile: async () => url });
+  const direct = require("@/pages/api/links/download/index").default;
+  const room = require("@/pages/api/links/download/dataroom-document").default;
   const fetch = t.mock.method(globalThis, "fetch", async () =>
     Response.json({ error: "fixture outage" }, { status: 500 }),
   );
-  const failure = await request(download, ids);
-  assert.equal(failure.statusCode, 500);
-  assert.equal(fetch.mock.callCount(), 1);
-  assert.equal(updates, 0);
+  for (const handler of [direct, room]) {
+    assert.equal((await request(handler, ids)).statusCode, 500);
+  }
+  assert.equal(fetch.mock.callCount(), 2);
+  fetch.mock.mockImplementation(
+    async () => new Response("%PDF-1.7\ntruncated"),
+  );
+  for (const handler of [direct, room]) {
+    assert.equal((await request(handler, ids)).statusCode, 502);
+  }
+  assert.deepEqual(recorded, []);
   assert.equal(scheduled.length, before);
-  fetch.mock.mockImplementation(async () => new Response("fixture PDF"));
-  assert.equal((await request(download, ids)).statusCode, 200);
-  assert.equal(updates, 1);
-  assert.deepEqual(scheduled.slice(before), [ids.viewId]);
+
+  const pdf = PDF.create();
+  pdf.addPage({ width: 612, height: 792 });
+  const bytes = await pdf.save();
+  fetch.mock.mockImplementation(async () => new Response(bytes));
+  for (const handler of [direct, room]) {
+    assert.equal((await request(handler, ids)).statusCode, 200);
+  }
+  previous = false;
+  assert.equal((await request(room, ids)).statusCode, 200);
+  assert.deepEqual(recorded, [ids.viewId, "roomVisit", "created"]);
+  assert.deepEqual(scheduled.slice(before), recorded);
+
+  link.enableWatermark = false;
+  url = "";
+  for (const handler of [direct, room]) {
+    assert.equal((await request(handler, ids)).statusCode, 502);
+  }
+  assert.equal(recorded.length, 3);
+  assert.deepEqual(scheduled.slice(before), recorded);
 });

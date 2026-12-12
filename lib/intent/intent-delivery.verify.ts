@@ -58,7 +58,7 @@ stub("@/lib/errorHandler", {
   },
 });
 const { dispatchHotLeadAlert } = require("./send-hot-lead-alert");
-const { scheduleHotLeadCheck } = require("./schedule-hot-lead");
+const { scheduleHotLeadCheck } = require("@/lib/tracking/schedule-hot-lead");
 const { visitCounts } = require("./visit-counts");
 const views =
   require("@/pages/api/teams/[teamId]/documents/[id]/views/index").default;
