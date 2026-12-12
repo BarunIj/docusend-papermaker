@@ -54,6 +54,7 @@ export type DEFAULT_DATAROOM_VIEW_TYPE = {
     | null;
   isTeamMember?: boolean;
   agentsEnabled?: boolean;
+  briefingEnabled?: boolean;
   dataroomName?: string;
 };
 
@@ -192,6 +193,7 @@ export default function DataroomView({
           uploadFolderAllowList,
           isTeamMember,
           agentsEnabled,
+          briefingEnabled,
           dataroomName,
         } = fetchData as DEFAULT_DATAROOM_VIEW_TYPE;
 
@@ -230,6 +232,7 @@ export default function DataroomView({
           uploadFolderAllowList,
           isTeamMember,
           agentsEnabled,
+          briefingEnabled,
           dataroomName,
         });
         setSubmitted(true);

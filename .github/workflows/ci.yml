@@ -53,6 +53,7 @@ jobs:
 
       - name: Run verification scripts
         run: |
+          npm exec -- tsx ee/features/ai/lib/briefing/briefing.verify.ts
           npm exec -- tsx lib/video-analytics/playback.verify.ts
           npm exec -- tsx lib/video/processing-plan.verify.ts
 

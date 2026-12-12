@@ -132,8 +132,10 @@ export default function PagesVerticalViewer({
   const pageQuery = router.query.p ? Number(router.query.p) : 1;
 
   const [pageNumber, setPageNumber] = useState<number>(() =>
-    pageQuery >= 1 && pageQuery <= numPages ? pageQuery : 1,
-  ); // start on first page
+    Number.isInteger(pageQuery) && pageQuery >= 1 && pageQuery <= numPages
+      ? pageQuery
+      : 1,
+  );
 
   const [submittedFeedback, setSubmittedFeedback] = useState<boolean>(false);
   const [scale, setScale] = useState<number>(1);
@@ -683,6 +685,24 @@ export default function PagesVerticalViewer({
 
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [containerHeight, setContainerHeight] = useState<number>(0);
+
+  // A deep link sets the active page, but the scroll container still starts
+  // at the top. Wait for preceding page images to take up their actual space.
+  const initialPage = useRef(pageNumber);
+  useEffect(() => {
+    const target = imageRefs.current[initialPage.current - 1];
+    if (!containerWidth || initialPage.current <= 1 || !target) return;
+    let cancelled = false;
+    const images = imageRefs.current.slice(0, initialPage.current);
+    Promise.allSettled(images.map((img) => img?.decode())).then(() => {
+      if (cancelled) return;
+      initialPage.current = 1;
+      target.scrollIntoView({ behavior: "instant", block: "start" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [containerWidth, pages]);
 
   // Add resize observer to track container width and height
   useEffect(() => {
