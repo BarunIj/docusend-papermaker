@@ -4,10 +4,12 @@ import { useState } from "react";
 
 import { useTeam } from "@/context/team-context";
 import { ArrowUpRight, Copy, Link2 } from "lucide-react";
-import { useSession } from "next-auth/react";
-import { mutate } from "swr";
+import { getSession, useSession } from "next-auth/react";
+import useSWR from "swr";
 
 import type { createReviewLink } from "@/lib/roast/share";
+import type { Team } from "@/lib/types";
+import { fetcher } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 
@@ -22,8 +24,28 @@ export function ShareLink({
   busy: boolean;
   setBusy: (value: boolean) => void;
 }) {
-  const { status } = useSession();
-  const { currentTeam, teams, setCurrentTeam } = useTeam();
+  const { data: session, status } = useSession();
+  const { currentTeamId, setCurrentTeam } = useTeam();
+  const [loginStarted, setLoginStarted] = useState(0);
+
+  // A signed-out NextAuth tab can miss the storage event from the sign-in tab.
+  // Recheck its cookie on focus and briefly while visible after a sign-in attempt.
+  const { data: returnedSession, mutate: checkSession } = useSWR(
+    loginStarted && !session ? ["roast-sign-in", loginStarted] : null,
+    () => getSession({ broadcast: false }),
+    {
+      dedupingInterval: 0,
+      focusThrottleInterval: 0,
+      refreshInterval: (value) =>
+        !value && Date.now() - loginStarted < 60_000 ? 3000 : 0,
+    },
+  );
+  const { data: teams = [], mutate: refreshTeams } = useSWR<Team[]>(
+    session || returnedSession ? "/api/teams" : null,
+    fetcher,
+  );
+  const currentTeam =
+    teams.find((team) => team.id === currentTeamId) ?? teams[0];
   const [link, setLink] =
     useState<Awaited<ReturnType<typeof createReviewLink>>>();
   const [error, setError] = useState(false);
@@ -34,6 +56,8 @@ export function ShareLink({
     setBusy(true);
     setError(false);
     try {
+      // Analytics reads the active team from context, including after a new sign-in.
+      if (currentTeamId !== currentTeam.id) setCurrentTeam(currentTeam);
       const { createReviewLink } = await import("@/lib/roast/share");
       setLink(await createReviewLink(file, currentTeam.id, pageCount));
     } catch {
@@ -43,7 +67,7 @@ export function ShareLink({
     }
   }
 
-  if (status === "unauthenticated") {
+  if (status === "unauthenticated" && !returnedSession) {
     // Keep this tab and its in-memory File alive through OAuth or email verification.
     return (
       <div className="space-y-2">
@@ -53,6 +77,7 @@ export function ShareLink({
         >
           <a
             href="/login?next=%2Froast%3FsignedIn%3D1"
+            onClick={() => setLoginStarted(Date.now())}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -63,6 +88,15 @@ export function ShareLink({
           Sign-in opens in a new tab. Return here to share without choosing your
           PDF again.
         </p>
+        {loginStarted > 0 && (
+          <button
+            type="button"
+            className="text-sm underline"
+            onClick={() => void checkSession()}
+          >
+            I’ve signed in
+          </button>
+        )}
       </div>
     );
   }
@@ -101,6 +135,8 @@ export function ShareLink({
         </p>
         <Link
           href={link.analytics}
+          target="_blank"
+          rel="noopener noreferrer"
           className="text-sm font-medium underline underline-offset-4"
         >
           View document analytics
@@ -116,7 +152,7 @@ export function ShareLink({
         <button
           type="button"
           className="underline"
-          onClick={() => void mutate("/api/teams")}
+          onClick={() => void refreshTeams()}
         >
           Retry
         </button>
