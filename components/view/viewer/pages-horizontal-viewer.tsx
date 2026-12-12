@@ -27,7 +27,6 @@ import { getTrackingOptions } from "@/lib/tracking/tracking-config";
 import { WatermarkConfig } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { ScreenProtector } from "../ScreenProtection";
 import Nav, { TNavData } from "../nav";
 import { PoweredBy } from "../powered-by";
 import Question from "../question";
@@ -47,7 +46,6 @@ import "@/styles/custom-viewer-styles.css";
 export default function PagesHorizontalViewer({
   pages,
   feedbackEnabled,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
@@ -63,7 +61,6 @@ export default function PagesHorizontalViewer({
 }: {
   pages: HorizontalViewerPage[];
   feedbackEnabled: boolean;
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
@@ -139,8 +136,6 @@ export default function PagesHorizontalViewer({
       duration: 0,
     })),
   );
-
-  const [isWindowFocused, setIsWindowFocused] = useState(true);
 
   const startTimeRef = useRef(Date.now());
   const containerRef = useRef<HTMLDivElement>(null);
@@ -358,22 +353,6 @@ export default function PagesHorizontalViewer({
     stopIntervalTracking,
     getActiveDuration,
   ]);
-
-  // Add this effect near your other useEffect hooks
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
 
   useEffect(() => {
     ensurePagesLoaded?.(pageNumber);
@@ -692,7 +671,8 @@ export default function PagesHorizontalViewer({
   // which flips `isMobile` to false and would otherwise strand the viewer.
   // Desktop native fullscreen keeps the navbar's exit toggle, so the overlay
   // stays mobile-only there to avoid a duplicate exit button.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   const handleImageDimensionsChange = (
     index: number,
@@ -724,7 +704,11 @@ export default function PagesHorizontalViewer({
     />
   );
 
-  const renderPage = (page: HorizontalViewerPage, index: number, active: boolean) => (
+  const renderPage = (
+    page: HorizontalViewerPage,
+    index: number,
+    active: boolean,
+  ) => (
     <div
       key={index}
       className={cn(
@@ -779,15 +763,7 @@ export default function PagesHorizontalViewer({
       >
         <div className="flex h-full w-full items-center">
           {isMobile ? (
-            <div
-              className={cn(
-                "relative h-full w-full",
-                !isWindowFocused &&
-                  screenshotProtectionEnabled &&
-                  "blur-xl transition-all duration-300",
-              )}
-              ref={containerRef}
-            >
+            <div className="relative h-full w-full" ref={containerRef}>
               {pageNumber <= numPages ? (
                 <TransformWrapper
                   ref={transformRef}
@@ -856,15 +832,7 @@ export default function PagesHorizontalViewer({
               ) : null}
             </div>
           ) : (
-            <div
-              className={cn(
-                "relative h-full w-full",
-                !isWindowFocused &&
-                  screenshotProtectionEnabled &&
-                  "blur-xl transition-all duration-300",
-              )}
-              ref={containerRef}
-            >
+            <div className="relative h-full w-full" ref={containerRef}>
               <div
                 ref={scrollContainerRef}
                 className="h-full w-full overflow-auto"
@@ -1019,7 +987,6 @@ export default function PagesHorizontalViewer({
             />
           ) : null}
 
-          {screenshotProtectionEnabled ? <ScreenProtector /> : null}
           {confidentialViewEnabled ? (
             <ConfidentialViewOverlay
               navbarAbove={!isPseudoFullscreen && rotation === 0}

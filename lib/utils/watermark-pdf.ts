@@ -422,12 +422,26 @@ export async function buildWatermarkedPdf({
     let image;
     try {
       image = pdf.embedImage(fileBytes);
-    } catch (error) {
-      throw new Error(
-        `Unsupported image format for watermarking: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+    } catch {
+      // LibPDF cannot decode some indexed PNGs. Expand them to RGB through
+      // the existing MuPDF decoder before embedding, without losing pixels.
+      const { Image } = await import("mupdf");
+      let decoded: import("mupdf").Image | undefined;
+      let pixels: import("mupdf").Pixmap | undefined;
+      try {
+        decoded = new Image(fileBytes);
+        if (decoded.getWidth() * decoded.getHeight() > 40_000_000) {
+          throw new RangeError("Image too large to convert for watermarking");
+        }
+        pixels = decoded.toPixmap();
+        image = pdf.embedImage(pixels.asPNG());
+      } catch (error) {
+        if (error instanceof RangeError) throw error;
+        throw new Error("Unsupported image format for watermarking");
+      } finally {
+        pixels?.destroy();
+        decoded?.destroy();
+      }
     }
     // Scale large images down so the watermark font-size cap (1000pt) doesn't
     // shrink the watermark; the full-resolution image still embeds losslessly.

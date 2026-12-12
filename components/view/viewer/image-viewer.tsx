@@ -22,7 +22,6 @@ import { getTrackingOptions } from "@/lib/tracking/tracking-config";
 import { WatermarkConfig } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { ScreenProtector } from "../ScreenProtection";
 import Nav, { TNavData } from "../nav";
 import { PoweredBy } from "../powered-by";
 import { ViewerThemeColor } from "../viewer-theme-color";
@@ -34,7 +33,6 @@ import "@/styles/custom-viewer-styles.css";
 
 export default function ImageViewer({
   file,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
@@ -45,7 +43,6 @@ export default function ImageViewer({
   navData,
 }: {
   file: string;
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
@@ -84,7 +81,6 @@ export default function ImageViewer({
 
   const [scale, setScale] = useState<number>(1);
   const [isZoomed, setIsZoomed] = useState<boolean>(false);
-  const [isWindowFocused, setIsWindowFocused] = useState(true);
 
   const startTimeRef = useRef(Date.now());
   const containerRef = useRef<HTMLDivElement>(null);
@@ -274,22 +270,6 @@ export default function ImageViewer({
     getActiveDuration,
   ]);
 
-  // Add this effect near your other useEffect hooks
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
-
   useEffect(() => {
     // Remove token and email query parameters on component mount
     const removeQueryParams = (queries: string[]) => {
@@ -446,7 +426,8 @@ export default function ImageViewer({
   // which flips `isMobile` to false and would otherwise strand the viewer.
   // Desktop native fullscreen keeps the navbar's exit toggle, so the overlay
   // stays mobile-only there to avoid a duplicate exit button.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   return (
     <div
@@ -484,15 +465,7 @@ export default function ImageViewer({
           revealControls();
         }}
       >
-        <div
-          className={cn(
-            "relative h-full w-full",
-            !isWindowFocused &&
-              screenshotProtectionEnabled &&
-              "blur-xl transition-all duration-300",
-          )}
-          ref={containerRef}
-        >
+        <div className="relative h-full w-full" ref={containerRef}>
           {isMobile ? (
             <TransformWrapper
               ref={transformRef}
@@ -573,7 +546,6 @@ export default function ImageViewer({
           />
         ) : null}
 
-        {screenshotProtectionEnabled ? <ScreenProtector /> : null}
         {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         {showPoweredByBanner ? <PoweredBy linkId={linkId} /> : null}
       </div>

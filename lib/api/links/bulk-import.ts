@@ -10,6 +10,10 @@ import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import {
+  DOWNLOAD_SETUP_ERROR,
+  protectedDownloadsUnavailable,
+} from "@/lib/api/links/download-protection";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import {
@@ -105,8 +109,7 @@ export async function handleBulkLinkImport(
   );
   if (!rateLimitResult.success) {
     return res.status(429).json({
-      error:
-        "Too many bulk link imports. Please wait before importing again.",
+      error: "Too many bulk link imports. Please wait before importing again.",
       remaining: rateLimitResult.remaining,
     });
   }
@@ -130,14 +133,16 @@ export async function handleBulkLinkImport(
 
   // Lock the import to the resource encoded in the route. This prevents callers
   // from re-targeting rows to other documents or datarooms by bypassing the UI.
+  let downloadOnly = false;
   if (linkType === "DOCUMENT_LINK") {
     const document = await prisma.document.findUnique({
       where: { id: targetId, teamId },
-      select: { id: true },
+      select: { id: true, downloadOnly: true },
     });
     if (!document) {
       return res.status(404).json({ error: "Document not found" });
     }
+    downloadOnly = document.downloadOnly;
   } else {
     const dataroom = await prisma.dataroom.findUnique({
       where: { id: targetId, teamId },
@@ -160,7 +165,9 @@ export async function handleBulkLinkImport(
   const linkLimit = limits?.links;
   const currentLinkCount = limits?.usage?.links ?? 0;
   const isUnlimited =
-    linkLimit === undefined || linkLimit === null || !Number.isFinite(linkLimit);
+    linkLimit === undefined ||
+    linkLimit === null ||
+    !Number.isFinite(linkLimit);
   const remainingCapacity = isUnlimited
     ? Number.POSITIVE_INFINITY
     : Math.max(0, (linkLimit as number) - currentLinkCount);
@@ -298,6 +305,24 @@ export async function handleBulkLinkImport(
           });
           continue;
         }
+      }
+
+      if (
+        protectedDownloadsUnavailable(
+          {
+            enableScreenshotProtection: row.enableScreenshotProtection,
+            allowDownload: row.allowDownload ?? preset?.allowDownload,
+          },
+          downloadOnly,
+        )
+      ) {
+        results.push({
+          row: rowNumber,
+          name: row.name,
+          status: "error",
+          error: DOWNLOAD_SETUP_ERROR,
+        });
+        continue;
       }
 
       const newLink = await createLinkFromRow({

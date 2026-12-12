@@ -9,6 +9,10 @@ import { z } from "zod";
 
 import { canUseRestrictedToken } from "@/lib/api/auth/restricted-tokens";
 import { hashToken } from "@/lib/api/auth/token";
+import {
+  DOWNLOAD_SETUP_ERROR,
+  protectedDownloadsUnavailable,
+} from "@/lib/api/links/download-protection";
 import { onDataroomDocumentsAttached } from "@/lib/dataroom/apply-default-permissions";
 import {
   createDocument,
@@ -283,6 +287,30 @@ export default async function incomingWebhookHandler(
       return res
         .status(403)
         .json({ error: "This token lacks a required scope." });
+    }
+
+    // Validate before creating a document, room or link with download protection.
+    if (
+      (requiresLinkScope || validatedData.resourceType === "link.create") &&
+      "link" in validatedData &&
+      validatedData.link?.enableScreenshotProtection
+    ) {
+      const options = validatedData.link;
+      const preset =
+        options.presetId && options.allowDownload === undefined
+          ? await prisma.linkPreset.findUnique({
+              where: { pId: options.presetId, teamId },
+              select: { allowDownload: true },
+            })
+          : null;
+      if (
+        protectedDownloadsUnavailable({
+          ...options,
+          allowDownload: options.allowDownload ?? preset?.allowDownload,
+        })
+      ) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
+      }
     }
 
     // Handle different resource types
@@ -1150,6 +1178,10 @@ async function handleLinkUpdate(
       documentId: true,
       dataroomId: true,
       linkType: true,
+      allowDownload: true,
+      enableScreenshotProtection: true,
+      enableWatermark: true,
+      document: { select: { downloadOnly: true } },
     },
   });
 
@@ -1372,6 +1404,24 @@ async function handleLinkUpdate(
       data.metaDescription = preset.metaDescription;
       data.metaImage = metaImage;
       data.metaFavicon = metaFavicon;
+    }
+
+    if (
+      protectedDownloadsUnavailable(
+        {
+          enableScreenshotProtection:
+            link.enableScreenshotProtection ??
+            existingLink.enableScreenshotProtection,
+          enableWatermark: existingLink.enableWatermark,
+          allowDownload:
+            link.allowDownload ??
+            preset?.allowDownload ??
+            existingLink.allowDownload,
+        },
+        existingLink.document?.downloadOnly,
+      )
+    ) {
+      return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
     }
 
     const updatedLink = await prisma.link.update({

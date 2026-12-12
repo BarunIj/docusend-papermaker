@@ -55,6 +55,7 @@ export type DEFAULT_DOCUMENT_VIEW_TYPE = {
   fileType?: string;
   isPreview?: boolean;
   ipAddress?: string;
+  forensicStamp?: string;
   verificationToken?: string;
   isTeamMember?: boolean;
   agentsEnabled?: boolean;
@@ -190,6 +191,7 @@ export default function DocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           verificationToken,
           agentsEnabled,
           isEmbeddable,
@@ -231,6 +233,7 @@ export default function DocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           isTeamMember,
           agentsEnabled,
           isEmbeddable,

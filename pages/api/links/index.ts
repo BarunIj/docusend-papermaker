@@ -1,4 +1,3 @@
-import { defaultLinkHost } from "@/lib/site-url";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
@@ -8,6 +7,10 @@ import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth/next";
 
 import {
+  DOWNLOAD_SETUP_ERROR,
+  protectedDownloadsUnavailable,
+} from "@/lib/api/links/download-protection";
+import {
   assertDocumentAccess,
   canAccessDataroom,
   getAllowedDataroomIds,
@@ -15,6 +18,7 @@ import {
 import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
+import { defaultLinkHost } from "@/lib/site-url";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   decryptEncrpytedPassword,
@@ -148,16 +152,21 @@ export default async function handler(
         });
       }
 
+      let downloadOnly = false;
       if (documentLink) {
         const document = await prisma.document.findUnique({
           where: { id: targetId, teamId },
-          select: { id: true },
+          select: { id: true, downloadOnly: true },
         });
         if (!document) {
           return res.status(400).json({
             error: "Invalid document.",
           });
         }
+        downloadOnly = document.downloadOnly;
+      }
+      if (protectedDownloadsUnavailable(linkDomainData, downloadOnly)) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
       }
 
       if (dataroomLink && targetId) {
@@ -327,7 +336,10 @@ export default async function handler(
         }
       }
 
-      const resolvedBrandId = await resolveOwnedBrandId(teamId, linkData.brandId);
+      const resolvedBrandId = await resolveOwnedBrandId(
+        teamId,
+        linkData.brandId,
+      );
 
       // Fetch the link and its related document from the database
       const updatedLink = await prisma.$transaction(async (tx) => {

@@ -1,5 +1,6 @@
-import { marketingUrl } from "@/lib/site-url";
 import { useEffect, useState } from "react";
+
+import { marketingUrl } from "@/lib/site-url";
 
 import { DEFAULT_LINK_TYPE } from ".";
 import LinkItem from "./link-item";
@@ -41,7 +42,7 @@ export default function ScreenshotProtectionSection({
     <div className="pb-5">
       <LinkItem
         title="Screenshot protection"
-        tooltipContent="Prevent users from taking screenshots of your content. Limited on mobile devices."
+        tooltipContent="Hide content when viewers switch tabs or windows, deter copying and printing, and stamp their IP and UTC timestamp. Browser support varies."
         link={`${marketingUrl}/screenshot-protection`}
         enabled={enabled}
         action={handleEnableScreenshotProtection}

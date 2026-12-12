@@ -5,6 +5,7 @@ import { ipAddress, waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth";
 
 import { hashToken } from "@/lib/api/auth/token";
+import { consumeViewerOtp } from "@/lib/api/views/consume-viewer-otp";
 import { authOptions } from "@/lib/auth/auth-options";
 import {
   collectFingerprintHeaders,
@@ -44,6 +45,7 @@ import {
   log,
   stripTrailingPasswordWhitespace,
 } from "@/lib/utils";
+import { createForensicWatermark } from "@/lib/utils/forensic-watermark";
 import { generateOTP } from "@/lib/utils/generate-otp";
 import { LOCALHOST_IP } from "@/lib/utils/geo";
 import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
@@ -140,6 +142,7 @@ export async function POST(request: NextRequest) {
             requireName: true,
           },
         },
+        enableScreenshotProtection: true,
         enableWatermark: true,
         watermarkConfig: true,
         teamId: true,
@@ -526,46 +529,21 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        // Check if the OTP code is valid
-        const verification = await prisma.verificationToken.findUnique({
-          where: {
-            token: code,
-            identifier: `otp:${linkId}:${effectiveEmail}`,
-          },
-        });
-
-        if (!verification) {
+        if (
+          !(await consumeViewerOtp(
+            prisma.verificationToken,
+            `otp:${linkId}:${effectiveEmail}`,
+            code,
+          ))
+        ) {
           return NextResponse.json(
             {
-              message: "Unauthorized access. Request new access.",
+              message: "Invalid or expired code. Request new access.",
               resetVerification: true,
             },
             { status: 401 },
           );
         }
-
-        // Check the OTP code's expiration date
-        if (Date.now() > verification.expires.getTime()) {
-          await prisma.verificationToken.delete({
-            where: {
-              token: code,
-            },
-          });
-          return NextResponse.json(
-            {
-              message: "Access expired. Request new access.",
-              resetVerification: true,
-            },
-            { status: 401 },
-          );
-        }
-
-        // delete the OTP code after verification
-        await prisma.verificationToken.delete({
-          where: {
-            token: code,
-          },
-        });
 
         // Create a email verification token for repeat access
         const token = newId("email");
@@ -722,7 +700,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      let newView: { id: string } | null = null;
+      let newView: { id: string; viewedAt: Date } | null = null;
       if (!isPreview) {
         console.time("create-view");
         newView = await prisma.view.create({
@@ -747,7 +725,7 @@ export async function POST(request: NextRequest) {
                 },
               }),
           },
-          select: { id: true },
+          select: { id: true, viewedAt: true },
         });
 
         if (verifiedAgreementResponse) {
@@ -977,6 +955,9 @@ export async function POST(request: NextRequest) {
           : documentPages
             ? "pdf"
             : undefined,
+        forensicStamp: link.enableScreenshotProtection
+          ? createForensicWatermark(ipAddress(request), newView?.viewedAt)
+          : undefined,
         watermarkConfig: link.enableWatermark
           ? link.watermarkConfig
           : undefined,

@@ -2,6 +2,11 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { LinkType } from "@prisma/client";
 
+import {
+  DOWNLOAD_SETUP_ERROR,
+  annotationService,
+} from "@/lib/api/links/download-protection";
+import { prepareProtectedDownload } from "@/lib/api/links/prepare-protected-download";
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
@@ -11,6 +16,7 @@ import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
 } from "@/lib/utils";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -48,6 +54,7 @@ export default async function handle(
               isArchived: true,
               deletedAt: true,
               enableWatermark: true,
+              enableScreenshotProtection: true,
               watermarkConfig: true,
               name: true,
             },
@@ -155,34 +162,43 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
-      // update the view with the downloadedAt timestamp
-      await prisma.view.update({
-        where: { id: viewId },
-        data: { downloadedAt: new Date() },
-      });
+      const recordDownload = async () => {
+        await prisma.view.update({
+          where: { id: viewId },
+          data: { downloadedAt: new Date() },
+        });
 
-      if (view.document?.teamId) {
-        try {
-          await notifyDocumentDownload({
-            teamId: view.document.teamId,
-            documentId: view.document.id,
-            dataroomId: undefined,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: undefined,
-          });
-        } catch (error) {
-          console.error("Error sending Slack notification:", error);
+        if (view.document?.teamId) {
+          try {
+            await notifyDocumentDownload({
+              teamId: view.document.teamId,
+              documentId: view.document.id,
+              dataroomId: undefined,
+              linkId,
+              viewerEmail: view.viewerEmail ?? undefined,
+              viewerId: undefined,
+            });
+          } catch (error) {
+            console.error("Error sending Slack notification:", error);
+          }
         }
-      }
+      };
 
-      // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
-      // if watermark is enabled and watermark config is present and document version is pdf, then get the file
-      // if watermark is not enabled, then get the original file
+      const watermarkConfig = getDownloadWatermark(
+        view.link,
+        getIpAddress(req.headers, req.socket?.remoteAddress ?? ""),
+        view.viewedAt,
+      );
+      const versionType = view.document!.versions[0].type;
+      if (
+        watermarkConfig &&
+        (versionType === "pdf" || versionType === "image") &&
+        !annotationService()
+      ) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
+      }
       const file =
-        view.link.enableWatermark &&
-        view.link.watermarkConfig &&
-        view.document!.versions[0].type === "pdf"
+        watermarkConfig && view.document!.versions[0].type === "pdf"
           ? view.document!.versions[0].file
           : (view.document!.versions[0].originalFile ??
             view.document!.versions[0].file);
@@ -205,68 +221,32 @@ export default async function handle(
           : undefined,
       });
 
-      const versionType = view.document!.versions[0].type;
-
       if (
         (versionType === "pdf" || versionType === "image") &&
-        view.link.enableWatermark &&
-        view.link.watermarkConfig
+        watermarkConfig
       ) {
-        const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,
-            },
-            body: JSON.stringify({
-              url: downloadUrl,
-              // Images are a single page; convert them to a watermarked PDF.
-              fileType: versionType === "image" ? "image" : "pdf",
-              numPages:
-                versionType === "image"
-                  ? 1
-                  : view.document!.versions[0].numPages,
-              // Flatten form/annotation/layers; the watermark is drawn into
-              // the page content stream so it can't be removed as a layer.
-              flatten: true,
-              watermarkConfig: view.link.watermarkConfig,
-              originalFileName: view.document!.name,
-              viewerData: {
-                email: view.viewerEmail,
-                date: new Date(
-                  view.viewedAt ? view.viewedAt : new Date(),
-                ).toLocaleDateString(),
-                ipAddress: getIpAddress(req.headers),
-                link: view.link.name,
-                time: new Date(
-                  view.viewedAt ? view.viewedAt : new Date(),
-                ).toLocaleTimeString(),
-              },
-            }),
+        const rendered = await prepareProtectedDownload({
+          url: downloadUrl,
+          fileType: versionType,
+          numPages: view.document!.versions[0].numPages,
+          watermarkConfig,
+          originalFileName: view.document!.name,
+          viewerData: {
+            email: view.viewerEmail,
+            date: view.viewedAt.toLocaleDateString(),
+            time: view.viewedAt.toLocaleTimeString(),
+            ipAddress: getIpAddress(
+              req.headers,
+              req.socket?.remoteAddress ?? "unavailable",
+            ),
+            link: view.link.name,
           },
-        );
-
-        if (!response.ok) {
-          // Try to get the specific error details from the watermarking API
-          let errorMessage = "Error downloading";
-          try {
-            const errorData = await response.json();
-            if (errorData.error && errorData.details) {
-              errorMessage = `${errorData.error}: ${errorData.details}`;
-            } else if (errorData.error) {
-              errorMessage = errorData.error;
-            }
-          } catch {
-            // If we can't parse the error response, use generic message
-            errorMessage = "Error downloading";
-          }
-
-          return res.status(500).json({ error: errorMessage });
+        });
+        if ("error" in rendered) {
+          return res.status(rendered.status).json({ error: rendered.error });
         }
-
-        const pdfBuffer = await response.arrayBuffer();
+        const pdfBuffer = rendered.pdf;
+        await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader(
@@ -275,12 +255,15 @@ export default async function handle(
             getFileNameWithPdfExtension(view.document!.name),
           ),
         );
-        res.setHeader("Content-Length", Buffer.from(pdfBuffer).length);
+        res.setHeader("Content-Length", pdfBuffer.length);
 
         // Send the watermarked buffer directly
-        return res.send(Buffer.from(pdfBuffer));
+        return res.send(pdfBuffer);
       }
 
+      if (!downloadUrl)
+        return res.status(502).json({ error: "Download unavailable" });
+      await recordDownload();
       return res.status(200).json({
         downloadUrl,
         fileName: desiredFileName,
@@ -288,7 +271,6 @@ export default async function handle(
     } catch (error) {
       return res.status(500).json({
         message: "Internal Server Error",
-        error: (error as Error).message,
       });
     }
   }

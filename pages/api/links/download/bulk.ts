@@ -6,6 +6,7 @@ import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-aut
 import prisma from "@/lib/prisma";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
 import { bulkDownloadTask } from "@/lib/trigger/bulk-download";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { getIpAddress } from "@/lib/utils/ip";
 
 export const config = {
@@ -54,10 +55,12 @@ export default async function handle(
         link: {
           select: {
             allowDownload: true,
+            emailAuthenticated: true,
             expiresAt: true,
             isArchived: true,
             deletedAt: true,
             enableWatermark: true,
+            enableScreenshotProtection: true,
             watermarkConfig: true,
             name: true,
             permissionGroupId: true,
@@ -99,7 +102,10 @@ export default async function handle(
       }
     }
 
-    if (!view.link.allowDownload) {
+    if (
+      !view.link.allowDownload ||
+      (view.link.emailAuthenticated && !session.verified)
+    ) {
       return res.status(403).json({ error: "Error downloading" });
     }
 
@@ -136,6 +142,12 @@ export default async function handle(
     const sendEmail =
       !!emailNotification && !!view.viewerEmail && !!session.verified;
 
+    const watermarkConfig = getDownloadWatermark(
+      view.link,
+      getIpAddress(req.headers, req.socket?.remoteAddress ?? ""),
+      view.viewedAt,
+    );
+
     const job = await downloadJobStore.createJob({
       type: "bulk",
       status: "PENDING",
@@ -162,10 +174,10 @@ export default async function handle(
         dataroomId: view.dataroom.id,
         dataroomName: view.dataroom.name,
         teamId,
-        watermarkConfig: view.link.enableWatermark
+        watermarkConfig: watermarkConfig
           ? {
               enabled: true,
-              config: view.link.watermarkConfig,
+              config: watermarkConfig,
               viewerData: {
                 email: view.viewerEmail,
                 date: (view.viewedAt
@@ -177,7 +189,10 @@ export default async function handle(
                   : new Date()
                 ).toLocaleTimeString(),
                 link: view.link.name,
-                ipAddress: getIpAddress(req.headers),
+                ipAddress: getIpAddress(
+                  req.headers,
+                  req.socket?.remoteAddress ?? "unavailable",
+                ),
               },
             }
           : { enabled: false },
@@ -196,7 +211,8 @@ export default async function handle(
           groupId: view.groupId ?? undefined,
           permissionGroupId: view.link.permissionGroupId ?? undefined,
           verified: view.verified ?? false,
-          enableWatermark: !!view.link.enableWatermark,
+          enableWatermark: !!watermarkConfig,
+          enableScreenshotProtection: !!view.link.enableScreenshotProtection,
           notifySlack: true,
         },
       },
