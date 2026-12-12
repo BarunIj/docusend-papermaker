@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import React from "react";
 
 import { usePendingUploads } from "@/context/pending-uploads-context";
+import { ExecutiveBriefing } from "@/ee/features/ai/components/executive-briefing";
 import { ViewerChatPanel } from "@/ee/features/ai/components/viewer-chat-panel";
 import {
   ViewerChatLayout,
@@ -661,6 +662,17 @@ export default function DataroomViewer({
   const viewerThemedTriggerClass =
     "border-[var(--viewer-control-border)] bg-[var(--viewer-control-bg)] text-[var(--viewer-text)] hover:bg-[var(--viewer-panel-bg-hover)] hover:text-[var(--viewer-text)]";
 
+  const { domain, slug } = router.query;
+  const briefingButton = viewData.briefingEnabled && dataroom?.id && viewId && (
+    <ExecutiveBriefing
+      key={viewId}
+      linkId={linkId}
+      dataroomId={dataroom.id}
+      customSlug={domain && typeof slug === "string" ? slug : undefined}
+      triggerClassName={viewerThemedTriggerClass}
+    />
+  );
+
   // Whether to show the Request List trigger button in the toolbar (next to
   // Add document / Search / Introduction). Shares its detection request with
   // the nav's sheet via SWR dedup.
@@ -728,6 +740,7 @@ export default function DataroomViewer({
               isModernLayout ? (
                 <>
                   <IntroductionInfoButton />
+                  {briefingButton}
                   {enableIndexFile &&
                     (isPreview || (viewId && viewerId)) && (
                       <IndexFileDialog
@@ -938,6 +951,7 @@ export default function DataroomViewer({
                             the only mobile concession; sm+ is unchanged. */}
                                 <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap sm:gap-x-2">
                                   <IntroductionInfoButton />
+                                  {briefingButton}
                                   <SearchBoxPersisted
                                     placeholder={t(
                                       "search.placeholder",

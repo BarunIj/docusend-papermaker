@@ -120,6 +120,33 @@ Set `RESEND_FROM_EMAIL` to a verified sender for email delivery. Configure
 
 For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY_AUDIT.md).
 
+### AI data room briefings
+
+1. Configure the existing AI index with `OPENAI_API_KEY`, Trigger.dev and
+   `EDGE_CONFIG`. Include the team ID in `betaFeatures.ai`. Set
+   `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for room sessions
+   and rate limiting. S3 also needs `INTERNAL_API_KEY` for signed downloads.
+2. Enable AI agents on the team and room, choose **Index Dataroom**, then
+   enable **AI agents** on the shared link. Reindex after replacing PDFs.
+3. Open the shared link as a viewer and choose **Briefing**. Select a citation
+   to open the PDF at its source page. **Show quotes** reveals the supporting
+   excerpts. **Refresh** generates a new review.
+
+Briefings use the current indexed PDFs the viewer can open. They exclude
+viewer uploads and download-only files. Coverage shows how many eligible
+files and readable pages were reviewed. Scanned pages without text need OCR.
+Requests are suggested follow-ups and cannot prove that a file is missing.
+
+The server sends page text to OpenAI with `store: false` and checks each quote
+against the cited page. Readers should verify the interpretation. Briefing
+responses are private and uncached by HTTP. Limits per review are 32 MiB per
+PDF, 160 MiB total, 2,000 pages and 800,000 text characters. Oversized rooms
+return an error. Each view can generate three briefings and each team can
+generate 30 per ten minutes.
+
+Run the offline checks with
+`node --import tsx --test ee/features/ai/lib/briefing/briefing.verify.ts`.
+
 ## Tinybird Instructions
 
 To prepare the Tinybird database, follow these steps:

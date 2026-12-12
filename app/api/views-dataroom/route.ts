@@ -174,6 +174,8 @@ export async function POST(request: NextRequest) {
         audienceType: true,
         allowDownload: true,
         enableConversation: true,
+        enableAIAgents: true,
+        isFileRequestOnly: true,
         teamId: true,
         brandId: true,
         team: {
@@ -1002,6 +1004,16 @@ export async function POST(request: NextRequest) {
           enableVisitorUpload: link.enableUpload,
           uploadFolderAllowList,
           agentsEnabled: link.dataroom?.agentsEnabled ?? false,
+          briefingEnabled: Boolean(
+            !isPreview &&
+              !isPaused &&
+              !link.isFileRequestOnly &&
+              link.enableAIAgents &&
+              link.team?.agentsEnabled &&
+              link.dataroom?.agentsEnabled &&
+              link.teamId &&
+              (await getFeatureFlags({ teamId: link.teamId })).ai,
+          ),
           dataroomName: link.dataroom?.name,
           ...(isTeamMember && { isTeamMember: true }),
         };
