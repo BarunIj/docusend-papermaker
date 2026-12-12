@@ -926,9 +926,6 @@ export async function POST(request: NextRequest) {
 
       const returnObject = {
         message: "View recorded",
-        forensicStamp: link.enableScreenshotProtection
-          ? createForensicWatermark(ipAddress(request), newView?.viewedAt)
-          : undefined,
         viewId: !isPreview && newView ? newView.id : undefined,
         viewerId: viewer?.id ?? undefined,
         isPreview: isPreview ? true : undefined,
@@ -958,6 +955,9 @@ export async function POST(request: NextRequest) {
           : documentPages
             ? "pdf"
             : undefined,
+        forensicStamp: link.enableScreenshotProtection
+          ? createForensicWatermark(ipAddress(request), newView?.viewedAt)
+          : undefined,
         watermarkConfig: link.enableWatermark
           ? link.watermarkConfig
           : undefined,

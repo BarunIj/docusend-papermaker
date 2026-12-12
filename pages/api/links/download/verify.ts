@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { parse } from "cookie";
+import { serialize } from "cookie";
 
 import { consumeViewerOtp } from "@/lib/api/views/consume-viewer-otp";
 import {
@@ -8,7 +8,6 @@ import {
   createDataroomSession,
   generateSessionFingerprint,
   getDataroomSessionByLinkIdInPagesRouter,
-  updateDataroomSessionVerified,
 } from "@/lib/auth/dataroom-auth";
 import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verification";
 import prisma from "@/lib/prisma";
@@ -24,7 +23,7 @@ export default async function handler(
 ) {
   if (req.method === "GET") {
     const linkId = req.query.linkId as string;
-    if (!linkId) {
+    if (typeof linkId !== "string" || !linkId) {
       return res.status(400).json({ error: "linkId is required" });
     }
 
@@ -45,75 +44,72 @@ export default async function handler(
   const {
     linkId,
     viewId: providedViewId,
-    email,
+    email: rawEmail,
     code,
-  } = req.body as {
+  } = (req.body ?? {}) as {
     linkId?: string;
     viewId?: string;
     email?: string;
     code?: string;
   };
 
-  if (!linkId || !email) {
+  const email =
+    typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+  if (
+    typeof linkId !== "string" ||
+    !linkId ||
+    !email ||
+    (providedViewId !== undefined && typeof providedViewId !== "string")
+  ) {
     return res.status(400).json({ error: "linkId and email are required" });
   }
 
-  // Look up the view: use provided viewId if given, otherwise find by email + linkId
-  const view = providedViewId
-    ? await prisma.view.findUnique({
-        where: { id: providedViewId, linkId, viewType: "DATAROOM_VIEW" },
+  // The downloads page can resume by email. Bind the challenge and resulting
+  // session to the same live room visit, including when a view ID is supplied.
+  const view = await prisma.view.findFirst({
+    where: {
+      ...(providedViewId && { id: providedViewId }),
+      linkId,
+      viewType: "DATAROOM_VIEW",
+      isArchived: false,
+      viewerEmail: { equals: email, mode: "insensitive" },
+      link: {
+        isArchived: false,
+        deletedAt: null,
+        allowDownload: true,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+    },
+    select: {
+      id: true,
+      dataroomId: true,
+      viewerId: true,
+      link: {
         select: {
-          id: true,
+          teamId: true,
+          brandId: true,
           dataroomId: true,
-          viewerId: true,
-          viewerEmail: true,
-          link: {
-            select: {
-              teamId: true,
-              brandId: true,
-              dataroom: { select: { brandId: true } },
-            },
-          },
+          dataroom: { select: { brandId: true } },
         },
-      })
-    : await prisma.view.findFirst({
-        where: {
-          linkId,
-          viewType: "DATAROOM_VIEW",
-          viewerEmail: { equals: email, mode: "insensitive" },
-        },
-        select: {
-          id: true,
-          dataroomId: true,
-          viewerId: true,
-          viewerEmail: true,
-          link: {
-            select: {
-              teamId: true,
-              brandId: true,
-              dataroom: { select: { brandId: true } },
-            },
-          },
-        },
-        orderBy: { viewedAt: "desc" },
-      });
-
-  if (!view || view.viewerEmail?.toLowerCase() !== email.toLowerCase()) {
+      },
+    },
+    orderBy: { viewedAt: "desc" },
+  });
+  if (
+    !view?.dataroomId ||
+    view.link.dataroomId !== view.dataroomId ||
+    !view.link.teamId
+  ) {
     return res
       .status(404)
       .json({ error: "View not found or email does not match" });
   }
-
-  // Use the resolved viewId from here on
   const viewId = view.id;
+  const identifier = `${OTP_IDENTIFIER_PREFIX}${linkId}:${viewId}:${email}`;
 
-  if (!view.link?.teamId) {
-    return res.status(400).json({ error: "Link has no team" });
-  }
-
-  if (!code) {
+  if (code === undefined) {
     const { success: emailLimitSuccess } = await ratelimit(1, "30 s").limit(
-      `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`,
+      `${OTP_IDENTIFIER_PREFIX}${linkId}:${email}`,
     );
     if (!emailLimitSuccess) {
       return res.status(429).json({
@@ -133,7 +129,7 @@ export default async function handler(
 
     await prisma.verificationToken.deleteMany({
       where: {
-        identifier: `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`,
+        identifier,
       },
     });
 
@@ -144,7 +140,7 @@ export default async function handler(
     await prisma.verificationToken.create({
       data: {
         token: otpCode,
-        identifier: `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`,
+        identifier,
         expires: expiresAt,
       },
     });
@@ -167,7 +163,6 @@ export default async function handler(
     return res.status(429).json({ error: "Too many requests." });
   }
 
-  const identifier = `${OTP_IDENTIFIER_PREFIX}${linkId}:${email.toLowerCase()}`;
   if (!(await consumeViewerOtp(prisma.verificationToken, identifier, code))) {
     return res.status(401).json({
       error: "Invalid or expired code. Request a new code.",
@@ -180,45 +175,34 @@ export default async function handler(
     data: { verified: true },
   });
 
-  const cookies = parse(req.headers.cookie || "");
-  let sessionToken = cookies[`pm_drs_${linkId}`];
-
-  const needNewSession = async () => {
-    if (!view.dataroomId) return;
-    const ipAddressValue = getIpAddress(req.headers) ?? "unknown";
-    const pagesHeader = (name: string) => {
-      const v = req.headers[name];
-      return (Array.isArray(v) ? v[0] : v) ?? null;
-    };
-    const fingerprint = generateSessionFingerprint(
-      collectFingerprintHeaders({ get: pagesHeader }),
-    );
-    const { token, expiresAt } = await createDataroomSession(
-      view.dataroomId,
-      linkId,
-      viewId,
-      ipAddressValue,
-      true,
-      view.viewerId ?? undefined,
-      fingerprint,
-    );
-    sessionToken = token;
-    const maxAge = Math.floor((expiresAt - Date.now()) / 1000);
-    res.setHeader("Set-Cookie", [
-      `pm_drs_${linkId}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`,
-    ]);
+  // Rotate the cookie instead of elevating an unrelated browser session.
+  const ipAddressValue = getIpAddress(req.headers) ?? "unknown";
+  const pagesHeader = (name: string) => {
+    const v = req.headers[name];
+    return (Array.isArray(v) ? v[0] : v) ?? null;
   };
-
-  if (sessionToken) {
-    const updated = await updateDataroomSessionVerified(sessionToken, true);
-    // If update failed (e.g. session expired and was deleted), create a new
-    // session so the next request (e.g. bulk) has a valid session.
-    if (!updated) {
-      await needNewSession();
-    }
-  } else {
-    await needNewSession();
-  }
+  const fingerprint = generateSessionFingerprint(
+    collectFingerprintHeaders({ get: pagesHeader }),
+  );
+  const { token, expiresAt } = await createDataroomSession(
+    view.dataroomId,
+    linkId,
+    viewId,
+    ipAddressValue,
+    true,
+    view.viewerId ?? undefined,
+    fingerprint,
+  );
+  res.setHeader(
+    "Set-Cookie",
+    serialize(`pm_drs_${linkId}`, token, {
+      path: "/",
+      maxAge: Math.floor((expiresAt - Date.now()) / 1000),
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    }),
+  );
 
   return res.status(200).json({
     type: "verified",

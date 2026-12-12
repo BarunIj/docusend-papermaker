@@ -1,4 +1,3 @@
-import { defaultLinkHost } from "@/lib/site-url";
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { resolveOwnedBrandId } from "@/ee/features/branding/lib/resolve-base-brand";
@@ -6,8 +5,13 @@ import { LinkAudienceType } from "@prisma/client";
 import { customAlphabet } from "nanoid";
 import { getServerSession } from "next-auth/next";
 
+import {
+  DOWNLOAD_SETUP_ERROR,
+  protectedDownloadsUnavailable,
+} from "@/lib/api/links/download-protection";
 import { enforceLinkMemberScope } from "@/lib/api/rbac/guard";
 import prisma from "@/lib/prisma";
+import { defaultLinkHost } from "@/lib/site-url";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   decryptEncrpytedPassword,
@@ -76,6 +80,8 @@ export default async function handle(
         select: {
           id: true,
           linkType: true,
+          enableScreenshotProtection: true,
+          allowDownload: true,
           dataroomId: true,
           documentId: true,
           dataroom: { select: { isFrozen: true } },
@@ -125,16 +131,18 @@ export default async function handle(
         });
       }
 
+      let downloadOnly = false;
       if (resolvedLinkType === "DOCUMENT_LINK") {
         const destinationDocument = await prisma.document.findUnique({
           where: { id: resolvedTargetId, teamId },
-          select: { id: true },
+          select: { id: true, downloadOnly: true },
         });
         if (!destinationDocument) {
           return res.status(400).json({
             error: "Invalid document.",
           });
         }
+        downloadOnly = destinationDocument.downloadOnly;
       } else {
         const destinationDataroom = await prisma.dataroom.findUnique({
           where: { id: resolvedTargetId, teamId },
@@ -209,6 +217,21 @@ export default async function handle(
             });
           }
         }
+      }
+      if (
+        protectedDownloadsUnavailable(
+          {
+            enableScreenshotProtection:
+              linkDomainData.enableScreenshotProtection ??
+              existingLink.enableScreenshotProtection,
+            enableWatermark: linkDomainData.enableWatermark,
+            allowDownload:
+              linkDomainData.allowDownload ?? existingLink.allowDownload,
+          },
+          downloadOnly,
+        )
+      ) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
       }
     } catch (error) {
       return res.status(500).json({

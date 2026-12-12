@@ -63,6 +63,7 @@ export default async function handler(
           select: {
             teamId: true,
             allowDownload: true,
+            emailAuthenticated: true,
             expiresAt: true,
             isArchived: true,
             deletedAt: true,
@@ -97,7 +98,10 @@ export default async function handler(
       }
     }
 
-    if (!view.link.allowDownload) {
+    if (
+      !view.link.allowDownload ||
+      (view.link.emailAuthenticated && !session.verified)
+    ) {
       return res.status(403).json({ error: "Error downloading" });
     }
 
@@ -143,7 +147,7 @@ export default async function handler(
 
     const watermarkConfig = getDownloadWatermark(
       view.link,
-      getIpAddress(req.headers, req.socket.remoteAddress ?? ""),
+      getIpAddress(req.headers, req.socket?.remoteAddress ?? ""),
       view.viewedAt,
     );
 
@@ -187,7 +191,10 @@ export default async function handler(
                   view.viewedAt ? view.viewedAt : new Date(),
                 ).toLocaleTimeString(),
                 link: view.link.name,
-                ipAddress: getIpAddress(req.headers),
+                ipAddress: getIpAddress(
+                  req.headers,
+                  req.socket?.remoteAddress ?? "unavailable",
+                ),
               },
             }
           : { enabled: false },
