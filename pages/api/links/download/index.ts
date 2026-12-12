@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { LinkType } from "@prisma/client";
 
+import { readRenderedPdf } from "@/lib/api/links/read-rendered-pdf";
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
@@ -155,26 +156,27 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
-      // update the view with the downloadedAt timestamp
-      await prisma.view.update({
-        where: { id: viewId },
-        data: { downloadedAt: new Date() },
-      });
+      const recordDownload = async () => {
+        await prisma.view.update({
+          where: { id: viewId },
+          data: { downloadedAt: new Date() },
+        });
 
-      if (view.document?.teamId) {
-        try {
-          await notifyDocumentDownload({
-            teamId: view.document.teamId,
-            documentId: view.document.id,
-            dataroomId: undefined,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: undefined,
-          });
-        } catch (error) {
-          console.error("Error sending Slack notification:", error);
+        if (view.document?.teamId) {
+          try {
+            await notifyDocumentDownload({
+              teamId: view.document.teamId,
+              documentId: view.document.id,
+              dataroomId: undefined,
+              linkId,
+              viewerEmail: view.viewerEmail ?? undefined,
+              viewerId: undefined,
+            });
+          } catch (error) {
+            console.error("Error sending Slack notification:", error);
+          }
         }
-      }
+      };
 
       // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
       // if watermark is enabled and watermark config is present and document version is pdf, then get the file
@@ -266,7 +268,13 @@ export default async function handle(
           return res.status(500).json({ error: errorMessage });
         }
 
-        const pdfBuffer = await response.arrayBuffer();
+        const pdfBuffer = await readRenderedPdf(response);
+        if (!pdfBuffer) {
+          return res
+            .status(502)
+            .json({ error: "Could not prepare the protected download." });
+        }
+        await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader(
@@ -275,12 +283,15 @@ export default async function handle(
             getFileNameWithPdfExtension(view.document!.name),
           ),
         );
-        res.setHeader("Content-Length", Buffer.from(pdfBuffer).length);
+        res.setHeader("Content-Length", pdfBuffer.length);
 
         // Send the watermarked buffer directly
-        return res.send(Buffer.from(pdfBuffer));
+        return res.send(pdfBuffer);
       }
 
+      if (!downloadUrl)
+        return res.status(502).json({ error: "Download unavailable" });
+      await recordDownload();
       return res.status(200).json({
         downloadUrl,
         fileName: desiredFileName,
