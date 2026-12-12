@@ -55,6 +55,7 @@ jobs:
         run: |
           npm exec -- tsx lib/video-analytics/playback.verify.ts
           npm exec -- tsx lib/video/processing-plan.verify.ts
+          node --import tsx --test lib/roast/review.verify.ts
 
       - name: Lint
         run: npm run lint

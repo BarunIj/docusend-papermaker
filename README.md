@@ -8,6 +8,7 @@ DocuSend PaperMaker is a standalone fork of Papermark for secure document sharin
 
 - **Shareable Links:** Share your documents securely by sending a custom link.
 - **Custom Branding:** Add a custom domain and your own branding.
+- **Pitch deck and proposal reviews** at [`/roast`](http://localhost:3000/roast) give visitors page-by-page feedback before they share a PDF.
 - **Analytics:** Gain insights through document tracking and soon page-by-page analytics.
 - **Self-hosted, Open-source:** Host it yourself and customize it as needed.
 
@@ -82,6 +83,16 @@ npm run dev
 ### 6. Open the app in your browser
 
 Visit [http://localhost:3000](http://localhost:3000) in your browser.
+
+### Public pitch deck and proposal reviewer
+
+Open [`/roast`](http://localhost:3000/roast) or follow the free review link on the login page. Choose a pitch deck or proposal and select an unlocked PDF of up to 20 MB and 20 pages. No account is required to review it.
+
+The browser renders each page locally. When the visitor requests feedback, the app sends JPEG previews to OpenAI through the Vercel AI SDK with response storage disabled. The reviewer does not save the PDF or feedback in the database. Keep the review tab open during sign-in. **Create trackable link** uploads the original PDF to the selected workspace using the existing S3 upload and document APIs. Only the PDF is shared.
+
+Set `OPENAI_API_KEY` with access to `gpt-4.1-mini`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for shared rate limiting. The public endpoint allows three reviews per IP per hour and 100 per deployment per day. Configure your reverse proxy to overwrite client IP headers. Missing credentials or an unavailable limiter prevent AI calls.
+
+Run `node --import tsx --test lib/roast/review.verify.ts` to test validation, provider responses, rate limits and link creation without external credentials.
 
 ### Run with Docker Compose
 
