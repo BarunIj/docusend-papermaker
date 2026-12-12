@@ -4,12 +4,15 @@ import { z } from "zod";
 
 import { EU_COUNTRY_CODES, VIDEO_EVENT_TYPES } from "@/lib/constants";
 import { newId } from "@/lib/id-helper";
+import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
+import { verifyTrackedView } from "@/lib/intent/verify-view";
 import { recordVideoView } from "@/lib/tinybird";
 import { Geo } from "@/lib/types";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
 import { LOCALHOST_GEO_DATA, getGeoData } from "@/lib/utils/geo";
 import { getIpAddress } from "@/lib/utils/ip";
 import { userAgentFromString } from "@/lib/utils/user-agent";
+import { isCountablePlaybackEvent } from "@/lib/video-analytics/playback";
 
 const bodyValidation = z.object({
   timestamp: z.string(),
@@ -20,8 +23,8 @@ const bodyValidation = z.object({
   dataroom_id: z.string().nullable(),
   version_number: z.number(),
   event_type: z.enum(VIDEO_EVENT_TYPES),
-  start_time: z.number(),
-  end_time: z.number(),
+  start_time: z.number().min(0).max(86400),
+  end_time: z.number().min(0).max(86400),
   playback_rate: z.number().transform((rate) => Math.round(rate * 100)), // 1.5 -> 150
   volume: z.number().transform((vol) => Math.round(vol * 100)), // 0.7 -> 70
   is_muted: z.number(),
@@ -85,7 +88,7 @@ export default async function handler(
     isFocused,
     isFullscreen,
     eventType,
-  } = req.body as {
+  } = (req.body ?? {}) as {
     timestamp: string;
     linkId: string;
     documentId: string;
@@ -154,7 +157,19 @@ export default async function handler(
   }
 
   try {
+    if (
+      !(await verifyTrackedView(req, {
+        linkId,
+        documentId,
+        viewId,
+        dataroomId,
+      }))
+    ) {
+      return res.status(403).json({ error: "Invalid viewer session" });
+    }
     await recordVideoView(result.data);
+    if (!ua.isBot && isCountablePlaybackEvent(result.data))
+      scheduleHotLeadCheck(viewId);
     res.status(200).json({ message: "Video view recorded" });
   } catch (error) {
     log({

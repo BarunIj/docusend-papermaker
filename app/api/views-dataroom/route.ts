@@ -26,6 +26,7 @@ import {
   notifyDataroomAccess,
   notifyDocumentView,
 } from "@/lib/integrations/slack/events";
+import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -1243,6 +1244,7 @@ export async function POST(request: NextRequest) {
           },
           select: { id: true },
         });
+        scheduleHotLeadCheck(newView.id);
         console.timeEnd("create-view");
         // Only send Slack notifications for non-preview views
         if (link.teamId && !isPreview) {

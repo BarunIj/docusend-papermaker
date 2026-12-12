@@ -1,0 +1,18 @@
+model DocumentIntentSettings {
+  documentId String   @id
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  threshold  Int      @default(70)
+  keyPages   Int[]    @default([])
+}
+
+// One immutable crossing per visit. Keep only the remaining delivery IDs on retry.
+model HotLeadAlert {
+  viewId            String    @id
+  view              View      @relation(fields: [viewId], references: [id], onDelete: Cascade)
+  eventId           String    @unique
+  createdAt         DateTime  @default(now())
+  intent            Json
+  topPages          Int[]
+  pendingWebhookIds String[]
+  leaseUntil        DateTime?
+}

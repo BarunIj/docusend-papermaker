@@ -6,6 +6,7 @@ import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
+import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import prisma from "@/lib/prisma";
 import {
   buildAttachmentDispositionForName,
@@ -155,26 +156,28 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
-      // update the view with the downloadedAt timestamp
-      await prisma.view.update({
-        where: { id: viewId },
-        data: { downloadedAt: new Date() },
-      });
+      const recordDownload = async () => {
+        await prisma.view.update({
+          where: { id: viewId },
+          data: { downloadedAt: new Date() },
+        });
 
-      if (view.document?.teamId) {
-        try {
-          await notifyDocumentDownload({
-            teamId: view.document.teamId,
-            documentId: view.document.id,
-            dataroomId: undefined,
-            linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: undefined,
-          });
-        } catch (error) {
-          console.error("Error sending Slack notification:", error);
+        scheduleHotLeadCheck(viewId);
+        if (view.document?.teamId) {
+          try {
+            await notifyDocumentDownload({
+              teamId: view.document.teamId,
+              documentId: view.document.id,
+              dataroomId: undefined,
+              linkId,
+              viewerEmail: view.viewerEmail ?? undefined,
+              viewerId: undefined,
+            });
+          } catch (error) {
+            console.error("Error sending Slack notification:", error);
+          }
         }
-      }
+      };
 
       // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
       // if watermark is enabled and watermark config is present and document version is pdf, then get the file
@@ -267,6 +270,7 @@ export default async function handle(
         }
 
         const pdfBuffer = await response.arrayBuffer();
+        await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader(
@@ -281,6 +285,7 @@ export default async function handle(
         return res.send(Buffer.from(pdfBuffer));
       }
 
+      await recordDownload();
       return res.status(200).json({
         downloadUrl,
         fileName: desiredFileName,

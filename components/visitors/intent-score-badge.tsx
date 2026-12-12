@@ -1,45 +1,31 @@
 import { FlameIcon, SnowflakeIcon, ZapIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  buildHotLeadFollowUpDraft,
-  calculateLeadIntentScore,
-} from "@/lib/intent/intent-scoring";
+import { buildHotLeadFollowUpDraft } from "@/lib/intent/intent-scoring";
+import type { VisitIntent } from "@/lib/intent/visit-intent";
 
 import { Badge } from "@/components/ui/badge";
 import { BadgeTooltip } from "@/components/ui/tooltip";
 
-interface IntentScoreBadgeProps {
-  totalDurationMs: number;
-  completionRate: number;
-  downloaded?: boolean;
-  verifiedEmail?: boolean;
+type IntentScoreBadgeProps = VisitIntent & {
   viewerName?: string | null;
   viewerEmail?: string | null;
-  documentName?: string;
-}
+  documentName: string;
+};
 
 export function IntentScoreBadge({
-  totalDurationMs,
-  completionRate,
-  downloaded = false,
-  verifiedEmail = false,
+  intent: result,
+  topPages,
   viewerName,
   viewerEmail,
-  documentName = "this document",
+  documentName,
 }: IntentScoreBadgeProps) {
-  const result = calculateLeadIntentScore({
-    totalDurationMs,
-    completionRate,
-    downloaded,
-    verifiedEmail,
-  });
-
   const handleCopyFollowUp = async () => {
     const draft = buildHotLeadFollowUpDraft({
       viewerName,
       viewerEmail,
       documentName,
+      topPages,
       score: result.score,
     });
     const text = `Subject: ${draft.subject}\n\n${draft.body}`;
@@ -54,8 +40,9 @@ export function IntentScoreBadge({
   const tooltipContent = (
     <div className="max-w-xs space-y-1 text-xs">
       <div className="font-semibold">
-        Intent Score: {result.score}/100 ({result.label})
+        Intent score {result.score}/100 · {result.label}
       </div>
+      <p>Hot lead threshold {result.threshold}</p>
       {result.signals.length > 0 ? (
         <ul className="list-disc pl-4">
           {result.signals.map((signal) => (
@@ -91,9 +78,13 @@ export function IntentScoreBadge({
     <BadgeTooltip content={tooltipContent}>
       <button
         type="button"
-        onClick={result.isHotLead ? handleCopyFollowUp : undefined}
-        className="inline-flex items-center"
-        aria-label={`Intent Score ${result.score} (${result.label})`}
+        aria-disabled={!result.isHotLead}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (result.isHotLead) void handleCopyFollowUp();
+        }}
+        className="inline-flex items-center whitespace-nowrap"
+        aria-label={`Intent Score ${result.score} (${result.label})${result.isHotLead ? ", copy follow-up draft" : ""}`}
       >
         <Badge variant="outline" className={`gap-1 ${badgeStyle}`}>
           <Icon className="h-3 w-3" />

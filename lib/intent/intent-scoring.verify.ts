@@ -4,6 +4,7 @@ import {
   buildHotLeadFollowUpDraft,
   calculateLeadIntentScore,
 } from "./intent-scoring";
+import { defaultIntentSettings, scoreVisit } from "./visit-intent";
 
 // 1. Cold viewer: short bounce, low completion
 const cold = calculateLeadIntentScore({
@@ -67,5 +68,56 @@ const draft = buildHotLeadFollowUpDraft({
 assert.ok(draft.subject.includes("Q4 Enterprise Proposal"));
 assert.ok(draft.body.includes("Hi Aarav,"));
 assert.ok(draft.body.includes("pages 4, 7"));
+
+// Fix the other two signals at 50 points. Check both sides of the default boundary.
+for (const score of [69, 70, 71]) {
+  const result = calculateLeadIntentScore({
+    totalDurationMs: (score - 50) * 6000,
+    completionRate: 100,
+    highIntentPageDwellMs: 60_000,
+    verifiedEmail: true,
+  });
+  assert.equal(result.score, score);
+  assert.equal(result.isHotLead, score >= 70);
+}
+const visit = {
+  verified: true,
+  downloadedAt: new Date(),
+  totalDuration: 180_000,
+  completionRate: "100",
+  versionNumPages: 4,
+  duration: {
+    data: [
+      { pageNumber: "2", sum_duration: 50000 },
+      { pageNumber: "4", sum_duration: 80000 },
+      { pageNumber: "3", sum_duration: 40000 },
+      { pageNumber: "1", sum_duration: 10000 },
+      { pageNumber: "5", sum_duration: 100000 },
+      { pageNumber: "0", sum_duration: 100000 },
+    ],
+  },
+};
+const full = scoreVisit(visit, 3, defaultIntentSettings);
+assert.equal(full.intent.score, 100);
+assert.deepEqual(full.topPages, [4, 2, 3]);
+const configured = scoreVisit(visit, 3, { threshold: 95, keyPages: [1] });
+assert.equal(configured.intent.breakdown.highIntentPagePoints, 6);
+assert.equal(configured.intent.score, 86);
+assert.equal(configured.intent.tier, "warm");
+assert.equal(configured.intent.isHotLead, false);
+assert.equal(
+  scoreVisit(visit, 2, { threshold: 70, keyPages: [1, 2] }).intent.breakdown
+    .highIntentPagePoints,
+  20,
+);
+assert.equal(
+  scoreVisit({ ...visit, duration: { data: [] } }, 1, defaultIntentSettings)
+    .intent.score,
+  65,
+);
+assert.equal(
+  buildHotLeadFollowUpDraft({ documentName: "Test\nName", score: 85 }).subject,
+  "Quick follow-up on Test Name",
+);
 
 console.log("intent-scoring.verify: all checks passed");

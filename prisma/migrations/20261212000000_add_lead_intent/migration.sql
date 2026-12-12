@@ -1,0 +1,15 @@
+CREATE TABLE "DocumentIntentSettings" (
+    "documentId" TEXT PRIMARY KEY REFERENCES "Document"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "threshold" INTEGER NOT NULL DEFAULT 70 CHECK ("threshold" BETWEEN 1 AND 100),
+    "keyPages" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[]
+);
+
+CREATE TABLE "HotLeadAlert" (
+    "viewId" TEXT PRIMARY KEY REFERENCES "View"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "eventId" TEXT NOT NULL UNIQUE,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "intent" JSONB NOT NULL,
+    "topPages" INTEGER[] NOT NULL,
+    "pendingWebhookIds" TEXT[] NOT NULL,
+    "leaseUntil" TIMESTAMP(3)
+);

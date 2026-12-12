@@ -58,6 +58,7 @@ export const documentEvents: WebhookEvent[] = [
 ];
 
 export const linkEvents: WebhookEvent[] = [
+  { id: "lead-hot", label: "Hot Lead", value: "lead.hot" },
   { id: "link-viewed", label: "Link Viewed", value: "link.viewed" },
   { id: "link-downloaded", label: "Link Downloaded", value: "link.downloaded" },
 ];

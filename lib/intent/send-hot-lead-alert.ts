@@ -1,159 +1,210 @@
-import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import { isTeamPaused } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+
+import { newId } from "@/lib/id-helper";
 import prisma from "@/lib/prisma";
-import { log } from "@/lib/utils";
-import { sendWebhooks } from "@/lib/webhook/send-webhooks";
+import { getVideoEventsByView } from "@/lib/tinybird";
+import { publishWebhookEventToQStash } from "@/lib/webhook/send-webhooks";
+import { leadHotWebhookSchema } from "@/lib/zod/schemas/webhooks";
 
-import {
-  IntentScoreResult,
-  buildHotLeadFollowUpDraft,
-  calculateLeadIntentScore,
-} from "./intent-scoring";
+import { buildHotLeadFollowUpDraft } from "./intent-scoring";
+import { visitCounts } from "./visit-counts";
+import { defaultIntentSettings, scoreVisit } from "./visit-intent";
+import { documentMetrics, videoMetrics } from "./visit-metrics";
 
-export interface DispatchHotLeadAlertInput {
-  teamId: string;
-  linkId: string;
-  viewId: string;
-  documentId?: string;
-  documentName: string;
-  viewerName?: string | null;
-  viewerEmail?: string | null;
-  totalDurationMs: number;
-  completionRate: number;
-  highIntentPageDwellMs?: number;
-  repeatVisits?: number;
-  downloaded?: boolean;
-  verifiedEmail?: boolean;
-  topPages?: number[];
-  threshold?: number;
-}
-
-export interface DispatchHotLeadAlertResult {
-  intent: IntentScoreResult;
-  alertDispatched: boolean;
-  webhooksCount: number;
-  followUpDraft: ReturnType<typeof buildHotLeadFollowUpDraft>;
-}
-
-export async function dispatchHotLeadAlert(
-  input: DispatchHotLeadAlertInput,
-): Promise<DispatchHotLeadAlertResult> {
-  const intent = calculateLeadIntentScore({
-    totalDurationMs: input.totalDurationMs,
-    completionRate: input.completionRate,
-    highIntentPageDwellMs: input.highIntentPageDwellMs,
-    repeatVisits: input.repeatVisits,
-    downloaded: input.downloaded,
-    verifiedEmail: input.verifiedEmail,
-    threshold: input.threshold,
-  });
-
-  const followUpDraft = buildHotLeadFollowUpDraft({
-    viewerName: input.viewerName,
-    viewerEmail: input.viewerEmail,
-    documentName: input.documentName,
-    topPages: input.topPages,
-    score: intent.score,
-  });
-
-  if (!intent.isHotLead) {
-    return {
-      intent,
-      alertDispatched: false,
-      webhooksCount: 0,
-      followUpDraft,
-    };
-  }
-
-  try {
-    const team = await prisma.team.findUnique({
-      where: { id: input.teamId },
-      select: { plan: true },
-    });
-
-    if (!team || team.plan === "free" || team.plan === "pro") {
-      return {
-        intent,
-        alertDispatched: false,
-        webhooksCount: 0,
-        followUpDraft,
-      };
-    }
-
-    const paused = await isTeamPausedById(input.teamId);
-    if (paused) {
-      return {
-        intent,
-        alertDispatched: false,
-        webhooksCount: 0,
-        followUpDraft,
-      };
-    }
-
-    const webhooks = await prisma.webhook.findMany({
-      where: {
-        teamId: input.teamId,
-        triggers: {
-          array_contains: ["lead.hot"],
+// Only a stored view ID crosses the job boundary. Resolve ownership, recipients,
+// settings and analytics again here, including on every retry.
+export async function dispatchHotLeadAlert(viewId: string) {
+  const view = await prisma.view.findUnique({
+    where: { id: viewId, isArchived: false, viewType: "DOCUMENT_VIEW" },
+    select: {
+      id: true,
+      viewedAt: true,
+      viewerName: true,
+      viewerEmail: true,
+      verified: true,
+      downloadedAt: true,
+      linkId: true,
+      teamId: true,
+      dataroomId: true,
+      hotLeadAlert: { select: { pendingWebhookIds: true } },
+      link: {
+        select: {
+          teamId: true,
+          documentId: true,
+          dataroomId: true,
+          linkType: true,
+          isArchived: true,
+          deletedAt: true,
+          expiresAt: true,
         },
       },
-      select: {
-        pId: true,
-        url: true,
-        secret: true,
+      dataroom: { select: { teamId: true } },
+      document: {
+        select: {
+          id: true,
+          teamId: true,
+          name: true,
+          type: true,
+          numPages: true,
+          intentSettings: true,
+          versions: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              versionNumber: true,
+              createdAt: true,
+              numPages: true,
+              length: true,
+            },
+          },
+        },
       },
-    });
-
-    if (webhooks.length === 0) {
-      return {
-        intent,
-        alertDispatched: false,
-        webhooksCount: 0,
-        followUpDraft,
-      };
-    }
-
-    await sendWebhooks({
-      webhooks,
-      trigger: "lead.hot",
-      data: {
-        view: {
-          viewedAt: new Date().toISOString(),
-          viewId: input.viewId,
-          email: input.viewerEmail ?? null,
-          emailVerified: Boolean(input.verifiedEmail),
+      team: {
+        select: {
+          plan: true,
+          pausedAt: true,
+          pauseStartsAt: true,
+          pauseEndsAt: true,
+          webhooks: {
+            where: { triggers: { array_contains: ["lead.hot"] } },
+            select: { pId: true, url: true, secret: true },
+          },
         },
-        link: {
-          id: input.linkId,
-          teamId: input.teamId,
-          documentId: input.documentId ?? null,
-        },
-        intent: {
-          score: intent.score,
-          tier: intent.tier,
-          label: intent.label,
-          signals: intent.signals,
-        },
-        followUpDraft,
-      } as unknown as Parameters<typeof sendWebhooks>[0]["data"],
-    });
+      },
+    },
+  });
+  if (!view?.teamId || !view.document || !view.team) return 0;
+  const { team, teamId, link, document, dataroomId } = view;
+  if (
+    document.teamId !== teamId ||
+    link.teamId !== teamId ||
+    link.isArchived ||
+    link.deletedAt ||
+    (link.expiresAt && link.expiresAt <= new Date()) ||
+    !team.webhooks.length ||
+    ["free", "pro"].includes(team.plan) ||
+    isTeamPaused(team) ||
+    view.hotLeadAlert?.pendingWebhookIds.length === 0
+  )
+    return 0;
 
-    return {
-      intent,
-      alertDispatched: true,
-      webhooksCount: webhooks.length,
-      followUpDraft,
-    };
-  } catch (error) {
-    log({
-      message: `Failed to dispatch hot lead alert for team ${input.teamId}: ${error}`,
-      type: "error",
-      mention: true,
+  if (dataroomId) {
+    if (
+      link.linkType !== "DATAROOM_LINK" ||
+      link.dataroomId !== dataroomId ||
+      view.dataroom?.teamId !== teamId
+    )
+      return 0;
+    const member = await prisma.dataroomDocument.findFirst({
+      where: { documentId: document.id, dataroomId },
+      select: { id: true },
     });
-    return {
-      intent,
-      alertDispatched: false,
-      webhooksCount: 0,
-      followUpDraft,
-    };
+    if (!member) return 0;
+  } else if (
+    link.linkType !== "DOCUMENT_LINK" ||
+    link.documentId !== document.id
+  ) {
+    return 0;
   }
+
+  if (!view.hotLeadAlert) {
+    const [counts, metrics] = await Promise.all([
+      visitCounts(teamId, document.id, [viewId]),
+      document.type === "video"
+        ? getVideoEventsByView({
+            document_id: document.id,
+            view_id: viewId,
+          }).then(({ data }) => videoMetrics(view, document, data))
+        : documentMetrics(view, document),
+    ]);
+    const { intent, topPages } = scoreVisit(
+      { ...view, ...metrics },
+      counts.get(viewId) ?? 1,
+      document.intentSettings ?? defaultIntentSettings,
+    );
+    if (!intent.isHotLead) return 0;
+
+    // Concurrent page and download events compete for one durable crossing.
+    await prisma.hotLeadAlert.createMany({
+      data: [
+        {
+          viewId,
+          eventId: newId("webhookEvent"),
+          intent: { ...intent, breakdown: { ...intent.breakdown } },
+          topPages,
+          pendingWebhookIds: team.webhooks.map((w) => w.pId),
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  // Do not hold a database transaction open during network requests. A crashed
+  // worker's lease expires, and QStash deduplicates by event and destination.
+  const leaseUntil = new Date(Date.now() + 60_000);
+  const lease = await prisma.hotLeadAlert.updateMany({
+    where: {
+      viewId,
+      pendingWebhookIds: { isEmpty: false },
+      OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
+    },
+    data: { leaseUntil },
+  });
+  if (!lease.count) {
+    // A retry after an interrupted worker must not report success while its
+    // previous lease is still live. Trigger will retry past the lease timeout.
+    if (view.hotLeadAlert?.pendingWebhookIds.length) {
+      const waiting = await prisma.hotLeadAlert.count({
+        where: { viewId, pendingWebhookIds: { isEmpty: false } },
+      });
+      if (waiting) throw new Error("Hot lead delivery is already in progress");
+    }
+    return 0;
+  }
+  const alert = await prisma.hotLeadAlert.findUniqueOrThrow({
+    where: { viewId },
+  });
+  const pending = team.webhooks.filter((w) =>
+    alert.pendingWebhookIds.includes(w.pId),
+  );
+  const intent = leadHotWebhookSchema.shape.data.shape.intent.parse(
+    alert.intent,
+  );
+  const payload = leadHotWebhookSchema.parse({
+    id: alert.eventId,
+    createdAt: alert.createdAt.toISOString(),
+    event: "lead.hot",
+    data: {
+      view: {
+        viewId,
+        viewedAt: view.viewedAt.toISOString(),
+        email: view.viewerEmail,
+        emailVerified: view.verified,
+      },
+      link: { id: view.linkId, teamId, documentId: document.id, dataroomId },
+      documentName: document.name,
+      intent,
+      topPages: alert.topPages,
+      followUpDraft: buildHotLeadFollowUpDraft({
+        viewerName: view.viewerName,
+        viewerEmail: view.viewerEmail,
+        documentName: document.name,
+        score: intent.score,
+        topPages: alert.topPages,
+      }),
+    },
+  });
+  const results = await Promise.allSettled(
+    pending.map((webhook) => publishWebhookEventToQStash({ webhook, payload })),
+  );
+  const failed = pending.filter((_, i) => {
+    const result = results[i];
+    return result.status === "rejected" || !result.value.messageId;
+  });
+  await prisma.hotLeadAlert.updateMany({
+    where: { viewId, leaseUntil },
+    data: { pendingWebhookIds: failed.map((w) => w.pId), leaseUntil: null },
+  });
+  if (failed.length)
+    throw new Error("Failed to enqueue one or more hot lead webhooks");
+  return pending.length;
 }

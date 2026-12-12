@@ -24,15 +24,16 @@ import {
 import { toast } from "sonner";
 import { mutate } from "swr";
 
-import { usePlan } from "@/lib/swr/use-billing";
-import { useDocumentVisits } from "@/lib/swr/use-document";
 import {
   buildTeamSignedAgreementDownloadUrl,
   downloadSignedAgreement,
 } from "@/lib/signing/download";
+import { usePlan } from "@/lib/swr/use-billing";
+import { useDocumentVisits } from "@/lib/swr/use-document";
 import { durationFormat, timeAgo } from "@/lib/utils";
 
 import ChevronDown from "@/components/shared/icons/chevron-down";
+import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
   CollapsibleContent,
@@ -51,8 +52,6 @@ import {
 import { TimestampTooltip } from "@/components/ui/timestamp-tooltip";
 import { BadgeTooltip } from "@/components/ui/tooltip";
 
-import { Badge } from "@/components/ui/badge";
-
 import { UpgradePlanModal } from "../billing/upgrade-plan-modal";
 import { Pagination } from "../documents/pagination";
 import { Button } from "../ui/button";
@@ -65,6 +64,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { IntentScoreBadge } from "./intent-score-badge";
+import { IntentSettingsDialog } from "./intent-settings";
 import { VisitorAvatar } from "./visitor-avatar";
 import VisitorChart from "./visitor-chart";
 import VisitorClicks from "./visitor-clicks";
@@ -265,6 +265,15 @@ export default function VisitorsTable({
             {views.totalViews}
           </Badge>
         )}
+        {views?.canEditIntent && teamId && viewScope !== "other" && (
+          <IntentSettingsDialog
+            teamId={teamId}
+            documentId={documentId ?? primaryVersion.documentId}
+            settings={views.intentSettings}
+            isVideo={isVideo}
+            onSave={() => void mutateViews()}
+          />
+        )}
       </div>
       <div className="overflow-x-auto rounded-md border">
         <Table className="min-w-[700px]">
@@ -385,19 +394,11 @@ export default function VisitorsTable({
                       </TableCell>
                       {/* Completion */}
                       <TableCell className="flex justify-start">
-                        <div className"=flex items-center gap-2 text-sm text-muted-foreground">
+                        <div className="text-sm text-muted-foreground">
                           <Gauge
                             value={view.completionRate}
                             size={"small"}
                             showValue={true}
-                          />
-                         <IntentScoreBadge
-                           totalDurationMs={view.totalDuration}
-                           completionRate={view.completionRate}
-                           downloaded={Boolean(view.downloadedAt)}
-                           verifiedEmail={Boolean(view.verified)}
-                           viewerName={view.viewerName}
-                           viewerEmail={view.viewerEmail}
                           />
                         </div>
                       </TableCell>
@@ -570,11 +571,17 @@ export default function VisitorsTable({
                           </TableCell>
                           {/* Completion */}
                           <TableCell className="flex justify-start">
-                            <div className="text-sm text-muted-foreground">
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
                               <Gauge
                                 value={view.completionRate}
                                 size={"small"}
                                 showValue={true}
+                              />
+                              <IntentScoreBadge
+                                {...view.visitIntent}
+                                documentName={views.documentName}
+                                viewerName={view.viewerName}
+                                viewerEmail={view.viewerEmail}
                               />
                             </div>
                           </TableCell>
@@ -597,43 +604,41 @@ export default function VisitorsTable({
                           {/* Actions */}
                           <TableCell className="text-center sm:text-right">
                             <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    className="h-8 w-8 p-0 group-hover/row:ring-1 group-hover/row:ring-gray-200 group-hover/row:dark:ring-gray-700"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      e.preventDefault();
-                                    }}
-                                  >
-                                    <span className="sr-only">Open menu</span>
-                                    <MoreHorizontalIcon className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuLabel>
-                                    Actions
-                                  </DropdownMenuLabel>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  className="h-8 w-8 p-0 group-hover/row:ring-1 group-hover/row:ring-gray-200 group-hover/row:dark:ring-gray-700"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                  }}
+                                >
+                                  <span className="sr-only">Open menu</span>
+                                  <MoreHorizontalIcon className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
 
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      e.preventDefault();
-                                      handleArchiveView(
-                                        view.id,
-                                        view.documentId ?? "",
-                                        view.isArchived,
-                                      );
-                                    }}
-                                    disabled={isLoading}
-                                  >
-                                    <ArchiveIcon className="mr-2 h-4 w-4" />
-                                    Archive
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-destructive focus:bg-destructive focus:text-destructive-foreground"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    handleArchiveView(
+                                      view.id,
+                                      view.documentId ?? "",
+                                      view.isArchived,
+                                    );
+                                  }}
+                                  disabled={isLoading}
+                                >
+                                  <ArchiveIcon className="mr-2 h-4 w-4" />
+                                  Archive
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </TableCell>
                         </TableRow>
                       </CollapsibleTrigger>
@@ -674,19 +679,19 @@ export default function VisitorsTable({
                                       <FileSignatureIcon className="size-4 shrink-0 text-emerald-500" />
                                       <span className="truncate">
                                         Signed{" "}
-                                        {
-                                          view.agreementResponse!.agreement
-                                            .name
-                                        }
+                                        {view.agreementResponse!.agreement.name}
                                       </span>
                                       {view.agreementResponse!.signedAt ||
                                       view.agreementResponse!.completedAt ? (
                                         <TimestampTooltip
-                                          timestamp={new Date(
-                                            view.agreementResponse!.signedAt ||
+                                          timestamp={
+                                            new Date(
                                               view.agreementResponse!
-                                                .completedAt!,
-                                          )}
+                                                .signedAt ||
+                                                view.agreementResponse!
+                                                  .completedAt!,
+                                            )
+                                          }
                                           side="right"
                                           rows={["local", "utc", "unix"]}
                                         >
@@ -719,8 +724,7 @@ export default function VisitorsTable({
                                         handleDownloadSignedAgreement({
                                           teamId,
                                           agreementId:
-                                            view.agreementResponse!
-                                              .agreementId,
+                                            view.agreementResponse!.agreementId,
                                           responseId:
                                             view.agreementResponse!.id,
                                           agreementName:

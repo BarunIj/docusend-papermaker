@@ -23,6 +23,7 @@ model Document {
   views                View[]
   versions             DocumentVersion[]
   chats                Chat[]
+  intentSettings       DocumentIntentSettings?
 
   folderId String? // Optional Folder ID for documents in folders
   folder   Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)

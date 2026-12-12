@@ -5,6 +5,7 @@ import { View } from "@prisma/client";
 import { toast } from "sonner";
 import useSWR from "swr";
 
+import type { IntentSettings, VisitIntent } from "@/lib/intent/visit-intent";
 import { DocumentWithVersion, LinkWithViews } from "@/lib/types";
 import { fetcher } from "@/lib/utils";
 
@@ -91,6 +92,7 @@ export function useDocumentLinks(documentId?: string) {
 }
 
 interface ViewWithDuration extends View {
+  visitIntent: VisitIntent;
   internal: boolean;
   duration: {
     data: { pageNumber: string; sum_duration: number }[];
@@ -124,6 +126,9 @@ interface ViewWithDuration extends View {
 }
 
 type TStatsData = {
+  documentName: string;
+  intentSettings: IntentSettings;
+  canEditIntent: boolean;
   hiddenViewCount: number;
   viewsWithDuration: ViewWithDuration[];
   totalViews: number;

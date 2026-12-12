@@ -13,7 +13,7 @@ export interface IntentScoringInput {
   downloaded?: boolean;
   /** Whether the viewer's email was verified */
   verifiedEmail?: boolean;
-  /** Score threshold (0-100) required to classify as a hot lead (default: 70) */
+  /** Score threshold (1-100) required to classify as a hot lead (default: 70) */
   threshold?: number;
 }
 
@@ -112,7 +112,7 @@ export function calculateLeadIntentScore(
 
   let tier: IntentTier = "cold";
   let label = "Cold";
-  if (score >= 85) {
+  if (score >= 85 && score >= threshold) {
     tier = "on_fire";
     label = "On Fire";
   } else if (score >= threshold) {
@@ -125,8 +125,8 @@ export function calculateLeadIntentScore(
 
   const signals: string[] = [];
   if (durationSeconds >= 60) {
-    const mins = Math.floor(durationSeconds / 60);
-    const secs = Math.round(durationSeconds % 60);
+    const mins = Math.floor(Math.round(durationSeconds) / 60);
+    const secs = Math.round(durationSeconds) % 60;
     signals.push(
       mins > 0 ? `${mins}m ${secs}s total dwell` : `${secs}s total dwell`,
     );
@@ -138,7 +138,7 @@ export function calculateLeadIntentScore(
     signals.push(`${Math.round(highIntentSeconds)}s on key pages`);
   }
   if (repeatVisits >= 2) {
-    signals.push(`${repeatVisits} repeat visits`);
+    signals.push(`${repeatVisits} visits`);
   }
   if (downloaded) {
     signals.push("Downloaded file");
@@ -174,20 +174,23 @@ export function buildHotLeadFollowUpDraft(
 ): HotLeadFollowUpDraft {
   const firstName =
     input.viewerName?.trim().split(/\s+/)[0] ||
-    input.viewerEmail?.split("@")[0] ||
+    input.viewerEmail?.split("@")[0]?.split(/\s+/)[0] ||
     "there";
 
-  const pages = (input.topPages || []).filter((p) => Number.isFinite(p) && p > 0);
+  const pages = (input.topPages || []).filter(
+    (p) => Number.isSafeInteger(p) && p > 0,
+  );
   const pageClause =
     pages.length > 0
       ? ` — especially ${pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.join(", ")}`}`
       : "";
 
-  const subject = `Quick follow-up on ${input.documentName}`;
+  const title = input.documentName.replace(/[\r\n]+/g, " ").trim();
+  const subject = `Quick follow-up on ${title}`;
   const body = [
     `Hi ${firstName},`,
     "",
-    `Thanks for taking the time to review ${input.documentName}${pageClause}.`,
+    `Thanks for taking the time to review ${title}${pageClause}.`,
     "",
     `I wanted to share a quick note in case any questions came up around next steps, pricing, or timeline. Happy to jump on a brief 10-minute call this week if helpful.`,
     "",

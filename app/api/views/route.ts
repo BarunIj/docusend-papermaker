@@ -24,6 +24,7 @@ import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import { notifyDocumentView } from "@/lib/integrations/slack/events";
+import { scheduleHotLeadCheck } from "@/lib/intent/schedule-hot-lead";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -907,6 +908,7 @@ export async function POST(request: NextRequest) {
           : false;
 
       if (newView) {
+        scheduleHotLeadCheck(newView.id);
         // Record view in the background to avoid blocking the response
         waitUntil(
           // Record link view in Tinybird
