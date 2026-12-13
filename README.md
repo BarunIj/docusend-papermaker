@@ -33,7 +33,7 @@ Use the following for local development:
 
 - Node.js 24 or newer and npm 11
 - PostgreSQL (the local Compose setup uses PostgreSQL 16)
-- Blob storage (currently [AWS S3](https://aws.amazon.com/s3/) or [Vercel Blob](https://vercel.com/storage/blob))
+- [AWS S3](https://aws.amazon.com/s3/) or compatible storage for documents and [Vercel Blob](https://vercel.com/storage/blob) for public assets
 - [Resend](https://resend.com) (for sending emails)
 
 On Windows, run the development commands inside WSL 2. Enable Docker Desktop's
@@ -138,7 +138,9 @@ files and readable pages were reviewed. Scanned pages without text need OCR.
 Requests are suggested follow-ups and cannot prove that a file is missing.
 
 The server sends page text to OpenAI with `store: false` and checks each quote
-against the cited page. Readers should verify the interpretation. Briefing
+against the cited page. Summary sentences and red flags must match their
+source excerpts. Check metric labels and suggested requests against the source.
+A quota timeout stops the request before file reads or AI generation. Briefing
 responses are private and uncached by HTTP. Limits per review are 32 MiB per
 PDF, 160 MiB total, 2,000 pages and 800,000 text characters. Oversized rooms
 return an error. Each view can generate three briefings and each team can

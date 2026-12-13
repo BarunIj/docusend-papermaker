@@ -94,6 +94,34 @@ test("only verified claims survive, with server-owned destinations", () => {
   }
 });
 
+test("a matching number cannot justify reversing or changing the quoted fact", () => {
+  const quote = "Revenue fell by 10% during the quarter.";
+  const evidence = { ...page, text: quote };
+  const claims = [
+    "Revenue grew by 10% during the quarter.",
+    "Revenue did not fall by 10% during the quarter.",
+    "Revenue fell by 10% during the year.",
+    "Revenue fell by 10% per month.",
+  ].map((text) => ({ source: 1, quote, text }));
+  const result = groundDraft(
+    {
+      summary: [...claims, { source: 1, quote, text: quote }],
+      metrics: [],
+      checklist: claims.map((claim) => ({
+        ...claim,
+        kind: "Red flag" as const,
+      })),
+    },
+    [evidence],
+  );
+  assert.deepEqual(
+    result.summary.map((item) => item.text),
+    [quote],
+  );
+  assert.deepEqual(result.checklist, []);
+  assert.equal(result.omitted, true);
+});
+
 test("large rooms use multiple passes, retaining physical pages through synthesis", async () => {
   network.mock.mockImplementation(async (_url: unknown, init: RequestInit) => {
     const { input, store } = JSON.parse(String(init.body));
@@ -218,6 +246,7 @@ test("the room endpoint checks the visit, current access, paginated index and re
   });
   let revoked = false;
   let limited = false;
+  let slowQuota = false;
   let providerFails = false;
   let incorrect = false;
   const opened: string[] = [];
@@ -244,6 +273,8 @@ test("the room endpoint checks the visit, current access, paginated index and re
         return Response.json([
           { result: Buffer.from(JSON.stringify(session)).toString("base64") },
         ]);
+      // Keep session reads available, but let the real limiter reach its timeout.
+      if (slowQuota) return new Promise<Response>(() => {});
       const out = { result: [limited ? -1 : 1, 3] };
       return Response.json(
         Array.isArray(commands[0]) ? commands.map(() => out) : out,
@@ -368,6 +399,21 @@ test("the room endpoint checks the visit, current access, paginated index and re
         JSON.stringify(result),
         /vs_room|version-|file-first|blob\.vercel|private/,
       );
+    },
+  );
+  await t.test(
+    "a quota timeout stops storage reads and paid generation",
+    { timeout: 15000 },
+    async () => {
+      const before = { reads: opened.length, calls };
+      slowQuota = true;
+      try {
+        const response = await post();
+        assert.equal(response.status, 503);
+        assert.deepEqual({ reads: opened.length, calls }, before);
+      } finally {
+        slowQuota = false;
+      }
     },
   );
   await t.test(

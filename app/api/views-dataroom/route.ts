@@ -1006,13 +1006,13 @@ export async function POST(request: NextRequest) {
           agentsEnabled: link.dataroom?.agentsEnabled ?? false,
           briefingEnabled: Boolean(
             !isPreview &&
-              !isPaused &&
-              !link.isFileRequestOnly &&
-              link.enableAIAgents &&
-              link.team?.agentsEnabled &&
-              link.dataroom?.agentsEnabled &&
-              link.teamId &&
-              (await getFeatureFlags({ teamId: link.teamId })).ai,
+            !isPaused &&
+            !link.isFileRequestOnly &&
+            link.enableAIAgents &&
+            link.team?.agentsEnabled &&
+            link.dataroom?.agentsEnabled &&
+            link.teamId &&
+            (await getFeatureFlags({ teamId: link.teamId })).ai,
           ),
           dataroomName: link.dataroom?.name,
           ...(isTeamMember && { isTeamMember: true }),

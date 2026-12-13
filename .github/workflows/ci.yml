@@ -4,6 +4,8 @@ on:
   pull_request:
     # Labeling lets maintainers start checks on existing PRs without pushing code.
     types: [opened, synchronize, reopened, ready_for_review, labeled]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,29 +19,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Keep this name stable for the required GitHub Actions status check.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: docusend
+          POSTGRES_PASSWORD: docusend
+          POSTGRES_DB: docusend_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docusend -d docusend_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      NEXT_TELEMETRY_DISABLED: "1"
       NODE_OPTIONS: --max-old-space-size=4096
-      # Local build inputs. CI does not connect to a production database or provider.
-      POSTGRES_PRISMA_URL: postgresql://docusend:docusend@127.0.0.1:5432/docusend
-      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://docusend:docusend@127.0.0.1:5432/docusend
-      POSTGRES_PRISMA_SHADOW_URL: postgresql://docusend:docusend@127.0.0.1:5432/docusend_shadow
-      NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: local-ci-only
-      NEXT_PUBLIC_BASE_URL: http://localhost:3000
-      NEXT_PUBLIC_MARKETING_URL: http://localhost:3000
-      NEXT_PUBLIC_APP_BASE_HOST: localhost
-      NEXT_PUBLIC_WEBHOOK_BASE_HOST: webhook.localhost
-      HANKO_API_KEY: local-ci-only
-      NEXT_PUBLIC_HANKO_TENANT_ID: local-ci
-      STRIPE_SECRET_KEY: local-ci-only
-      STRIPE_SECRET_KEY_OLD: local-ci-only
+      NEXT_TELEMETRY_DISABLED: "1"
+      POSTGRES_PRISMA_URL: postgresql://docusend:docusend@127.0.0.1:5432/docusend_test
+      POSTGRES_PRISMA_URL_NON_POOLING: postgresql://docusend:docusend@127.0.0.1:5432/docusend_test
+      POSTGRES_PRISMA_SHADOW_URL: postgresql://docusend:docusend@127.0.0.1:5432/shadow_test
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v6
@@ -50,26 +55,18 @@ jobs:
       - name: Install dependencies and generate Prisma Client
         run: npm ci
 
-      - name: Check standalone file formatting
-        run: >-
-          npm exec -- prettier --check --ignore-path /dev/null
-          README.md DEPENDENCY_AUDIT.md package.json docker-compose.local.yml
-          .github/workflows/ci.yml
+      - name: Check changes, migrations, regressions, lint, types, build and browser
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: npm run verify:ci -- "$BASE_SHA"
 
-      - name: Validate Prisma schema
-        run: npm exec -- prisma validate
-
-      - name: Run verification scripts
-        run: |
-          npm exec -- tsx ee/features/ai/lib/briefing/briefing.verify.ts
-          npm exec -- tsx lib/video-analytics/playback.verify.ts
-          npm exec -- tsx lib/video/processing-plan.verify.ts
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Check types
-        run: npm exec -- tsc --noEmit
-
-      - name: Build
-        run: npm run build
+      - name: Save test results even on failure
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            ${{ runner.temp }}/regression.xml
+            ${{ runner.temp }}/browser.xml
+          if-no-files-found: ignore
+          retention-days: 7

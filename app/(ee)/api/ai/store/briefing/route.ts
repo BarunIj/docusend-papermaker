@@ -37,6 +37,13 @@ export async function POST(request: NextRequest) {
       ratelimit(3, "10 m").limit("briefing:view:" + session.viewId),
       ratelimit(30, "10 m").limit("briefing:team:" + scope.teamId),
     ]);
+    // Upstash can report success on timeout. Require a real quota decision
+    // before reading private files or starting a paid model request.
+    if (viewer.reason === "timeout" || team.reason === "timeout")
+      return failure(
+        503,
+        "Briefing limits are temporarily unavailable. Please retry.",
+      );
     if (!viewer.success || !team.success)
       return failure(429, "Briefing limit reached. Try again in ten minutes.");
     const { pages, coverage } = await collectEvidence(scope, signal);
