@@ -33,7 +33,7 @@ Use the following for local development:
 
 - Node.js 24 or newer and npm 11
 - PostgreSQL (the local Compose setup uses PostgreSQL 16)
-- Blob storage (currently [AWS S3](https://aws.amazon.com/s3/) or [Vercel Blob](https://vercel.com/storage/blob))
+- [AWS S3](https://aws.amazon.com/s3/) or compatible storage for documents and [Vercel Blob](https://vercel.com/storage/blob) for public assets
 - [Resend](https://resend.com) (for sending emails)
 
 On Windows, run the development commands inside WSL 2. Enable Docker Desktop's
