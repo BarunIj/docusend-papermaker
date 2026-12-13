@@ -20,6 +20,7 @@
     "stripe:webhook": "pkgx stripe listen --forward-to localhost:3000/api/stripe/webhook",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,mdx}\"",
     "dev:prisma": "npx prisma generate && npx prisma migrate deploy",
+    "verify:ci": "node .github/scripts/verify.mjs",
     "generate:openapi": "tsx scripts/generate-openapi.ts"
   },
   "dependencies": {
@@ -200,6 +201,7 @@
     "@types/sanitize-html": "^2.16.1",
     "@types/ua-parser-js": "^0.7.39",
     "patch-package": "^8.0.1",
+    "playwright-core": "1.62.1",
     "prettier": "^3.8.1",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "prisma": "6.5.0",
