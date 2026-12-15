@@ -1,124 +1,10 @@
 import { Prisma } from "@prisma/client";
 
+import {
+  type DataroomIndexItem,
+  buildDataroomHierarchyIndex,
+} from "@/lib/dataroom/index-order";
 import prisma from "@/lib/prisma";
-
-interface DataroomItem {
-  id: string;
-  name: string;
-  orderIndex: number | null;
-  parentId?: string | null;
-  folderId?: string | null;
-  type: "folder" | "document";
-}
-
-interface HierarchicalItem extends DataroomItem {
-  hierarchicalIndex: string;
-  children: HierarchicalItem[];
-}
-
-/**
- * Sorts items by orderIndex first (nulls last), then by name
- */
-function sortItems(items: DataroomItem[]): DataroomItem[] {
-  return items.sort((a, b) => {
-    // First sort by orderIndex (nulls go to the end)
-    if (a.orderIndex !== null && b.orderIndex !== null) {
-      if (a.orderIndex !== b.orderIndex) {
-        return a.orderIndex - b.orderIndex;
-      }
-    } else if (a.orderIndex !== null) {
-      return -1; // a comes first
-    } else if (b.orderIndex !== null) {
-      return 1; // b comes first
-    }
-
-    // Then sort by name
-    return a.name.localeCompare(b.name);
-  });
-}
-
-/**
- * Builds a hierarchical tree structure from flat items.
- *
- * Children are indexed by parent id once (O(n)) so we avoid re-scanning the
- * full item list for every node — important for large datarooms (thousands of
- * documents) where the previous O(n²) filtering became a bottleneck. Only
- * folders can have children; documents are always leaves.
- */
-function buildHierarchy(items: DataroomItem[]): HierarchicalItem[] {
-  const childrenByParent = new Map<string | null, DataroomItem[]>();
-  for (const item of items) {
-    const parentKey =
-      (item.type === "folder" ? item.parentId : item.folderId) ?? null;
-    const siblings = childrenByParent.get(parentKey);
-    if (siblings) {
-      siblings.push(item);
-    } else {
-      childrenByParent.set(parentKey, [item]);
-    }
-  }
-
-  const build = (parentId: string | null): HierarchicalItem[] => {
-    const children = childrenByParent.get(parentId) ?? [];
-    const sortedChildren = sortItems(children);
-
-    return sortedChildren.map((item) => ({
-      ...item,
-      hierarchicalIndex: "", // Will be set later
-      children: item.type === "folder" ? build(item.id) : [],
-    }));
-  };
-
-  return build(null);
-}
-
-/**
- * Assigns hierarchical indexes to items recursively
- */
-function assignHierarchicalIndexes(
-  items: HierarchicalItem[],
-  prefix: string = "",
-): void {
-  items.forEach((item, index) => {
-    const currentIndex = index + 1;
-    item.hierarchicalIndex = prefix
-      ? `${prefix}.${currentIndex}`
-      : `${currentIndex}`;
-
-    if (item.children.length > 0) {
-      assignHierarchicalIndexes(item.children, item.hierarchicalIndex);
-    }
-  });
-}
-
-/**
- * Flattens the hierarchical tree back to a flat array with hierarchical indexes
- */
-function flattenHierarchy(items: HierarchicalItem[]): Array<{
-  id: string;
-  hierarchicalIndex: string;
-  type: "folder" | "document";
-}> {
-  const result: Array<{
-    id: string;
-    hierarchicalIndex: string;
-    type: "folder" | "document";
-  }> = [];
-
-  items.forEach((item) => {
-    result.push({
-      id: item.id,
-      hierarchicalIndex: item.hierarchicalIndex,
-      type: item.type,
-    });
-
-    if (item.children.length > 0) {
-      result.push(...flattenHierarchy(item.children));
-    }
-  });
-
-  return result;
-}
 
 /**
  * Calculates and updates hierarchical indexes for all folders and documents in a dataroom
@@ -154,7 +40,7 @@ export async function calculateAndUpdateHierarchicalIndexes(
         });
 
         // Convert to unified format
-        const allItems: DataroomItem[] = [
+        const allItems: DataroomIndexItem[] = [
           ...folders.map((folder) => ({
             id: folder.id,
             name: folder.name,
@@ -171,14 +57,7 @@ export async function calculateAndUpdateHierarchicalIndexes(
           })),
         ];
 
-        // Build hierarchy starting from root items (no parent)
-        const hierarchy = buildHierarchy(allItems);
-
-        // Assign hierarchical indexes
-        assignHierarchicalIndexes(hierarchy);
-
-        // Flatten back to get all items with their indexes
-        const flattenedItems = flattenHierarchy(hierarchy);
+        const flattenedItems = buildDataroomHierarchyIndex(allItems);
 
         // Separate folders and documents for batch updates
         const folderUpdates = flattenedItems.filter(

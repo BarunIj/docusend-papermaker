@@ -120,6 +120,12 @@ Set `RESEND_FROM_EMAIL` to a verified sender for email delivery. Configure
 
 For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY_AUDIT.md).
 
+### M&A readiness
+
+Open **Readiness** inside a data room to review a live document index and see gaps in the room's due diligence checklist. Choose from the general M&A checklist and more than 50 industry templates. Edit the requirements and filename phrases, or mark items optional or not applicable. Suggested matches use filenames and folders. Confirm the current version of each document after reviewing it.
+
+The scoring runs locally on the application server using room metadata. The downloadable Excel workbook contains the coverage summary, checklist, and current document index. It is available to authorized room members.
+
 ## Tinybird Instructions
 
 To prepare the Tinybird database, follow these steps:
