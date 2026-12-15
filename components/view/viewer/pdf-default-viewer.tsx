@@ -1,3 +1,5 @@
+import { useRouter } from "next/router";
+
 import { useEffect, useRef, useState } from "react";
 
 import { useTeam } from "@/context/team-context";
@@ -16,6 +18,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/$
 
 export default function PDFViewer(props: any) {
   const { isPreview, linkId, documentId, viewId } = props.navData;
+  const { query } = useRouter();
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1); // start on first page
@@ -139,6 +142,14 @@ export default function PDFViewer(props: any) {
     numPages: number;
   }) {
     setNumPages(nextNumPages);
+    const requestedPage = typeof query.p === "string" ? Number(query.p) : 0;
+    if (
+      Number.isSafeInteger(requestedPage) &&
+      requestedPage > 0 &&
+      requestedPage <= nextNumPages
+    ) {
+      setPageNumber(requestedPage);
+    }
   }
 
   // Send the last page view when the user leaves the page

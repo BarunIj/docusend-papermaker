@@ -48,6 +48,7 @@ export interface ConversationSummary {
   updatedAt: string;
   viewerId: string | null;
   viewerEmail?: string;
+  category?: string | null;
   documentPageNumber: number | null;
   documentVersionNumber: number | null;
   unreadCount: number;
@@ -140,6 +141,7 @@ export default function DataroomConversationsPage() {
     // Search in conversation titles and last messages
     return (
       conversation.title?.toLowerCase().includes(query) ||
+      conversation.category?.toLowerCase().includes(query) ||
       conversation.lastMessage?.content.toLowerCase().includes(query) ||
       conversation.dataroomDocument?.document.name.toLowerCase().includes(query)
     );

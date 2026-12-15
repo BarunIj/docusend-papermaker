@@ -179,6 +179,7 @@ export default function DataroomDocumentView({
         documentVersionId: link.dataroomDocument.document.versions[0].id,
         hasPages: link.dataroomDocument.document.versions[0].hasPages,
         startPage: router.query.p ? Number(router.query.p) : undefined,
+        citationVersion: router.query.citationVersion,
         dataroomId: link.dataroomId,
         linkType: "DATAROOM_LINK",
         dataroomViewId: viewData.dataroomViewId ?? null,
@@ -322,7 +323,7 @@ export default function DataroomDocumentView({
   // If token is present, run handle submit which will verify token and get document
   // If link is not submitted and does not have email / password protection, show the access form
   useEffect(() => {
-    if (!didMount.current) {
+    if (router.isReady && !didMount.current) {
       if (
         (!submitted && !isProtected) ||
         token ||
@@ -335,6 +336,7 @@ export default function DataroomDocumentView({
       }
     }
   }, [
+    router.isReady,
     submitted,
     isProtected,
     token,
