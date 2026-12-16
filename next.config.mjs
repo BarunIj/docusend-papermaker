@@ -319,6 +319,9 @@ const nextConfig = {
     ],
     outputFileTracingIncludes: {
       "/api/mupdf/*": ["./node_modules/mupdf/dist/*.wasm"],
+      "/api/teams/*/datarooms/*/conversations/*/diligence-draft": [
+        "./node_modules/mupdf/dist/*.wasm",
+      ],
       // Jackson SAML routes need jose + openid-client for crypto
       "/api/auth/saml/token": [
         "./node_modules/jose/**/*",

@@ -6,12 +6,10 @@ import { ConfidentialViewOverlay } from "@/ee/features/permissions/components/co
 
 import { useSafePageViewTracker } from "@/lib/tracking/safe-page-view-tracker";
 import { getTrackingOptions } from "@/lib/tracking/tracking-config";
-import { cn } from "@/lib/utils";
 import { HTML_DOCUMENT_IFRAME_SANDBOX } from "@/lib/utils/html-document";
 
 import LoadingSpinner from "@/components/ui/loading-spinner";
 
-import { ScreenProtector } from "../ScreenProtection";
 import Nav, { TNavData } from "../nav";
 import { AwayPoster } from "./away-poster";
 
@@ -19,21 +17,18 @@ export default function HtmlViewer({
   htmlContent,
   documentName,
   versionNumber,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   navData,
 }: {
   htmlContent: string;
   documentName?: string;
   versionNumber: number;
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   navData: TNavData;
 }) {
   const router = useRouter();
   const startTimeRef = useRef(Date.now());
   const [iframeLoaded, setIframeLoaded] = useState<boolean>(false);
-  const [isWindowFocused, setIsWindowFocused] = useState<boolean>(true);
 
   const trackingOptions = getTrackingOptions();
   const {
@@ -172,32 +167,12 @@ export default function HtmlViewer({
     getActiveDuration,
   ]);
 
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
-
   return (
     <>
       <Nav pageNumber={1} numPages={1} navData={navData} />
       <div
         style={{ height: "calc(100dvh - 64px)" }}
-        className={cn(
-          "relative flex flex-col bg-gray-50 dark:bg-gray-900",
-          !isWindowFocused &&
-            screenshotProtectionEnabled &&
-            "blur-xl transition-all duration-300",
-        )}
+        className="relative flex flex-col bg-gray-50 dark:bg-gray-900"
       >
         {!iframeLoaded && (
           <div
@@ -216,7 +191,7 @@ export default function HtmlViewer({
           referrerPolicy="no-referrer"
           allow=""
         />
-        {screenshotProtectionEnabled && <ScreenProtector />}
+
         {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
       </div>
       <AwayPoster

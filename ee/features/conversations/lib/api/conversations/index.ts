@@ -1,5 +1,6 @@
 import { ConversationVisibility, ParticipantRole } from "@prisma/client";
 
+import { triageDiligenceQuestion } from "@/lib/diligence-qa/triage";
 import prisma from "@/lib/prisma";
 import { validateContent } from "@/lib/utils/sanitize-html";
 
@@ -70,6 +71,9 @@ export const conversationService = {
     return prisma.conversation.create({
       data: {
         title: data.title || sanitizedInitialMessage.slice(0, 20),
+        ...(viewerId && sanitizedInitialMessage
+          ? triageDiligenceQuestion(sanitizedInitialMessage)
+          : {}),
         dataroomId,
         teamId,
         dataroomDocumentId: data.dataroomDocumentId,
@@ -104,6 +108,7 @@ export const conversationService = {
           },
         },
       },
+      omit: { category: true, priority: true },
       include: {
         participants: true,
         messages: true,

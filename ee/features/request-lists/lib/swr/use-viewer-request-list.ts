@@ -16,15 +16,21 @@ export function useViewerRequestList({
   dataroomId,
   viewerId,
   isPreview,
+  requestedTaskId,
 }: {
   linkId?: string | null;
   dataroomId?: string | null;
   viewerId?: string | null;
   isPreview?: boolean | null;
+  requestedTaskId?: string | null;
 }) {
   const key =
     linkId && dataroomId && viewerId && !isPreview
-      ? `/api/request-lists/viewer?${new URLSearchParams({ linkId, dataroomId })}`
+      ? `/api/request-lists/viewer?${new URLSearchParams({
+          linkId,
+          dataroomId,
+          ...(requestedTaskId ? { taskId: requestedTaskId } : {}),
+        })}`
       : null;
   const { data, isLoading, error, mutate } = useSWR<ViewerList | null>(
     key,

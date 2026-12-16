@@ -5,6 +5,7 @@ import { ipAddress, waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth";
 
 import { hashToken } from "@/lib/api/auth/token";
+import { consumeViewerOtp } from "@/lib/api/views/consume-viewer-otp";
 import { authOptions } from "@/lib/auth/auth-options";
 import {
   collectFingerprintHeaders,
@@ -24,6 +25,7 @@ import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import { notifyDocumentView } from "@/lib/integrations/slack/events";
+import { getNotionViewerData } from "@/lib/notion/get-viewer-data";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -36,7 +38,10 @@ import {
   normalizeSignerEmail,
   normalizeSignerName,
 } from "@/lib/signing/agreements";
+import { validateClickwrapAcceptance } from "@/lib/signing/clickwrap";
+import { createClickwrapResponse } from "@/lib/signing/clickwrap-certificate";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   checkPassword,
@@ -44,6 +49,7 @@ import {
   log,
   stripTrailingPasswordWhitespace,
 } from "@/lib/utils";
+import { createForensicWatermark } from "@/lib/utils/forensic-watermark";
 import { generateOTP } from "@/lib/utils/generate-otp";
 import { LOCALHOST_IP } from "@/lib/utils/geo";
 import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
@@ -80,12 +86,14 @@ export async function POST(request: NextRequest) {
       name,
       agreementResponseId,
       hasConfirmedAgreement,
+      clickwrapTerms,
     } = data as {
       email: string;
       password: string;
       name?: string;
       agreementResponseId?: string;
       hasConfirmedAgreement?: boolean;
+      clickwrapTerms?: unknown;
     };
 
     // Add customFields to the data extraction
@@ -136,10 +144,15 @@ export async function POST(request: NextRequest) {
           select: {
             id: true,
             signingProvider: true,
+            name: true,
+            content: true,
+            teamId: true,
+            deletedAt: true,
             contentType: true,
             requireName: true,
           },
         },
+        enableScreenshotProtection: true,
         enableWatermark: true,
         watermarkConfig: true,
         teamId: true,
@@ -260,18 +273,22 @@ export async function POST(request: NextRequest) {
           },
         },
       });
-      if (teamMembership) {
+      if (teamMembership?.status === "ACTIVE" && !teamMembership.blockedAt) {
         isTeamMember = true;
         isPreview = true;
         isEmailVerified = true;
       }
     }
 
+    const clickwrap =
+      link.enableAgreement && link.agreement?.signingProvider === "CLICKWRAP"
+        ? link.agreement
+        : null;
     let effectiveEmail = normalizeSignerEmail(email);
     let effectiveName = normalizeSignerName(name);
 
     const signedAccessCookieValue =
-      link.enableAgreement && link.agreement
+      link.enableAgreement && link.agreement && !clickwrap
         ? request.cookies.get(getSignedAgreementAccessCookieName(linkId))?.value
         : undefined;
     const signedAccessPayload = parseSignedAgreementAccessToken(
@@ -373,7 +390,8 @@ export async function POST(request: NextRequest) {
       if (
         link.enableAgreement &&
         link.agreement &&
-        !verifiedAgreementResponse
+        !verifiedAgreementResponse &&
+        !clickwrap
       ) {
         const resolvedAgreementResponseId =
           agreementResponseId ?? cookieAgreementResponseId ?? undefined;
@@ -411,6 +429,29 @@ export async function POST(request: NextRequest) {
             { status: 400 },
           );
         }
+      }
+
+      if (clickwrap) {
+        if (clickwrap.deletedAt || clickwrap.teamId !== link.teamId) {
+          return NextResponse.json(
+            { message: "Agreement is unavailable." },
+            { status: 404 },
+          );
+        }
+        const acceptance = validateClickwrapAcceptance(clickwrap, {
+          agreed: hasConfirmedAgreement,
+          terms: clickwrapTerms,
+          email: effectiveEmail,
+          name: effectiveName,
+        });
+        if ("error" in acceptance) {
+          return NextResponse.json(
+            { message: acceptance.error },
+            { status: 400 },
+          );
+        }
+        effectiveEmail = acceptance.email;
+        effectiveName = acceptance.name;
       }
 
       // Allow list is checked first so a per-link allow can override the
@@ -526,46 +567,21 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        // Check if the OTP code is valid
-        const verification = await prisma.verificationToken.findUnique({
-          where: {
-            token: code,
-            identifier: `otp:${linkId}:${effectiveEmail}`,
-          },
-        });
-
-        if (!verification) {
+        if (
+          !(await consumeViewerOtp(
+            prisma.verificationToken,
+            `otp:${linkId}:${effectiveEmail}`,
+            code,
+          ))
+        ) {
           return NextResponse.json(
             {
-              message: "Unauthorized access. Request new access.",
+              message: "Invalid or expired code. Request new access.",
               resetVerification: true,
             },
             { status: 401 },
           );
         }
-
-        // Check the OTP code's expiration date
-        if (Date.now() > verification.expires.getTime()) {
-          await prisma.verificationToken.delete({
-            where: {
-              token: code,
-            },
-          });
-          return NextResponse.json(
-            {
-              message: "Access expired. Request new access.",
-              resetVerification: true,
-            },
-            { status: 401 },
-          );
-        }
-
-        // delete the OTP code after verification
-        await prisma.verificationToken.delete({
-          where: {
-            token: code,
-          },
-        });
 
         // Create a email verification token for repeat access
         const token = newId("email");
@@ -722,9 +738,21 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      let newView: { id: string } | null = null;
+      let newView: { id: string; viewedAt: Date } | null = null;
       if (!isPreview) {
         console.time("create-view");
+        const clickwrapResponse = clickwrap
+          ? await createClickwrapResponse({
+              terms: clickwrap,
+              linkId,
+              name: effectiveName!,
+              email: effectiveEmail!,
+              emailVerified: isEmailVerified,
+              ip:
+                ipAddress(request) ??
+                request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+            })
+          : undefined;
         newView = await prisma.view.create({
           data: {
             linkId: linkId,
@@ -734,6 +762,9 @@ export async function POST(request: NextRequest) {
             teamId: link.teamId!,
             viewerId: viewer?.id ?? undefined,
             verified: isEmailVerified,
+            ...(clickwrapResponse && {
+              agreementResponse: { create: clickwrapResponse },
+            }),
             ...(customFields &&
               link.customFields.length > 0 && {
                 customFieldResponse: {
@@ -747,7 +778,7 @@ export async function POST(request: NextRequest) {
                 },
               }),
           },
-          select: { id: true },
+          select: { id: true, viewedAt: true },
         });
 
         if (verifiedAgreementResponse) {
@@ -907,6 +938,7 @@ export async function POST(request: NextRequest) {
           : false;
 
       if (newView) {
+        scheduleHotLeadCheck(newView.id);
         // Record view in the background to avoid blocking the response
         waitUntil(
           // Record link view in Tinybird
@@ -946,8 +978,16 @@ export async function POST(request: NextRequest) {
         ? await isEmbeddableUrl(documentVersion?.file)
         : false;
 
+      // Clickwrap-protected Notion pages are fetched here after access checks,
+      // rather than included in the public viewer page's static props.
+      const notionData =
+        clickwrap && documentVersion?.type === "notion"
+          ? await getNotionViewerData(documentVersion.file)
+          : undefined;
+
       const returnObject = {
         message: "View recorded",
+        notionData,
         viewId: !isPreview && newView ? newView.id : undefined,
         viewerId: viewer?.id ?? undefined,
         isPreview: isPreview ? true : undefined,
@@ -977,6 +1017,9 @@ export async function POST(request: NextRequest) {
           : documentPages
             ? "pdf"
             : undefined,
+        forensicStamp: link.enableScreenshotProtection
+          ? createForensicWatermark(ipAddress(request), newView?.viewedAt)
+          : undefined,
         watermarkConfig: link.enableWatermark
           ? link.watermarkConfig
           : undefined,

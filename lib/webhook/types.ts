@@ -16,5 +16,4 @@ export type WebhookPayload =
   | z.infer<typeof documentCreatedWebhookSchema>
   | z.infer<typeof dataroomCreatedWebhookSchema>;
 
-// TODO: only show the link.viewed, link.created, document.created data props for now
 export type EventDataProps = WebhookPayload["data"];

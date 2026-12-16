@@ -1,10 +1,10 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { authOptions } from "@/lib/auth/auth-options";
 import { runs } from "@trigger.dev/sdk";
 import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth/next";
 
+import { authOptions } from "@/lib/auth/auth-options";
 import prisma from "@/lib/prisma";
 import { sendConversationMessageNotificationTask } from "@/lib/trigger/conversation-message-notification";
 import { CustomUser } from "@/lib/types";
@@ -69,6 +69,7 @@ const routeHandlers = {
 
       const conversations = await prisma.conversation.findMany({
         where: {
+          teamId,
           dataroomId,
         },
         include: {
@@ -106,14 +107,15 @@ const routeHandlers = {
         },
       });
 
-      const viewerIds = conversations.flatMap((conv: any) =>
+      const viewerIds = conversations.flatMap((conv) =>
         conv.participants
-          .map((p: any) => p.viewerId)
-          .filter((id: any): id is string => id !== null),
+          .map((p) => p.viewerId)
+          .filter((id): id is string => id !== null),
       );
 
       const viewers = await prisma.viewer.findMany({
         where: {
+          teamId,
           id: {
             in: viewerIds,
           },
@@ -124,12 +126,10 @@ const routeHandlers = {
         },
       });
 
-      const formattedConversations = conversations.map((conversation: any) => {
-        const participants = conversation.participants.map(
-          (p: any) => p.viewerId,
-        );
+      const formattedConversations = conversations.map((conversation) => {
+        const participants = conversation.participants.map((p) => p.viewerId);
 
-        const viewer = viewers.find((v: any) => participants.includes(v.id));
+        const viewer = viewers.find((v) => participants.includes(v.id));
 
         return {
           id: conversation.id,
@@ -138,11 +138,11 @@ const routeHandlers = {
           updatedAt: conversation.updatedAt,
           viewerId: viewer?.id,
           viewerEmail: viewer?.email,
+          category: conversation.category,
+          priority: conversation.priority,
           unreadCount: conversation._count.messages,
           lastMessage: conversation.messages[0] || null,
-          dataroomDocumentName: conversation.dataroomDocumentId
-            ? conversation.dataroomDocument.document.name
-            : undefined,
+          dataroomDocumentName: conversation.dataroomDocument?.document.name,
           documentPageNumber: conversation.dataroomDocumentId
             ? conversation.documentPageNumber
             : undefined,
@@ -152,6 +152,16 @@ const routeHandlers = {
         };
       });
 
+      // Keep the most recent order within each review queue.
+      const needsPriorityReview = (
+        item: (typeof formattedConversations)[number],
+      ) =>
+        item.unreadCount > 0 &&
+        (item.priority === "high" || item.priority === "urgent");
+      formattedConversations.sort(
+        (a, b) =>
+          Number(needsPriorityReview(b)) - Number(needsPriorityReview(a)),
+      );
       return res.status(200).json(formattedConversations);
     } catch (error) {
       console.error("Error getting dataroom conversations:", error);
@@ -393,13 +403,13 @@ const routeHandlers = {
       const conversation = await prisma.conversation.findUnique({
         where: {
           id: conversationId,
+          teamId,
+          dataroomId,
         },
         include: {
           participants: true,
           messages: {
-            orderBy: {
-              createdAt: "asc",
-            },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             include: {
               user: true,
               viewer: true,

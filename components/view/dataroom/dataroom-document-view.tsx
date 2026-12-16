@@ -60,11 +60,13 @@ export type DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE = {
   sheetData?: SheetData[] | null;
   htmlContent?: string | null;
   notionData?: {
+    rootNotionPageId: string | null;
     recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null | undefined;
+    theme: NotionTheme | null;
   };
   fileType?: string;
   ipAddress?: string;
+  forensicStamp?: string;
   useAdvancedExcelViewer?: boolean;
   isPreview?: boolean;
   canDownload?: boolean;
@@ -179,6 +181,7 @@ export default function DataroomDocumentView({
         documentVersionId: link.dataroomDocument.document.versions[0].id,
         hasPages: link.dataroomDocument.document.versions[0].hasPages,
         startPage: router.query.p ? Number(router.query.p) : undefined,
+        citationVersion: router.query.citationVersion,
         dataroomId: link.dataroomId,
         linkType: "DATAROOM_LINK",
         dataroomViewId: viewData.dataroomViewId ?? null,
@@ -217,6 +220,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           verificationToken,
@@ -266,6 +270,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           viewerEmail,
@@ -322,7 +327,7 @@ export default function DataroomDocumentView({
   // If token is present, run handle submit which will verify token and get document
   // If link is not submitted and does not have email / password protection, show the access form
   useEffect(() => {
-    if (!didMount.current) {
+    if (router.isReady && !didMount.current) {
       if (
         (!submitted && !isProtected) ||
         token ||
@@ -335,6 +340,7 @@ export default function DataroomDocumentView({
       }
     }
   }, [
+    router.isReady,
     submitted,
     isProtected,
     token,
@@ -466,7 +472,7 @@ export default function DataroomDocumentView({
             link={link}
             document={link.dataroomDocument.document as TViewDocumentData}
             viewData={viewData}
-            notionData={notionData}
+            notionData={viewData.notionData ?? notionData}
             brand={brand}
             showPoweredByBanner={false}
             showAccountCreationSlide={false}
