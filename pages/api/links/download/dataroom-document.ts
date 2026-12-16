@@ -3,7 +3,11 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { ItemType, ViewType } from "@prisma/client";
 import { waitUntil } from "@vercel/functions";
 
-import { readRenderedPdf } from "@/lib/api/links/read-rendered-pdf";
+import {
+  DOWNLOAD_SETUP_ERROR,
+  annotationService,
+} from "@/lib/api/links/download-protection";
+import { prepareProtectedDownload } from "@/lib/api/links/prepare-protected-download";
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
@@ -13,6 +17,7 @@ import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
 } from "@/lib/utils";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -60,6 +65,7 @@ export default async function handle(
               deletedAt: true,
               emailAuthenticated: true,
               enableWatermark: true,
+              enableScreenshotProtection: true,
               watermarkConfig: true,
               name: true,
               permissionGroupId: true,
@@ -269,8 +275,21 @@ export default async function handle(
         }
       };
 
+      const watermarkConfig = getDownloadWatermark(
+        view.link,
+        getIpAddress(req.headers, req.socket?.remoteAddress ?? ""),
+        view.viewedAt,
+      );
+      const versionType = downloadDocuments[0].document!.versions[0].type;
+      if (
+        watermarkConfig &&
+        (versionType === "pdf" || versionType === "image") &&
+        !annotationService()
+      ) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
+      }
       const file =
-        view.link.enableWatermark &&
+        watermarkConfig &&
         downloadDocuments[0].document!.versions[0].type === "pdf"
           ? downloadDocuments[0].document!.versions[0].file
           : (downloadDocuments[0].document!.versions[0].originalFile ??
@@ -297,62 +316,33 @@ export default async function handle(
           : undefined,
       });
 
-      const versionType = downloadDocuments[0].document!.versions[0].type;
-
       // For PDFs and images with watermark, buffer and process. Images are
       // converted to a watermarked PDF.
       if (
         (versionType === "pdf" || versionType === "image") &&
-        view.link.enableWatermark &&
-        view.link.watermarkConfig
+        watermarkConfig
       ) {
-        const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,
-            },
-            body: JSON.stringify({
-              url: downloadUrl,
-              fileType: versionType === "image" ? "image" : "pdf",
-              numPages:
-                versionType === "image"
-                  ? 1
-                  : downloadDocuments[0].document!.versions[0].numPages,
-              // Flatten form/annotation/layers; the watermark is drawn into
-              // the page content stream so it can't be removed as a layer.
-              flatten: true,
-              watermarkConfig: view.link.watermarkConfig,
-              originalFileName: downloadDocuments[0].document!.name,
-              viewerData: {
-                email: view.viewerEmail,
-                date: (view.viewedAt
-                  ? new Date(view.viewedAt)
-                  : new Date()
-                ).toLocaleDateString(),
-                ipAddress: getIpAddress(req.headers),
-                link: view.link.name,
-                time: (view.viewedAt
-                  ? new Date(view.viewedAt)
-                  : new Date()
-                ).toLocaleTimeString(),
-              },
-            }),
+        const rendered = await prepareProtectedDownload({
+          url: downloadUrl,
+          fileType: versionType,
+          numPages: downloadDocuments[0].document!.versions[0].numPages,
+          watermarkConfig,
+          originalFileName: downloadDocuments[0].document!.name,
+          viewerData: {
+            email: view.viewerEmail,
+            date: view.viewedAt.toLocaleDateString(),
+            time: view.viewedAt.toLocaleTimeString(),
+            ipAddress: getIpAddress(
+              req.headers,
+              req.socket?.remoteAddress ?? "unavailable",
+            ),
+            link: view.link.name,
           },
-        );
-
-        if (!response.ok) {
-          return res.status(500).json({ error: "Error downloading" });
+        });
+        if ("error" in rendered) {
+          return res.status(rendered.status).json({ error: rendered.error });
         }
-
-        const pdfBuffer = await readRenderedPdf(response);
-        if (!pdfBuffer) {
-          return res
-            .status(502)
-            .json({ error: "Could not prepare the protected download." });
-        }
+        const pdfBuffer = rendered.pdf;
         await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");

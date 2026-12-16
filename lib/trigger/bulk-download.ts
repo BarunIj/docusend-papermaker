@@ -1,16 +1,15 @@
-import { marketingUrl, siteUrl } from "@/lib/site-url";
-import { logger, task } from "@trigger.dev/sdk";
-
 import {
-  getTeamStorageConfigById,
   type StorageConfig,
+  getTeamStorageConfigById,
 } from "@/ee/features/storage/config";
-import { ItemType } from "@prisma/client";
 import {
   InvocationType,
   InvokeCommand,
   type LambdaClient,
 } from "@aws-sdk/client-lambda";
+import { ItemType } from "@prisma/client";
+import { logger, task } from "@trigger.dev/sdk";
+import { createHash } from "node:crypto";
 
 import { buildBulkDownloadStructure } from "@/lib/dataroom/build-bulk-download-structure";
 import { collectDescendantIds } from "@/lib/dataroom/build-folder-hierarchy";
@@ -20,6 +19,7 @@ import { parseS3PresignedUrl } from "@/lib/files/bulk-download-presign";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import { downloadJobStore } from "@/lib/redis-download-job-store";
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { constructLinkUrl } from "@/lib/utils/link-url";
 
 // Maximum files per batch (Lambda payload limit)
@@ -112,6 +112,7 @@ export type BulkDownloadPayload = {
     permissionGroupId?: string;
     verified: boolean;
     enableWatermark: boolean;
+    enableScreenshotProtection?: boolean;
     notifySlack: boolean;
   };
   watermarkConfig?: {
@@ -151,7 +152,8 @@ export const bulkDownloadTask = task({
       sourceContext,
     } = payload;
 
-    let sourceBucket = payload.sourceBucket;
+    const sourceBucket = payload.sourceBucket;
+    let recordCompletion: (() => Promise<void>) | undefined;
 
     let folderStructure = payload.folderStructure;
     let fileKeys = payload.fileKeys;
@@ -188,7 +190,9 @@ export const bulkDownloadTask = task({
           dataroomName,
           teamId,
           sourceContext,
+          watermarkConfig,
         });
+        recordCompletion = built.recordCompletion;
 
         folderStructure = built.folderStructure;
         fileKeys = built.fileKeys;
@@ -223,8 +227,7 @@ export const bulkDownloadTask = task({
       // Calculate total size from folder structure for batch decisions
       const totalPayloadSize = Object.values(folderStructure).reduce(
         (sum, folder) =>
-          sum +
-          folder.files.reduce((fSum, file) => fSum + (file.size || 0), 0),
+          sum + folder.files.reduce((fSum, file) => fSum + (file.size || 0), 0),
         0,
       );
       const filesWithKnownSize = Object.values(folderStructure).reduce(
@@ -280,6 +283,7 @@ export const bulkDownloadTask = task({
           ).toISOString(), // 3 days
         });
 
+        if (completedJob) await recordCompletion?.();
         if (emailNotification && emailAddress && completedJob) {
           await sendEmailNotification({
             emailAddress,
@@ -349,9 +353,7 @@ export const bulkDownloadTask = task({
           batchNumber,
           fileCount: batch.fileKeys.length,
           knownSizeMB: Math.round(batch.knownSizeBytes / (1024 * 1024)),
-          estimatedSizeMB: Math.round(
-            batch.estimatedSizeBytes / (1024 * 1024),
-          ),
+          estimatedSizeMB: Math.round(batch.estimatedSizeBytes / (1024 * 1024)),
         });
 
         try {
@@ -420,6 +422,7 @@ export const bulkDownloadTask = task({
         expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(), // 3 days
       });
 
+      if (completedJob) await recordCompletion?.();
       if (emailNotification && emailAddress && completedJob) {
         await sendEmailNotification({
           emailAddress,
@@ -523,7 +526,7 @@ async function processDownloadBatch({
 
   const response = await lambdaClient.send(command);
 
-  if (!response.Payload) {
+  if (response.FunctionError || !response.Payload) {
     throw new Error("Lambda response payload is undefined or empty");
   }
 
@@ -534,7 +537,20 @@ async function processDownloadBatch({
     throw new Error(`Lambda error: ${payload.errorMessage}`);
   }
 
+  if (
+    payload.statusCode !== undefined &&
+    (payload.statusCode < 200 || payload.statusCode >= 300)
+  ) {
+    throw new Error("Archive generation failed");
+  }
   const body = JSON.parse(payload.body);
+  if (
+    typeof body?.downloadUrl !== "string" ||
+    !URL.canParse(body.downloadUrl) ||
+    new URL(body.downloadUrl).protocol !== "https:"
+  ) {
+    throw new Error("Archive generation did not return a download URL");
+  }
 
   let s3KeyInfo: { bucket: string; key: string; region: string } | undefined;
   try {
@@ -694,9 +710,11 @@ interface BuildDownloadContextParams {
   dataroomName: string;
   teamId: string;
   sourceContext: NonNullable<BulkDownloadPayload["sourceContext"]>;
+  watermarkConfig: BulkDownloadPayload["watermarkConfig"];
 }
 
 interface BuildDownloadContextResult {
+  recordCompletion: () => Promise<void>;
   folderStructure: BulkDownloadFolderStructure;
   fileKeys: string[];
   folderName?: string;
@@ -733,6 +751,7 @@ async function revalidateDownloadContext(params: {
   linkId: string;
 }): Promise<{
   enableWatermark: boolean;
+  enableScreenshotProtection: boolean;
   permissionGroupId: string | null;
 }> {
   const { jobId, dataroomId, teamId, type, linkId } = params;
@@ -749,6 +768,7 @@ async function revalidateDownloadContext(params: {
       deletedAt: true,
       expiresAt: true,
       enableWatermark: true,
+      enableScreenshotProtection: true,
       permissionGroupId: true,
       dataroom: {
         select: { id: true, allowBulkDownload: true },
@@ -770,7 +790,10 @@ async function revalidateDownloadContext(params: {
   if (type === "bulk" && !link.dataroom.allowBulkDownload) throw NOT_PERMITTED;
 
   return {
-    enableWatermark: !!link.enableWatermark,
+    enableWatermark: !!(
+      link.enableWatermark || link.enableScreenshotProtection
+    ),
+    enableScreenshotProtection: !!link.enableScreenshotProtection,
     permissionGroupId: link.permissionGroupId ?? null,
   };
 }
@@ -778,8 +801,8 @@ async function revalidateDownloadContext(params: {
 /**
  * Heavy work that used to live in the API handlers: re-validate the link,
  * load the relevant folders/documents/permissions, build the folder
- * structure and file list, persist `view.createMany` rows for analytics
- * and emit the Slack notification. Performed inside the trigger task so
+ * structure and file list, and defer analytics until archive completion.
+ * Performed inside the trigger task so
  * the API can return a jobId immediately.
  */
 async function buildDownloadContext({
@@ -788,6 +811,7 @@ async function buildDownloadContext({
   dataroomName,
   teamId,
   sourceContext,
+  watermarkConfig,
 }: BuildDownloadContextParams): Promise<BuildDownloadContextResult> {
   const {
     type,
@@ -808,9 +832,26 @@ async function buildDownloadContext({
   // 1. Re-validate the link/dataroom against the live DB. We use the live
   //    `enableWatermark` and `permissionGroupId` from here on, ignoring
   //    any snapshots in `sourceContext`.
-  const { enableWatermark, permissionGroupId } = await revalidateDownloadContext(
-    { jobId, dataroomId, teamId, type, linkId },
-  );
+  const { enableWatermark, enableScreenshotProtection, permissionGroupId } =
+    await revalidateDownloadContext({
+      jobId,
+      dataroomId,
+      teamId,
+      type,
+      linkId,
+    });
+
+  if (
+    enableScreenshotProtection !==
+      Boolean(sourceContext.enableScreenshotProtection) ||
+    enableWatermark !== Boolean(sourceContext.enableWatermark) ||
+    (enableWatermark &&
+      (!watermarkConfig?.enabled || !watermarkConfig.config?.text))
+  ) {
+    throw new DownloadNotPermittedError(
+      "Link protection changed. Start a new download to continue.",
+    );
+  }
 
   // 2. Heavy DB work + tree building.
   await downloadJobStore.updateJob(jobId, { phase: "BUILDING" });
@@ -830,7 +871,9 @@ async function buildDownloadContext({
   if (type === "folder") {
     rootFolder = allDataroomFolders.find((f) => f.id === folderId);
     if (!rootFolder) {
-      throw new Error(`Folder ${folderId} not found for dataroom ${dataroomId}`);
+      throw new Error(
+        `Folder ${folderId} not found for dataroom ${dataroomId}`,
+      );
     }
     const descendantIds = collectDescendantIds(folderId!, allDataroomFolders);
     foldersInScope = allDataroomFolders.filter(
@@ -942,82 +985,97 @@ async function buildDownloadContext({
     fileKeys: fileKeys.length,
   });
 
-  // Persist analytics rows.
-  if (downloadableDocuments.length > 0) {
-    const downloadType = type === "folder" ? "FOLDER" : "BULK";
-    const includeDocumentsList =
-      downloadableDocuments.length < DOCUMENT_LIST_METADATA_THRESHOLD;
-    const summaryMetadata =
-      type === "folder"
-        ? {
-            folderName: rootFolder!.name,
-            folderPath: rootFolder!.path,
-            documentCount: downloadableDocuments.length,
-          }
-        : {
-            dataroomName,
-            documentCount: downloadableDocuments.length,
-          };
-    const downloadMetadata = includeDocumentsList
-      ? {
-          ...summaryMetadata,
-          documents: downloadableDocuments.map((doc) => ({
-            id: doc.document.id,
-            name: doc.document.name,
-          })),
-        }
-      : summaryMetadata;
-
-    await prisma.view.createMany({
-      data: downloadableDocuments.map((doc) => ({
-        viewType: "DOCUMENT_VIEW",
-        documentId: doc.document.id!,
-        linkId,
-        dataroomId,
-        groupId: groupId ?? null,
-        dataroomViewId: viewId,
-        viewerEmail: viewerEmail ?? null,
-        downloadedAt: new Date(),
-        downloadType,
-        downloadMetadata,
-        viewerId: viewerId ?? null,
-        verified,
-      })),
-      skipDuplicates: true,
-    });
-  }
-
-  // Slack notification (best-effort, mirrors prior API behaviour).
-  if (notifySlack) {
+  // No success events until every archive part has a usable URL. A stable
+  // per-job ID also prevents a Trigger retry from counting the same file twice.
+  const recordCompletion = async () => {
     try {
-      await notifyDocumentDownload({
-        teamId,
-        documentId: undefined,
-        dataroomId,
-        linkId,
-        viewerEmail: viewerEmail ?? undefined,
-        viewerId: viewerId ?? undefined,
-        metadata:
+      if (downloadableDocuments.length > 0) {
+        const downloadType = type === "folder" ? "FOLDER" : "BULK";
+        const includeDocumentsList =
+          downloadableDocuments.length < DOCUMENT_LIST_METADATA_THRESHOLD;
+        const summaryMetadata =
           type === "folder"
             ? {
                 folderName: rootFolder!.name,
+                folderPath: rootFolder!.path,
                 documentCount: downloadableDocuments.length,
-                isFolderDownload: true,
               }
             : {
+                dataroomName,
                 documentCount: downloadableDocuments.length,
-                isBulkDownload: true,
-              },
-      });
-    } catch (err) {
-      logger.warn("Slack notification failed", {
-        jobId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+              };
+        const downloadMetadata = includeDocumentsList
+          ? {
+              ...summaryMetadata,
+              documents: downloadableDocuments.map((doc) => ({
+                id: doc.document.id,
+                name: doc.document.name,
+              })),
+            }
+          : summaryMetadata;
+
+        const created = await prisma.view.createMany({
+          data: downloadableDocuments.map((doc) => ({
+            id:
+              "download_" +
+              createHash("sha256")
+                .update(JSON.stringify([jobId, doc.document.id]))
+                .digest("hex"),
+            teamId,
+            viewType: "DOCUMENT_VIEW",
+            documentId: doc.document.id!,
+            linkId,
+            dataroomId,
+            groupId: groupId ?? null,
+            dataroomViewId: viewId,
+            viewerEmail: viewerEmail ?? null,
+            downloadedAt: new Date(),
+            downloadType,
+            downloadMetadata,
+            viewerId: viewerId ?? null,
+            verified,
+          })),
+          skipDuplicates: true,
+        });
+        if (!created.count) return;
+      }
+
+      // Slack notification (best-effort, mirrors prior API behaviour).
+      if (notifySlack) {
+        try {
+          await notifyDocumentDownload({
+            teamId,
+            documentId: undefined,
+            dataroomId,
+            linkId,
+            viewerEmail: viewerEmail ?? undefined,
+            viewerId: viewerId ?? undefined,
+            metadata:
+              type === "folder"
+                ? {
+                    folderName: rootFolder!.name,
+                    documentCount: downloadableDocuments.length,
+                    isFolderDownload: true,
+                  }
+                : {
+                    documentCount: downloadableDocuments.length,
+                    isBulkDownload: true,
+                  },
+          });
+        } catch (err) {
+          logger.warn("Slack notification failed", {
+            jobId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    } catch {
+      logger.warn("Could not record completed archive download", { jobId });
     }
-  }
+  };
 
   return {
+    recordCompletion,
     folderStructure,
     fileKeys,
     folderName: type === "folder" ? rootFolder!.name : undefined,

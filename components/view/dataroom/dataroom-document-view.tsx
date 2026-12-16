@@ -65,6 +65,7 @@ export type DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE = {
   };
   fileType?: string;
   ipAddress?: string;
+  forensicStamp?: string;
   useAdvancedExcelViewer?: boolean;
   isPreview?: boolean;
   canDownload?: boolean;
@@ -217,6 +218,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           verificationToken,
@@ -266,6 +268,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           viewerEmail,

@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 
-import { ScreenProtector } from "../ScreenProtection";
 import { TDocumentData } from "../dataroom/dataroom-view";
 import Nav, { TNavData } from "../nav";
 import { AwayPoster } from "./away-poster";
@@ -27,13 +26,11 @@ type SheetData = {
 export default function ExcelViewer({
   versionNumber,
   sheetData,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   navData,
 }: {
   versionNumber: number;
   sheetData: SheetData[];
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   navData: TNavData;
 }) {
@@ -41,8 +38,6 @@ export default function ExcelViewer({
   const [availableHeight, setAvailableHeight] = useState<number>(200);
   const [handsontableLoaded, setHandsontableLoaded] = useState<boolean>(false);
   const [selectedSheetIndex, setSelectedSheetIndex] = useState<number>(0);
-
-  const [isWindowFocused, setIsWindowFocused] = useState(true);
 
   const { linkId, documentId, viewId, isPreview, dataroomId } = navData;
 
@@ -104,22 +99,6 @@ export default function ExcelViewer({
 
     return () => window.removeEventListener("resize", handleResize);
   }, []);
-
-  // Add this effect near your other useEffect hooks
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
 
   // Start interval tracking when component mounts
   useEffect(() => {
@@ -290,12 +269,7 @@ export default function ExcelViewer({
       <Nav type="sheet" navData={navData} />
       <div
         style={{ height: "calc(100dvh - 64px)" }}
-        className={cn(
-          "mx-2 flex h-dvh flex-col sm:mx-6 lg:mx-8",
-          !isWindowFocused &&
-            screenshotProtectionEnabled &&
-            "blur-xl transition-all duration-300",
-        )}
+        className="mx-2 flex h-dvh flex-col sm:mx-6 lg:mx-8"
         ref={containerRef}
       >
         <div className="" ref={hotRef}></div>
@@ -315,7 +289,7 @@ export default function ExcelViewer({
             </div>
           ))}
         </div>
-        {screenshotProtectionEnabled ? <ScreenProtector /> : null}
+
         {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         <AwayPoster
           isVisible={isInactive}
