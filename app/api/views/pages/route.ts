@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { authOptions } from "@/lib/auth/auth-options";
 import { verifyDataroomSession } from "@/lib/auth/dataroom-auth";
+import { verifyLinkSession } from "@/lib/auth/link-session";
 import { verifyPreviewSession } from "@/lib/auth/preview-auth";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
@@ -153,6 +154,8 @@ export async function POST(request: NextRequest) {
           documentId: true,
           dataroomId: true,
           dataroomViewId: true,
+          isArchived: true,
+          link: { select: { enableAgreement: true } },
           linkId: true,
           viewedAt: true,
           viewerId: true,
@@ -171,7 +174,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!view) {
+    if (!view || view.isArchived) {
       return NextResponse.json({ message: "View not found." }, { status: 404 });
     }
 
@@ -219,7 +222,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (
+    if (!view.dataroomId && view.link.enableAgreement) {
+      // A valid receipt belongs to one visit. A copied visit ID alone
+      // cannot authorize re-signing page images or overlay URLs.
+      const session = await verifyLinkSession(request, view.linkId);
+      if (
+        session?.linkType !== "DOCUMENT_LINK" ||
+        session.viewId !== view.id ||
+        session.documentId !== view.documentId
+      ) {
+        return NextResponse.json(
+          { message: "Accept the current NDA to continue." },
+          { status: 403 },
+        );
+      }
+    } else if (
       !view.dataroomId &&
       view.linkId &&
       !(await checkLinkClickwrapAccess(view.linkId, view.id))
