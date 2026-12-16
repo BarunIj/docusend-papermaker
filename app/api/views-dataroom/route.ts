@@ -117,7 +117,10 @@ export async function POST(request: NextRequest) {
     const { customFields } = data as {
       customFields?: { [key: string]: string };
     };
-    const { citationVersion } = data as { citationVersion?: unknown };
+    const { citationVersion, citationVersionNumber } = data as {
+      citationVersion?: unknown;
+      citationVersionNumber?: unknown;
+    };
 
     // INFO: for using the advanced excel viewer
     let { useAdvancedExcelViewer } = data as {
@@ -1128,7 +1131,7 @@ export async function POST(request: NextRequest) {
 
       const documentVersionAccess = await prisma.documentVersion.findUnique({
         where: { id: documentVersionId },
-        select: { documentId: true, isPrimary: true },
+        select: { documentId: true, isPrimary: true, versionNumber: true },
       });
 
       if (!documentVersionAccess) {
@@ -1246,9 +1249,14 @@ export async function POST(request: NextRequest) {
       }
 
       if (
-        citationVersion !== undefined &&
-        (citationVersion !== documentVersionId ||
-          !documentVersionAccess.isPrimary)
+        (citationVersion !== undefined ||
+          citationVersionNumber !== undefined) &&
+        (!documentVersionAccess.isPrimary ||
+          (citationVersion !== undefined &&
+            citationVersion !== documentVersionId) ||
+          (citationVersionNumber !== undefined &&
+            citationVersionNumber !==
+              String(documentVersionAccess.versionNumber)))
       ) {
         return NextResponse.json(
           {

@@ -9,6 +9,7 @@ export interface Evidence {
   dataroomDocumentId: string;
   name: string;
   page: number;
+  versionNumber: number;
   text: string;
 }
 
@@ -47,8 +48,11 @@ async function readPDF(teamId: string, version: Version, signal: AbortSignal) {
     isDownload: true,
   });
   if (version.storageType === "VERCEL_BLOB") {
-    const { protocol, hostname } = new URL(url);
+    const { protocol, hostname, port, username, password } = new URL(url);
     if (
+      port ||
+      username ||
+      password ||
       protocol !== "https:" ||
       !hostname.endsWith(".blob.vercel-storage.com")
     ) {
@@ -92,6 +96,10 @@ export async function collectEvidence(
   // File search snippets have no reliable page boundaries. Intersect the
   // entire paginated room index with current, accessible primary versions,
   // then recover physical page numbers from those exact PDFs.
+  const nonPdfFiles = documents.filter(({ document }) => {
+    const version = document.versions[0];
+    return version && version.contentType !== "application/pdf";
+  }).length;
   const candidates = new Map(
     documents.flatMap(({ id, document }) => {
       const [version] = document.versions;
@@ -112,6 +120,7 @@ export async function collectEvidence(
   );
   const pages: Evidence[] = [];
   let reviewed = 0;
+  let indexedFiles = 0;
   let unreadablePages = 0;
   let characters = 0;
   let bytes = 0;
@@ -134,6 +143,7 @@ export async function collectEvidence(
     )
       continue;
     candidates.delete(file.id);
+    indexedFiles++;
     signal.throwIfAborted();
     // Parse one PDF at a time to keep peak memory bounded.
     const data = await readPDF(teamId, version, signal);
@@ -156,6 +166,7 @@ export async function collectEvidence(
         dataroomDocumentId: id,
         name: document.name,
         page: index + 1,
+        versionNumber: version.versionNumber,
         text,
       });
     }
@@ -166,6 +177,8 @@ export async function collectEvidence(
     pages,
     coverage: {
       reviewed,
+      nonPdfFiles,
+      unindexedFiles: documents.length - nonPdfFiles - indexedFiles,
       total: documents.length,
       readablePages: pages.length,
       unreadablePages,

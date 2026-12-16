@@ -24,6 +24,7 @@ const page = {
   dataroomDocumentId: "room-doc",
   name: "Accounts.pdf",
   page: 3,
+  versionNumber: 2,
   text: quote,
 };
 const fact = { text: quote, source: 1, quote };
@@ -78,7 +79,12 @@ test("only verified claims survive, with server-owned destinations", () => {
         { ...draft.metrics[0], value: "$40 million" },
         { ...draft.metrics[0], value: "5 million" },
       ],
-      checklist: [...draft.checklist, { ...draft.checklist[0], quote: "" }],
+      checklist: [
+        ...draft.checklist,
+        { ...draft.checklist[0], quote: "" },
+        { ...draft.checklist[0], text: "Audited accounts are missing." },
+        { ...draft.checklist[0], text: "Request accounts. Cash is missing." },
+      ],
     },
     [page],
   );
@@ -89,6 +95,7 @@ test("only verified claims survive, with server-owned destinations", () => {
       dataroomDocumentId: "room-doc",
       name: "Accounts.pdf",
       page: 3,
+      versionNumber: 2,
       quote,
     });
   }
@@ -119,6 +126,40 @@ test("a matching number cannot justify reversing or changing the quoted fact", (
     [quote],
   );
   assert.deepEqual(result.checklist, []);
+  assert.equal(result.omitted, true);
+});
+
+test("metrics cannot change labels, omit units, cherry-pick periods or negate a fact", () => {
+  const metric = draft.metrics[0];
+  const denial = "We cannot confirm that revenue was $15 million in 2025.";
+  const excerpt = "revenue was $15 million in 2025.";
+  const result = groundDraft(
+    {
+      summary: [{ source: 2, text: excerpt, quote: excerpt }],
+      metrics: [
+        metric,
+        { ...metric, label: "Profit 2025" },
+        { ...metric, value: "$15" },
+        { ...metric, label: "Revenue 2024" },
+        { ...metric, source: 2, quote: denial },
+        { ...metric, quote: "Annual revenue was $15 million" },
+        {
+          ...metric,
+          source: 3,
+          quote: "Revenue was $11 million and losses were $15 million.",
+        },
+      ],
+      checklist: [],
+    },
+    [
+      page,
+      { ...page, text: denial },
+      { ...page, text: "Revenue was $11 million and losses were $15 million." },
+    ],
+  );
+  assert.equal(result.summary.length, 0);
+  assert.equal(result.metrics.length, 1);
+  assert.equal(result.metrics[0].label, "Revenue 2025");
   assert.equal(result.omitted, true);
 });
 
@@ -186,6 +227,16 @@ test("the room endpoint checks the visit, current access, paginated index and re
   };
   const link = {
     dataroomId: "room",
+    id: "link",
+    enableAgreement: true,
+    agreement: {
+      id: "nda",
+      teamId: "team",
+      name: "NDA",
+      content: "Terms",
+      signingProvider: "CLICKWRAP",
+      deletedAt: null,
+    },
     teamId: "team",
     linkType: "DATAROOM_LINK",
     enableAIAgents: true,
@@ -204,7 +255,7 @@ test("the room endpoint checks the visit, current access, paginated index and re
     },
     team: { agentsEnabled: true },
   };
-  const docs = ["first", "second", "stale", "private"].map((id) => ({
+  const docs = ["first", "second", "stale", "sheet", "private"].map((id) => ({
     id,
     document: {
       id: "doc-" + id,
@@ -212,7 +263,9 @@ test("the room endpoint checks the visit, current access, paginated index and re
       versions: [
         {
           id: "version-" + id,
-          contentType: "application/pdf",
+          versionNumber: 2,
+          contentType:
+            id === "sheet" ? "application/vnd.ms-excel" : "application/pdf",
           fileId: "file-" + id,
           storageType: id === "second" ? "S3_PATH" : "VERCEL_BLOB",
           file:
@@ -223,16 +276,26 @@ test("the room endpoint checks the visit, current access, paginated index and re
       ],
     },
   }));
-  let allowed = ["first", "second", "stale"];
+  let allowed = ["first", "second", "stale", "sheet"];
   let queriedGroup = "";
   const controls = async ({ where }: { where: { groupId: string } }) => {
     queriedGroup = where.groupId;
-    return allowed.map((itemId) => ({ itemId }));
+    assert.equal((where as { canView?: boolean }).canView, true);
+    return allowed.map((itemId) => ({ itemId, itemType: "DATAROOM_DOCUMENT" }));
   };
+  const { getClickwrapRevision } = await import("@/lib/signing/clickwrap");
+  const signedRevision = getClickwrapRevision(link.agreement);
+  let revokedVisit = false;
   const original = globalThis.prisma;
   globalThis.prisma = {
     view: {
-      findFirst: async () => ({ viewerEmail: "reader@example.com", link }),
+      findFirst: async () =>
+        revokedVisit ? null : { viewerEmail: "reader@example.com", link },
+    },
+    dataroomFolder: { findMany: async () => [] },
+    agreementResponse: {
+      findFirst: async ({ where }: { where: { clickwrapRevision: string } }) =>
+        where.clickwrapRevision === signedRevision ? { id: "receipt" } : null,
     },
     permissionGroupAccessControls: { findMany: controls },
     viewerGroupAccessControls: { findMany: controls },
@@ -245,6 +308,7 @@ test("the room endpoint checks the visit, current access, paginated index and re
     globalThis.prisma = original;
   });
   let revoked = false;
+  let revokeReceipt = false;
   let limited = false;
   let slowQuota = false;
   let providerFails = false;
@@ -318,6 +382,7 @@ test("the room endpoint checks the visit, current access, paginated index and re
           { status: 500 },
         );
       if (revoked) allowed = [];
+      if (revokeReceipt) link.agreement.content = "Revised terms";
       if (incorrect)
         return completion({ ...draft, summary: [{ ...fact, source: 300 }] });
       return completion({
@@ -352,6 +417,12 @@ test("the room endpoint checks the visit, current access, paginated index and re
         (await post({ ...room, documentId: "private" })).status,
         400,
       );
+      revokedVisit = true;
+      assert.equal((await post()).status, 401);
+      revokedVisit = false;
+      link.agreement.content = "Revised terms";
+      assert.equal((await post()).status, 401);
+      link.agreement.content = "Terms";
       session.verified = false;
       assert.equal((await post()).status, 403);
       session.verified = true;
@@ -387,12 +458,15 @@ test("the room endpoint checks the visit, current access, paginated index and re
       assert.equal(queriedGroup, "permissions");
       assert.deepEqual(opened, ["/first.pdf", "/second.pdf"]);
       assert.deepEqual(result.coverage, {
-        total: 3,
+        total: 4,
         reviewed: 2,
+        nonPdfFiles: 1,
+        unindexedFiles: 1,
         readablePages: 3,
         unreadablePages: 1,
       });
       assert.equal(result.summary[0].citation.page, 3);
+      assert.equal(result.summary[0].citation.versionNumber, 2);
       assert.equal(result.metrics[0].citation.dataroomDocumentId, "first");
       assert.equal(result.checklist[0].citation.dataroomDocumentId, "second");
       assert.doesNotMatch(
@@ -426,7 +500,7 @@ test("the room endpoint checks the visit, current access, paginated index and re
       allowed = [];
       assert.equal((await post()).status, 422);
       assert.equal(queriedGroup, "legacy");
-      allowed = ["first", "second", "stale"];
+      allowed = ["first", "second", "stale", "sheet"];
     },
   );
   await t.test(
@@ -440,6 +514,10 @@ test("the room endpoint checks the visit, current access, paginated index and re
       incorrect = true;
       assert.equal((await post()).status, 422);
       incorrect = false;
+      revokeReceipt = true;
+      assert.equal((await post()).status, 409);
+      revokeReceipt = false;
+      link.agreement.content = "Terms";
       revoked = true;
       assert.equal((await post()).status, 409);
     },

@@ -27,7 +27,13 @@ function BriefingBody({
 }) {
   const { summary, metrics, checklist, omitted, coverage } = briefing;
   const [showQuotes, setShowQuotes] = useState(false);
-  function source({ name, dataroomDocumentId, page, quote }: Citation) {
+  function source({
+    name,
+    dataroomDocumentId,
+    versionNumber,
+    page,
+    quote,
+  }: Citation) {
     return (
       <>
         <a
@@ -37,7 +43,9 @@ function BriefingBody({
             "/d/" +
             encodeURIComponent(dataroomDocumentId) +
             "?p=" +
-            page
+            page +
+            "&citationVersionNumber=" +
+            versionNumber
           }
           target="_blank"
           rel="noopener noreferrer"
@@ -76,13 +84,20 @@ function BriefingBody({
           coverage.unreadablePages > 0 ||
           omitted) && (
           <p className="w-full leading-5">
-            {coverage.reviewed < coverage.total &&
-              "Only indexed PDFs with selectable text were reviewed. "}
+            {coverage.nonPdfFiles > 0 && (
+              <>Non-PDF files excluded · {coverage.nonPdfFiles}. </>
+            )}
+            {coverage.unindexedFiles > 0 && (
+              <>
+                Files without a current PDF index · {coverage.unindexedFiles}
+                .{" "}
+              </>
+            )}
             {coverage.unreadablePages > 0 && (
               <>
                 {coverage.unreadablePages}{" "}
                 {coverage.unreadablePages === 1 ? "page had" : "pages had"} no
-                readable text.{" "}
+                readable text. Scans may need OCR.{" "}
               </>
             )}
             {omitted &&

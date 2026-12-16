@@ -1,4 +1,5 @@
 import type { DataroomSession } from "@/lib/auth/dataroom-auth";
+import { diligenceDocumentScope } from "@/lib/diligence-qa/access";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
 import {
@@ -126,30 +127,20 @@ export async function getBriefingScope(session: DataroomSession) {
   )
     return null;
 
-  // Mirror the actual document-open check in views-dataroom. Folder
-  // visibility alone doesn't grant access to a citation's destination.
-  const groupId = link.groupId || link.permissionGroupId;
-  let allowedIds: string[] | undefined;
-  if (groupId) {
-    const query = {
-      where: {
-        groupId,
-        itemType: "DATAROOM_DOCUMENT" as const,
-        OR: [{ canView: true }, { canDownload: true }],
-      },
-      select: { itemId: true },
-    };
-    const controls = link.groupId
-      ? await prisma.viewerGroupAccessControls.findMany(query)
-      : await prisma.permissionGroupAccessControls.findMany(query);
-    allowedIds = controls.map(({ itemId }) => itemId);
-  }
-  const documents = await prisma.dataroomDocument.findMany({
-    where: {
-      dataroomId,
-      ...(allowedIds && { id: { in: allowedIds } }),
-      document: { teamId, isExternalUpload: false, downloadOnly: false },
+  // Match diligence citations to the files and parent folders the bidder
+  // can actually read, including on the final authorization check.
+  const where = await diligenceDocumentScope({
+    teamId,
+    dataroomId,
+    link: {
+      group: link.groupId ? { id: link.groupId } : null,
+      permissionGroup: link.permissionGroupId
+        ? { id: link.permissionGroupId }
+        : null,
     },
+  });
+  const documents = await prisma.dataroomDocument.findMany({
+    where,
     orderBy: { id: "asc" },
     select: {
       id: true,
@@ -162,6 +153,7 @@ export async function getBriefingScope(session: DataroomSession) {
             select: {
               id: true,
               fileId: true,
+              versionNumber: true,
               contentType: true,
               file: true,
               storageType: true,
