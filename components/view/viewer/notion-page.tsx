@@ -30,7 +30,6 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Portal } from "@/components/ui/portal";
 
-import { ScreenProtector } from "../../view/ScreenProtection";
 import Nav, { TNavData } from "../../view/nav";
 import { AwayPoster } from "./away-poster";
 
@@ -128,7 +127,6 @@ export const NotionPage = ({
   recordMap,
   versionNumber,
   theme,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   textSelectionEnabled,
   navData,
@@ -136,7 +134,6 @@ export const NotionPage = ({
   recordMap: ExtendedRecordMap;
   versionNumber: number;
   theme?: NotionTheme | null;
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   textSelectionEnabled: boolean;
   navData: TNavData;
@@ -151,8 +148,6 @@ export const NotionPage = ({
   });
   const [subTitle, setSubTitle] = useState<string>("");
   const [title, setTitle] = useState<string>("");
-
-  const [isWindowFocused, setIsWindowFocused] = useState(true);
 
   const [recordMapState, setRecordMapState] =
     useState<ExtendedRecordMap>(recordMap);
@@ -264,35 +259,6 @@ export const NotionPage = ({
     stopIntervalTracking,
     getActiveDuration,
   ]);
-
-  // Add this effect near your other useEffect hooks
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => {
-      // When the user interacts with an embedded iframe (e.g. a YouTube video),
-      // focus moves into the iframe and the window emits a "blur" event. This is
-      // not the window actually losing focus, so we must not blur the page —
-      // otherwise the video would be unplayable behind a blur overlay.
-      const activeElement = document.activeElement;
-      if (
-        activeElement instanceof HTMLIFrameElement &&
-        notionContainerRef.current?.contains(activeElement)
-      ) {
-        return;
-      }
-      setIsWindowFocused(false);
-    };
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
 
   const fetchSubPage = useCallback(
     async (pageId: string | null) => {
@@ -655,12 +621,7 @@ export const NotionPage = ({
 
       <div
         ref={notionContainerRef}
-        className={cn(
-          !isWindowFocused &&
-            screenshotProtectionEnabled &&
-            "blur-xl transition-all duration-300",
-          textSelectionEnabled && "notion-text-selection-enabled",
-        )}
+        className={cn(textSelectionEnabled && "notion-text-selection-enabled")}
       >
         <NotionRenderer
           recordMap={recordMapState}
@@ -671,7 +632,7 @@ export const NotionPage = ({
           components={notionComponents}
         />
       </div>
-      {screenshotProtectionEnabled ? <ScreenProtector /> : null}
+
       <AwayPoster
         isVisible={isInactive}
         inactivityThreshold={getTrackingOptions().inactivityThreshold}

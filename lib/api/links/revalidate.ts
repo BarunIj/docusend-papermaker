@@ -27,10 +27,7 @@ async function revalidateSingleLink(
   config: RevalidateConfig,
 ): Promise<boolean> {
   const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    REVALIDATE_TIMEOUT_MS,
-  );
+  const timeout = setTimeout(() => controller.abort(), REVALIDATE_TIMEOUT_MS);
 
   try {
     const response = await fetch(
@@ -88,7 +85,9 @@ export async function revalidateLinkById(linkId: string): Promise<boolean> {
 
   const config = getRevalidateConfig();
   if (!config) {
-    console.error(`Error revalidating link ${linkId}: missing revalidate config`);
+    console.error(
+      `Error revalidating link ${linkId}: missing revalidate config`,
+    );
     return false;
   }
 
@@ -148,5 +147,22 @@ export async function revalidateLinksForDataroom(
       `Error revalidating links for dataroom ${dataroomId}:`,
       error,
     );
+  }
+}
+
+export async function revalidateLinksForAgreement(
+  teamId: string,
+  agreementId: string,
+): Promise<void> {
+  if (!getRevalidateConfig()) return;
+
+  try {
+    const links = await prisma.link.findMany({
+      where: { teamId, agreementId, enableAgreement: true, deletedAt: null },
+      select: { id: true, domainId: true },
+    });
+    await revalidateLinks(links);
+  } catch (error) {
+    console.error("Error revalidating NDA links:", error);
   }
 }
