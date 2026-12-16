@@ -163,6 +163,40 @@ test("metrics cannot change labels, omit units, cherry-pick periods or negate a 
   assert.equal(result.omitted, true);
 });
 
+test("a decimal point is not a sentence break and a change is not the amount", () => {
+  const clipped = "Revenue was $15";
+  const growth = "Revenue grew by 10%.";
+  const result = groundDraft(
+    {
+      summary: [clipped, clipped + ".", growth].map((text) => ({
+        source: 1,
+        quote: text,
+        text,
+      })),
+      metrics: [
+        { source: 1, quote: clipped, label: "Revenue", value: "$15" },
+        { source: 1, quote: growth, label: "Revenue", value: "10%" },
+        {
+          source: 1,
+          quote: "Revenue was $15.4 million.",
+          label: "Revenue",
+          value: "$15.4 million",
+        },
+      ],
+      checklist: [],
+    },
+    [{ ...page, text: "Revenue was $15.4 million. Revenue grew by 10%." }],
+  );
+  assert.deepEqual(
+    result.summary.map((item) => item.text),
+    [growth],
+  );
+  assert.deepEqual(
+    result.metrics.map((item) => item.value),
+    ["$15.4 million"],
+  );
+});
+
 test("large rooms use multiple passes, retaining physical pages through synthesis", async () => {
   network.mock.mockImplementation(async (_url: unknown, init: RequestInit) => {
     const { input, store } = JSON.parse(String(init.body));
