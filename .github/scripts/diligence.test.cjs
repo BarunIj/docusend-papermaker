@@ -55,6 +55,16 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
 
   let session = { user: { id: "reviewer" } };
   let currentNda = true;
+  let useGateway = false;
+  let duringGateway;
+  stub("@/lib/diligence-qa/r38", {
+    draftWithR38: async (_question, sources) => {
+      assert.equal(sources.length, 1);
+      duringGateway();
+      // Provider outage falls back to local, extractive quotes.
+      return null;
+    },
+  });
   stub("@/lib/signing/clickwrap-access", {
     checkLinkClickwrapAccess: async (linkId, visitId) =>
       currentNda && linkId === view.linkId && visitId === view.id,
@@ -144,7 +154,9 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
             audienceType: "GROUP",
             allowList: [],
             denyList: [],
-            enableAIAgents: false,
+            enableAIAgents: useGateway,
+            team: { agentsEnabled: true, globalBlockList: [] },
+            dataroom: { agentsEnabled: true },
             enableAgreement: true,
             group: {
               id: view.groupId,
@@ -270,4 +282,20 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   const stale = await prepare();
   assert.equal(stale.code, 200);
   assert.deepEqual(stale.value.citations, []);
+  useGateway = true;
+  primaryVersion = "released";
+  duringGateway = () => {
+    currentNda = false;
+  };
+  assert.equal((await prepare()).code, 404);
+  currentNda = true;
+  duringGateway = () => {
+    primaryVersion = "replacement";
+  };
+  assert.deepEqual((await prepare()).value.citations, []);
+  primaryVersion = "released";
+  duringGateway = () => {
+    question.content = "A different question";
+  };
+  assert.equal((await prepare()).code, 404);
 });
