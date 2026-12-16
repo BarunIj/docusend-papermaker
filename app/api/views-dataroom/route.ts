@@ -43,6 +43,7 @@ import {
 import { validateClickwrapAcceptance } from "@/lib/signing/clickwrap";
 import { createClickwrapResponse } from "@/lib/signing/clickwrap-certificate";
 import { recordLinkView } from "@/lib/tracking/record-link-view";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { CustomUser, WatermarkConfigSchema } from "@/lib/types";
 import {
   checkPassword,
@@ -1287,6 +1288,7 @@ export async function POST(request: NextRequest) {
           },
           select: { id: true, viewedAt: true },
         });
+        scheduleHotLeadCheck(newView.id);
         console.timeEnd("create-view");
         // Only send Slack notifications for non-preview views
         if (link.teamId && !isPreview) {
