@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "postinstall": "prisma generate",
+    "verify:protection": "node --import tsx --test lib/api/views/consume-viewer-otp.test.ts lib/utils/forensic-watermark.test.ts lib/api/links/protected-downloads.verify.ts lib/api/links/protected-archives.verify.ts",
     "vercel-build": "prisma migrate deploy && next build",
     "email": "email dev --dir ./components/emails --port 3001",
     "trigger:v4:dev": "npx trigger.dev@4 dev",
