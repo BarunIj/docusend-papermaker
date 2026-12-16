@@ -1,0 +1,53 @@
+VERSION 1
+
+NODE samples_by_timestamp
+SQL >
+    %
+    SELECT
+        view_id,
+        sample_time,
+        argMax(tuple(link_id, document_id, version_number, page_number, duration_ms), event_id) AS sample
+    FROM buyer_reading_events__v1
+    WHERE
+        dataroom_id = {{ String(dataroomId, required=True) }}
+        AND view_id IN splitByChar(',', {{ String(viewIds, required=True) }})
+        AND sample_time >= {{ Int64(since, required=True) }}
+        AND sample_time <= {{ Int64(until, required=True) }}
+    GROUP BY view_id, sample_time
+
+NODE non_overlapping_samples
+SQL >
+    SELECT
+        view_id,
+        sample_time,
+        tupleElement(sample, 1) AS link_id,
+        tupleElement(sample, 2) AS document_id,
+        tupleElement(sample, 3) AS version_number,
+        tupleElement(sample, 4) AS page_number,
+        least(
+            toInt64(tupleElement(sample, 5)),
+            toInt64(15000),
+            sample_time - lagInFrame(sample_time, 1, toInt64(0)) OVER (
+                PARTITION BY view_id ORDER BY sample_time
+                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+            )
+        ) AS active_ms
+    FROM samples_by_timestamp
+
+NODE endpoint
+SQL >
+    SELECT
+        view_id,
+        link_id,
+        document_id,
+        version_number,
+        page_number,
+        toFloat64(sum(active_ms)) AS active_ms,
+        toFloat64(min(sample_time)) AS first_at,
+        toFloat64(max(sample_time)) AS last_at
+    FROM non_overlapping_samples
+    GROUP BY view_id, link_id, document_id, version_number, page_number
+    ORDER BY last_at DESC
+    LIMIT 8001
+
+TYPE ENDPOINT

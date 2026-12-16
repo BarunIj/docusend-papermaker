@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { z } from "zod";
 
+import { recordBuyerReading } from "@/lib/buyer-engagement/record-reading";
 import { newId } from "@/lib/id-helper";
 import { publishPageView } from "@/lib/tinybird";
 import { Geo } from "@/lib/types";
@@ -117,7 +118,10 @@ export default async function handle(
   }
 
   try {
-    await publishPageView(result.data);
+    await Promise.all([
+      publishPageView(result.data),
+      recordBuyerReading(req, result.data),
+    ]);
 
     res.status(200).json({ message: "View recorded" });
   } catch (error) {

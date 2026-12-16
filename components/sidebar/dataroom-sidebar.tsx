@@ -216,6 +216,11 @@ export function DataroomSidebarContent() {
           icon: TableIcon,
         },
         {
+          title: "Buyer engagement",
+          href: `/datarooms/${dataroomId}/analytics/buyer-engagement`,
+          icon: BarChart3Icon,
+        },
+        {
           title: "Audit Log",
           href: `/datarooms/${dataroomId}/analytics/audit-log`,
           icon: LogsIcon,

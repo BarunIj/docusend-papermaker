@@ -5,6 +5,7 @@ import { get } from "@vercel/edge-config";
 import { waitUntil } from "@vercel/functions";
 import * as mupdf from "mupdf";
 
+import { pdfPageWordCount } from "@/lib/buyer-engagement/word-count";
 import { putFileServer } from "@/lib/files/put-file-server";
 import prisma from "@/lib/prisma";
 import { log } from "@/lib/utils";
@@ -211,7 +212,9 @@ export default async (req: NextApiRequest, res: NextApiResponse) => {
     // Will be updated if we use a reduced scale factor
     let actualScaleFactor = scaleFactor;
 
+    const wordCount = pdfPageWordCount(page);
     const metadata = {
+      ...(wordCount !== undefined && { wordCount }),
       originalWidth: widthInPoints,
       originalHeight: heightInPoints,
       width: widthInPoints * actualScaleFactor,

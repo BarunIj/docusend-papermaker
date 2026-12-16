@@ -120,6 +120,14 @@ Set `RESEND_FROM_EMAIL` to a verified sender for email delivery. Configure
 
 For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY_AUDIT.md).
 
+### Buyer engagement
+
+Open **Analytics → Buyer engagement** in a data room to see how email-verified buyers read its PDFs. The report combines time spent relative to the page's word count, page coverage, documents viewed, and return visits. PDF conversion calculates word counts locally. Older and image-only pages use a default reading time.
+
+The report compares early exits over the last 30 days with the preceding 30 days for the same PDF version. It needs at least 20 distinct buyers in each cohort. Use **Export for CRM** to download buyer scores and activity for contact import into Twenty or another CRM.
+
+Deploy the buyer reading data source and endpoint in [the Tinybird setup guide](lib/tinybird/README.md). The report uses verified reading events collected after deployment.
+
 ## Tinybird Instructions
 
 To prepare the Tinybird database, follow these steps:
