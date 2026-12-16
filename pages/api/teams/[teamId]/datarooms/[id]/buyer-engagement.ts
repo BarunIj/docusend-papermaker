@@ -6,7 +6,7 @@ import { stringifyCsv } from "@/lib/utils/csv-parse";
 export const config = { maxDuration: 30 };
 
 export default withTeamApi(
-  async ({ req, res, teamId }) => {
+  async ({ req, res, teamId, membership }) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (req.method !== "GET") {
       res.setHeader("Allow", "GET");
@@ -22,6 +22,12 @@ export default withTeamApi(
       return res.status(400).json({ error: "Invalid report request." });
     }
 
+    const canExport = membership.role === "ADMIN";
+    if (format === "csv" && !canExport) {
+      return res
+        .status(403)
+        .json({ error: "Only a team administrator can approve a CRM export." });
+    }
     try {
       const room = await prisma.dataroom.findUnique({
         where: { id, teamId },
@@ -39,7 +45,9 @@ export default withTeamApi(
       try {
         const report = await loadBuyerEngagement(teamId, id);
         if (format !== "csv")
-          return res.status(200).json({ room, status: "ready", report });
+          return res
+            .status(200)
+            .json({ room, status: "ready", report, canExport });
 
         const columns = [
           "Email",

@@ -7,6 +7,7 @@ import {
   getBuyerReadingPages,
 } from "@/lib/tinybird/buyer-reading";
 
+import { estimateReadingTimes } from "./r38";
 import {
   BUYER_WINDOW_DAYS,
   type BuyerDocumentVersion,
@@ -252,13 +253,16 @@ export async function loadBuyerEngagement(
     );
   });
   const versions = await loadBuyerVersions(teamId, dataroomId, roomPages);
-  return analyzeBuyerEngagement({
+  const readingTimes = await estimateReadingTimes(versions);
+  const report = analyzeBuyerEngagement({
+    readingTimes,
     visits,
     versions,
     pages: roomPages,
     now,
     limited: truncated,
   });
+  return { ...report, localDensityModel: !!readingTimes };
 }
 
 export type BuyerEngagementReport = Awaited<
@@ -269,6 +273,7 @@ export type BuyerEngagementSnapshot =
   | {
       room: { id: string; name: string };
       status: "ready";
+      canExport: boolean;
       report: BuyerEngagementReport;
     }
   | {

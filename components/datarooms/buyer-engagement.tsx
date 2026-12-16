@@ -12,6 +12,17 @@ import {
   MIN_DROP_OFF_COHORT,
 } from "@/lib/buyer-engagement/scoring";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
 const PAGE_SIZE = 25;
@@ -123,13 +134,36 @@ export function BuyerEngagementPanel({ endpoint }: { endpoint: string }) {
           >
             <RefreshCwIcon className="mr-2 h-4 w-4" aria-hidden /> Refresh
           </Button>
-          {report && report.buyers.length > 0 && (
-            <Button variant="outline" asChild>
-              <a href={`${endpoint}?format=csv`} download>
-                <DownloadIcon className="mr-2 h-4 w-4" aria-hidden /> Export for
-                CRM
-              </a>
-            </Button>
+          {snapshot?.canExport && report && report.buyers.length > 0 && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline">
+                  <DownloadIcon className="mr-2 h-4 w-4" aria-hidden /> Export
+                  for CRM
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    Approve buyer data export?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Download buyer emails, intent scores and activity for{" "}
+                    {snapshot.room.name} as a CSV. Confirm that you have
+                    permission to use these details in your CRM. Import the file
+                    into Twenty manually.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction asChild>
+                    <a href={`${endpoint}?format=csv`} download>
+                      Approve and download
+                    </a>
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </div>
       </div>
@@ -171,7 +205,9 @@ export function BuyerEngagementPanel({ endpoint }: { endpoint: string }) {
               </h2>
               <p className="text-sm text-muted-foreground">
                 Scores combine active reading, page coverage, documents viewed,
-                and repeat room visits.
+                and repeat room visits.{" "}
+                {report.localDensityModel &&
+                  "The local R38 model calibrated reading times by word count."}
               </p>
             </div>
             <div className="overflow-x-auto rounded-lg border">

@@ -31,6 +31,7 @@ test("buyer reading requires the recorded session and reports stay within the au
   let sessionLookups = 0;
   let session = null;
   let entitled = false;
+  let role = "DATAROOM_MEMBER";
   let roomSession = {
     dataroomId: "room",
     linkId: event.linkId,
@@ -75,7 +76,7 @@ test("buyer reading requires the recorded session and reports stay within the au
     default: {
       userTeam: {
         findUnique: async () => ({
-          role: "DATAROOM_MEMBER",
+          role,
           status: "ACTIVE",
           blockedAt: null,
           team: { id: "team" },
@@ -244,6 +245,12 @@ test("buyer reading requires the recorded session and reports stay within the au
   assert.equal(response.value.report.buyers[0].email, "buyer@example.com");
   assert.equal(response.value.report.buyers[0].densityPages, 1);
   assert.deepEqual(response.value.report.dropOffs, []);
+  assert.equal(response.value.canExport, false);
+  assert.equal((await request("csv")).code, 403);
+  role = "MEMBER";
+  assert.equal((await request("csv")).code, 403);
+  role = "ADMIN";
+  assert.equal((await request()).value.canExport, true);
   const csv = await request("csv");
   assert.equal(
     csv.headers["Content-Disposition"],

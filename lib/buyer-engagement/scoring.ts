@@ -104,7 +104,11 @@ function qualifiedReadings(
   return [...byVisit.values()];
 }
 
-function scoreBuyer(email: string, readings: Reading[]): BuyerEngagementRow {
+function scoreBuyer(
+  email: string,
+  readings: Reading[],
+  readingTimes?: ReadonlyMap<number, number>,
+): BuyerEngagementRow {
   const roomVisits = new Map<string, number>();
   const pages = new Map<
     string,
@@ -129,7 +133,8 @@ function scoreBuyer(email: string, readings: Reading[]): BuyerEngagementRow {
       const page = observation.page_number;
       const key = `${docKey}:${page}`;
       const words = version.wordCounts.get(page);
-      const expected = expectedReadingSeconds(words);
+      const expected =
+        (words && readingTimes?.get(words)) || expectedReadingSeconds(words);
       const existing = pages.get(key);
       pages.set(key, {
         active: Math.min(
@@ -296,12 +301,14 @@ export function analyzeBuyerEngagement({
   pages,
   now,
   limited,
+  readingTimes,
 }: {
   visits: BuyerVisit[];
   versions: BuyerDocumentVersion[];
   pages: BuyerReadingPage[];
   now: number;
   limited: boolean;
+  readingTimes?: ReadonlyMap<number, number>;
 }) {
   const currentStart = now - BUYER_WINDOW_DAYS * DAY_MS;
   const readings = qualifiedReadings(visits, versions, pages, now);
@@ -313,7 +320,9 @@ export function analyzeBuyerEngagement({
     if (buyer) buyer.push(reading);
     else byBuyer.set(email, [reading]);
   }
-  const buyers = [...byBuyer].map(([email, buyer]) => scoreBuyer(email, buyer));
+  const buyers = [...byBuyer].map(([email, buyer]) =>
+    scoreBuyer(email, buyer, readingTimes),
+  );
   buyers.sort((a, b) => b.score - a.score || b.lastAt.localeCompare(a.lastAt));
 
   return {

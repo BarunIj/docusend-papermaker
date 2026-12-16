@@ -199,7 +199,9 @@ For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY
 
 Open **Analytics → Buyer engagement** in a data room to see how email-verified buyers read its PDFs. The report combines time spent relative to the page's word count, page coverage, documents viewed, and return visits. PDF conversion calculates word counts locally. Older and image-only pages use a default reading time.
 
-The report compares early exits over the last 30 days with the preceding 30 days for the same PDF version. It needs at least 20 distinct buyers in each cohort. Use **Export for CRM** to download buyer scores and activity for contact import into Twenty or another CRM.
+The report compares early exits over the last 30 days with the preceding 30 days for the same PDF version. It needs at least 20 distinct buyers in each cohort. Team administrators can approve **Export for CRM** to download buyer scores and activity. In Twenty, match contacts by email and map the **Buyer intent score** column to a numeric custom field. The report never transfers contact data automatically.
+
+To calibrate dwell times with an on-host R38 worker, set `BUYER_ENGAGEMENT_R38_ENABLED=true`, `LOCAL_R38_PORT`, `LOCAL_R38_MODEL` and, if needed, `LOCAL_R38_API_KEY`. The worker receives only distinct word-count bands. If unavailable or outside the allowed range, the report uses the built-in reading-time estimates.
 
 Deploy the buyer reading data source and endpoint in [the Tinybird setup guide](lib/tinybird/README.md). The report uses verified reading events collected after deployment.
 
