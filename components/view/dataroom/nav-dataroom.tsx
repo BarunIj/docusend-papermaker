@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useRouter } from "next/router";
 
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -12,6 +13,10 @@ import {
 import { useLogoTone } from "@/ee/features/branding/lib/use-logo-tone";
 import { useConversationSidebarSafe } from "@/ee/features/conversations/components/viewer/conversation-sidebar-provider";
 import { RequestListSheet } from "@/ee/features/request-lists/components/viewer/request-list-sheet";
+import {
+  CLIENT_UPLOAD_QUERY,
+  getClientUploadRequestId,
+} from "@/ee/features/request-lists/lib/client-upload-link";
 import { VIEWER_TOGGLE_REQUEST_LIST_EVENT } from "@/ee/features/request-lists/lib/events";
 import { useViewerRequestList } from "@/ee/features/request-lists/lib/swr/use-viewer-request-list";
 import { DataroomBrand } from "@prisma/client";
@@ -143,6 +148,23 @@ export default function DataroomNav({
   const setShowConversations =
     conversationSidebar?.setOpen ?? setLocalConversationOpen;
   const [showRequestList, setShowRequestList] = useState<boolean>(false);
+  const router = useRouter();
+  const requestedTaskId = isPreview
+    ? null
+    : getClientUploadRequestId(router.query[CLIENT_UPLOAD_QUERY]);
+
+  function updateRequestList(open: boolean) {
+    setShowRequestList(open);
+    if (!open && requestedTaskId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(CLIENT_UPLOAD_QUERY);
+      void router.replace(
+        `${url.pathname}${url.search}${url.hash}`,
+        undefined,
+        { shallow: true },
+      );
+    }
+  }
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false);
   const [downloadModalJobId, setDownloadModalJobId] = useState<string | null>(
     null,
@@ -710,14 +732,15 @@ export default function DataroomNav({
           onOpenChange={setShowConversations}
         />
       ) : null}
-      {requestListEnabled && dataroomId && linkId ? (
+      {(requestListEnabled || requestedTaskId) && dataroomId && linkId ? (
         <RequestListSheet
           linkId={linkId}
           dataroomId={dataroomId}
           viewId={viewId || ""}
           viewerId={viewerId}
-          isOpen={showRequestList}
-          onOpenChange={setShowRequestList}
+          requestedTaskId={requestedTaskId}
+          isOpen={showRequestList || !!requestedTaskId}
+          onOpenChange={updateRequestList}
         />
       ) : null}
     </nav>

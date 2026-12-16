@@ -15,6 +15,9 @@ export function ConversationListItem({
   isActive: boolean;
   showVersionNumber?: boolean;
 }) {
+  const highPriority =
+    conversation.priority === "high" || conversation.priority === "urgent";
+
   // Helper function to format document reference
   const formatDocumentReference = () => {
     if (!conversation.dataroomDocumentName) return "Untitled conversation";
@@ -67,8 +70,17 @@ export function ConversationListItem({
       </div>
 
       <div className="line-clamp-2 text-xs text-muted-foreground">
-        {conversation.lastMessage.content}
+        {conversation.lastMessage?.content}
       </div>
+
+      {(conversation.category || highPriority) && (
+        <div className="flex flex-wrap gap-1.5">
+          {conversation.category && (
+            <Badge variant="outline">{conversation.category}</Badge>
+          )}
+          {highPriority && <Badge variant="secondary">High priority</Badge>}
+        </div>
+      )}
 
       {conversation.unreadCount > 0 && (
         <Badge className="absolute right-3 top-3" variant="default">

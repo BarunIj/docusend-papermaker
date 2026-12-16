@@ -11,12 +11,13 @@ import {
   collectFingerprintHeaders,
   generateSessionFingerprint,
 } from "@/lib/auth/dataroom-auth";
+import { getLinkSessionCookieName } from "@/lib/auth/link-session-cookie";
 import { redis } from "@/lib/redis";
+import { checkLinkClickwrapAccess } from "@/lib/signing/clickwrap-access";
 
 const COOKIE_EXPIRATION_TIME = 23 * 60 * 60 * 1000; // 23 hours
 
 export { getLinkSessionCookieName } from "@/lib/auth/link-session-cookie";
-import { getLinkSessionCookieName } from "@/lib/auth/link-session-cookie";
 
 export const LinkSessionSchema = z.object({
   linkId: z.string(),
@@ -44,9 +45,7 @@ function getFingerprintFromPagesRequest(req: NextApiRequest): string {
     const v = req.headers[name];
     return (Array.isArray(v) ? v[0] : v) ?? null;
   };
-  return generateSessionFingerprint(
-    collectFingerprintHeaders({ get: header }),
-  );
+  return generateSessionFingerprint(collectFingerprintHeaders({ get: header }));
 }
 
 export async function createLinkSession(
@@ -169,6 +168,9 @@ async function verifyLinkSessionToken(
       JSON.stringify(sessionData),
       { pxat: sessionData.expiresAt },
     );
+
+    if (!(await checkLinkClickwrapAccess(linkId, sessionData.viewId)))
+      return null;
 
     return sessionData;
   } catch (error) {

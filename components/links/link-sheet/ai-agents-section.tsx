@@ -62,7 +62,7 @@ export default function AIAgentsSection({
             plan: "Business",
           })
         }
-        tooltipContent="Allow visitors to chat with AI about this document or dataroom. Requires AI to be enabled at the team and document/dataroom level."
+        tooltipContent="Allow visitors to chat with AI and generate cited executive briefings in data rooms. Enable AI for the team and the document or data room first."
       />
     </div>
   );

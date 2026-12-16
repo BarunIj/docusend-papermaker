@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 import { getSafeLinkHref } from "@/lib/utils/sanitize-link-href";
 import { useMediaQuery } from "@/lib/utils/use-media-query";
 
-import { ScreenProtector } from "../ScreenProtection";
 import Nav, { TNavData } from "../nav";
 import { PoweredBy } from "../powered-by";
 import Question from "../question";
@@ -70,7 +69,6 @@ const calculateOptimalWidth = (
 export default function PagesVerticalViewer({
   pages,
   feedbackEnabled,
-  screenshotProtectionEnabled,
   confidentialViewEnabled,
   versionNumber,
   showPoweredByBanner,
@@ -91,7 +89,6 @@ export default function PagesVerticalViewer({
     metadata: { width: number; height: number; scaleFactor: number } | null;
   }[];
   feedbackEnabled: boolean;
-  screenshotProtectionEnabled: boolean;
   confidentialViewEnabled?: boolean;
   versionNumber: number;
   showPoweredByBanner?: boolean;
@@ -132,8 +129,10 @@ export default function PagesVerticalViewer({
   const pageQuery = router.query.p ? Number(router.query.p) : 1;
 
   const [pageNumber, setPageNumber] = useState<number>(() =>
-    pageQuery >= 1 && pageQuery <= numPages ? pageQuery : 1,
-  ); // start on first page
+    Number.isInteger(pageQuery) && pageQuery >= 1 && pageQuery <= numPages
+      ? pageQuery
+      : 1,
+  );
 
   const [submittedFeedback, setSubmittedFeedback] = useState<boolean>(false);
   const [scale, setScale] = useState<number>(1);
@@ -154,8 +153,6 @@ export default function PagesVerticalViewer({
       duration: 0,
     })),
   );
-
-  const [isWindowFocused, setIsWindowFocused] = useState(true);
 
   const startTimeRef = useRef(Date.now());
   const containerRef = useRef<HTMLDivElement>(null);
@@ -363,22 +360,6 @@ export default function PagesVerticalViewer({
     stopIntervalTracking,
     getActiveDuration,
   ]);
-
-  // Add this effect near your other useEffect hooks
-  useEffect(() => {
-    if (!screenshotProtectionEnabled) return;
-
-    const handleFocus = () => setIsWindowFocused(true);
-    const handleBlur = () => setIsWindowFocused(false);
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [screenshotProtectionEnabled]);
 
   useEffect(() => {
     ensurePagesLoaded?.(pageNumber);
@@ -684,6 +665,24 @@ export default function PagesVerticalViewer({
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [containerHeight, setContainerHeight] = useState<number>(0);
 
+  // A deep link sets the active page, but the scroll container still starts
+  // at the top. Wait for preceding page images to take up their actual space.
+  const initialPage = useRef(pageNumber);
+  useEffect(() => {
+    const target = imageRefs.current[initialPage.current - 1];
+    if (!containerWidth || initialPage.current <= 1 || !target) return;
+    let cancelled = false;
+    const images = imageRefs.current.slice(0, initialPage.current);
+    Promise.allSettled(images.map((img) => img?.decode())).then(() => {
+      if (cancelled) return;
+      initialPage.current = 1;
+      target.scrollIntoView({ behavior: "instant", block: "start" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [containerWidth, pages]);
+
   // Add resize observer to track container width and height
   useEffect(() => {
     if (!containerRef.current) return;
@@ -735,7 +734,13 @@ export default function PagesVerticalViewer({
 
     const raf = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(raf);
-  }, [rotation, isFullscreen, isPseudoFullscreen, containerWidth, containerHeight]);
+  }, [
+    rotation,
+    isFullscreen,
+    isPseudoFullscreen,
+    containerWidth,
+    containerHeight,
+  ]);
 
   const handleZoomIn = () => {
     setScale((prev) => Math.min(prev + 0.25, 3)); // Max zoom 3x
@@ -790,7 +795,8 @@ export default function PagesVerticalViewer({
   // this overlay is the only way to rotate or exit and must stay regardless of
   // the viewport breakpoint — an iPhone rotated to landscape reports > 640px,
   // which flips `isMobile` to false and would otherwise strand the viewer.
-  const showFullscreenOverlay = isFullscreen && (isMobile || isPseudoFullscreen);
+  const showFullscreenOverlay =
+    isFullscreen && (isMobile || isPseudoFullscreen);
 
   return (
     <div
@@ -832,9 +838,6 @@ export default function PagesVerticalViewer({
                 // scroll compensation lands instantly instead of animating and
                 // drifting out from under the fingers.
                 !isPinching && "scroll-smooth",
-                !isWindowFocused &&
-                  screenshotProtectionEnabled &&
-                  "blur-xl transition-all duration-300",
               )}
               style={isMobile ? { touchAction: "pan-x pan-y" } : undefined}
               ref={containerRef}
@@ -1158,7 +1161,6 @@ export default function PagesVerticalViewer({
               />
             ) : null}
 
-            {screenshotProtectionEnabled ? <ScreenProtector /> : null}
             {confidentialViewEnabled ? (
               <ConfidentialViewOverlay
                 navbarAbove={!isPseudoFullscreen && rotation === 0}
