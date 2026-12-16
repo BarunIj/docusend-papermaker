@@ -68,6 +68,28 @@ uploads use `NEXT_PUBLIC_UPLOAD_TRANSPORT=s3` with an S3 or S3-compatible
 provider. Set `NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` to the storage hostname
 when configured.
 
+#### Protected downloads
+
+For links with downloads and screenshot protection or a watermark, generate
+a separate server secret with `openssl rand -hex 32`. Set `INTERNAL_API_KEY` on
+the app and annotation service. Keep it out of client variables and source control.
+Set `NEXTAUTH_URL` to the app's HTTPS origin (HTTP works on localhost). Set
+`NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` to the exact hostname of the signed
+file URLs, for example `files.example.com`. Use
+`NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST_US` for a second US hostname. Use the
+final HTTPS host directly, without a scheme, path, wildcard or redirect.
+
+Screenshot protection hides the viewer on focus loss and adds the viewer IP
+and UTC view time. Configure the trusted proxy to replace incoming forwarding
+headers. Browser controls deter copying but cannot prevent external capture.
+Protected PDFs and images download as stamped PDFs. Other file types retain
+their original format. Folder and room archives require the existing Trigger.dev
+worker and ZIP Lambda with PDF and image watermark support.
+
+After deploying, test a protected PDF and image and inspect the resulting PDFs
+for the stamp. Repeat with a folder download. A failed render should leave the
+download count unchanged. Run the local checks with `npm run verify:protection`.
+
 ### 4. Initialize the database
 
 ```shell
@@ -119,6 +141,44 @@ connection settings. Override `POSTGRES_USER`, `POSTGRES_PASSWORD`, and
 for the Compose-generated Prisma URLs. PostgreSQL applies these settings only
 when initializing a fresh volume. For an existing local volume, keep its
 original values or migrate its roles and database before switching.
+
+## NDA certificates and client uploads
+
+Run `npm exec -- prisma migrate deploy` before rolling out the app. Set a
+private `CLICKWRAP_SIGNING_KEY` on every server. Generate one with
+`openssl rand -hex 32`. Deployments without a dedicated key use
+`NEXTAUTH_SECRET`. Keep all signing keys in server-side secret storage.
+
+Enable **Require NDA before viewing** and select the agreement on a link.
+The server saves the acceptance and its PDF in the same database write as
+the visit. A change to the title or terms requires a fresh acceptance.
+Configure the trusted proxy to overwrite forwarding headers. Missing or
+invalid IPs appear as unavailable in the PDF and as null in its evidence.
+
+An authorized team member can download the PDF from Agreement Responses.
+Room members see only responses tied to their assigned rooms. Each PDF
+contains the exact UTF-8 terms in `acceptance.json` with an HMAC-SHA256
+signature. The download endpoint verifies the stored PDF bytes and record
+identifiers for new receipts. For older version 1 receipts it can verify
+only the attached evidence. These checks use a server secret and provide
+no public-key signature for a PDF reader to validate.
+
+When rotating keys, put the old key in `CLICKWRAP_PREVIOUS_KEYS` as a JSON
+array of strings and set the new active key. Include the old
+`NEXTAUTH_SECRET` if it signed existing receipts. Keep historical keys for
+as long as their receipts are needed. Test an old and a new download after
+rotation. HTTP 409 indicates that verification failed. Check the key history
+and restore damaged records from a trusted backup.
+
+For KYC, tax or onboarding uploads, enable the room's Request List, create
+an upload request for the client's email and share its request link. This
+requires an active email-verified room link and S3 storage. Confirm the
+upload appears against the assigned task with the intended client account.
+
+Run `npm run verify:nda` for the certificate and request-link tests. To test
+permissions and upload finalization, point the Prisma URLs at a migrated
+local PostgreSQL database ending in `_test` and run `npm run verify:nda:db`.
+This test uses fixture storage and authentication.
 
 ## Deployment configuration
 

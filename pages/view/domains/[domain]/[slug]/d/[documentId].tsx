@@ -268,7 +268,10 @@ export async function getStaticProps(context: GetStaticPropsContext) {
     const { type, file, ...versionWithoutTypeAndFile } =
       link.dataroomDocument.document.versions[0];
 
-    if (type === "notion") {
+    if (
+      type === "notion" &&
+      !(link.enableAgreement && link.agreement?.signingProvider === "CLICKWRAP")
+    ) {
       theme = new URL(file).searchParams.get("mode");
       const notionPageId = parsePageId(file, { uuid: false });
       if (!notionPageId) {

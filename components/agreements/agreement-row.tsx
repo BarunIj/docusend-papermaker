@@ -68,6 +68,8 @@ function AgreementRow({ agreement, onDelete, onEdit }: AgreementRowProps) {
   const isSigningAgreement =
     agreement.signingProvider === "DOCUMENSO" ||
     agreement.contentType === "SIGNING";
+  const hasCertificates =
+    isSigningAgreement || agreement.signingProvider === "CLICKWRAP";
   const hasSignedResponses = (agreement._count?.responses ?? 0) > 0;
   const disableEdit = isSigningAgreement && hasSignedResponses;
   const disabledEditReason =
@@ -78,7 +80,7 @@ function AgreementRow({ agreement, onDelete, onEdit }: AgreementRowProps) {
     loading: responsesLoading,
     error: responsesError,
   } = useAgreementResponses(
-    isExpanded && isSigningAgreement ? agreement.id : null,
+    isExpanded && hasCertificates ? agreement.id : null,
   );
 
   const handleDelete = async () => {
@@ -241,7 +243,7 @@ function AgreementRow({ agreement, onDelete, onEdit }: AgreementRowProps) {
                   ) : null}
                 </Tooltip>
               </TooltipProvider>
-              {isSigningAgreement ? (
+              {hasCertificates ? (
                 <DropdownMenuItem
                   onClick={() => setIsExpanded((prev) => !prev)}
                 >
@@ -267,7 +269,7 @@ function AgreementRow({ agreement, onDelete, onEdit }: AgreementRowProps) {
         </TableCell>
       </TableRow>
 
-      {isExpanded && isSigningAgreement ? (
+      {isExpanded && hasCertificates ? (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={4} className="bg-muted/20 p-0">
             <div className="px-4 py-3">

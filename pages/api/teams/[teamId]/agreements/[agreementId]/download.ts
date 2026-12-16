@@ -1,53 +1,36 @@
-import { marketingUrl, siteUrl } from "@/lib/site-url";
-import { NextApiRequest, NextApiResponse } from "next";
-
-import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { getServerSession } from "next-auth/next";
-
+import {
+  type PagesRouterTeamContext,
+  withTeamApi,
+} from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
 import { getFile } from "@/lib/files/get-file";
 import prisma from "@/lib/prisma";
-import { CustomUser } from "@/lib/types";
+import { agreementScope } from "@/lib/signing/response-access";
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+export default withTeamApi(downloadAgreement, {
+  requiredPermissions: ["links.read"],
+});
+
+async function downloadAgreement(ctx: PagesRouterTeamContext) {
+  const { req, res, teamId } = ctx;
+  res.setHeader("Cache-Control", "private, no-store");
   if (req.method === "POST") {
-    // POST /api/teams/:teamId/agreements/:agreementId/download
-    const session = await getServerSession(req, res, authOptions);
-    if (!session) {
-      res.status(401).end("Unauthorized");
-      return;
-    }
-
-    const userId = (session.user as CustomUser).id;
-    const { teamId, agreementId } = req.query as {
-      teamId: string;
-      agreementId: string;
-    };
-
-    if (!teamId || !agreementId) {
+    const { agreementId } = req.query;
+    if (typeof agreementId !== "string" || !agreementId) {
       return res.status(400).json("Missing required parameters");
     }
-
+    const { scoped, links, responses } = agreementScope(ctx);
     try {
-      // Check if user belongs to the team and get the agreement
       const team = await prisma.team.findUnique({
-        where: {
-          id: teamId,
-          users: {
-            some: {
-              userId,
-            },
-          },
-        },
+        where: { id: teamId },
         select: {
           id: true,
           name: true,
           agreements: {
             where: {
               id: agreementId,
+              ...(scoped && { links: { some: links } }),
               deletedAt: null, // Only allow downloading non-deleted agreements
             },
             select: {
@@ -64,8 +47,8 @@ export default async function handle(
               signingTemplateId: true,
               _count: {
                 select: {
-                  links: true,
-                  responses: true,
+                  links: { where: links },
+                  responses: { where: responses },
                 },
               },
             },
@@ -81,10 +64,11 @@ export default async function handle(
 
       // Check if the content is a DocuSend PaperMaker URL
       const isPapermarkUrl =
-        agreement.content.startsWith(`${marketingUrl}/view/`) ||
-        agreement.content.startsWith(`${siteUrl}/view/`) ||
-        agreement.content.includes("papermark.com/view/") ||
-        agreement.content.includes("www.papermark.com/view/");
+        agreement.contentType === "LINK" &&
+        (agreement.content.startsWith(`${marketingUrl}/view/`) ||
+          agreement.content.startsWith(`${siteUrl}/view/`) ||
+          agreement.content.includes("papermark.com/view/") ||
+          agreement.content.includes("www.papermark.com/view/"));
 
       let fileContent: string;
       let filename: string;
@@ -100,8 +84,13 @@ export default async function handle(
         const linkId = urlParts[1].split(/[/?#]/)[0]; // Get linkId, remove any query params or fragments
 
         // Fetch the link and its document
-        link = await prisma.link.findUnique({
-          where: { id: linkId },
+        link = await prisma.link.findFirst({
+          where: {
+            ...links,
+            id: linkId,
+            deletedAt: null,
+            document: { teamId },
+          },
           include: {
             document: {
               select: {
@@ -130,7 +119,9 @@ export default async function handle(
         if (!link || !link.document) {
           return res
             .status(404)
-            .json("Document not found for the provided DocuSend PaperMaker URL");
+            .json(
+              "Document not found for the provided DocuSend PaperMaker URL",
+            );
         }
 
         // Use the primary version if available, otherwise use the document file

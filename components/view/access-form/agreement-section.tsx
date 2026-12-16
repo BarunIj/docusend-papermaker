@@ -766,6 +766,48 @@ export default function AgreementSection({
     );
   }
 
+  if (signingProvider === "CLICKWRAP" && agreementId) {
+    return (
+      <div className="space-y-3 pt-2">
+        <h2 className="text-sm font-semibold">{agreementName}</h2>
+        <div
+          tabIndex={0}
+          aria-label="NDA terms"
+          className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-md border p-3 text-sm"
+          style={{ borderColor: theme.controlBorderColor }}
+        >
+          {agreementContent}
+        </div>
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="clickwrap-assent"
+            checked={isChecked}
+            onCheckedChange={(checked) =>
+              setData((current) => ({
+                ...current,
+                hasConfirmedAgreement: checked === true,
+                clickwrapTerms:
+                  checked === true
+                    ? {
+                        id: agreementId,
+                        name: agreementName,
+                        content: agreementContent,
+                      }
+                    : undefined,
+              }))
+            }
+          />
+          <label htmlFor="clickwrap-assent" className="text-sm">
+            I agree to these terms and sign with the name and email above.
+          </label>
+        </div>
+        <p className="text-xs" style={{ color: theme.subtleTextColor }}>
+          The certificate records your acceptance time and IP address.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex items-start space-x-2 pt-5">
       <Checkbox
@@ -796,7 +838,10 @@ export default function AgreementSection({
         ) : (
           <>
             <span className="cursor-pointer" onClick={toggleAgreement}>
-              {t("agreement.fallbackPrefix", "I have reviewed and agree to the terms of this")}{" "}
+              {t(
+                "agreement.fallbackPrefix",
+                "I have reviewed and agree to the terms of this",
+              )}{" "}
             </span>
             <a
               href={`${agreementContent}`}

@@ -60,11 +60,13 @@ export type DEFAULT_DATAROOM_DOCUMENT_VIEW_TYPE = {
   sheetData?: SheetData[] | null;
   htmlContent?: string | null;
   notionData?: {
+    rootNotionPageId: string | null;
     recordMap: ExtendedRecordMap | null;
-    theme: NotionTheme | null | undefined;
+    theme: NotionTheme | null;
   };
   fileType?: string;
   ipAddress?: string;
+  forensicStamp?: string;
   useAdvancedExcelViewer?: boolean;
   isPreview?: boolean;
   canDownload?: boolean;
@@ -217,6 +219,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           verificationToken,
@@ -266,6 +269,7 @@ export default function DataroomDocumentView({
           fileType,
           isPreview,
           ipAddress,
+          forensicStamp,
           useAdvancedExcelViewer,
           canDownload,
           viewerEmail,
@@ -466,7 +470,7 @@ export default function DataroomDocumentView({
             link={link}
             document={link.dataroomDocument.document as TViewDocumentData}
             viewData={viewData}
-            notionData={notionData}
+            notionData={viewData.notionData ?? notionData}
             brand={brand}
             showPoweredByBanner={false}
             showAccountCreationSlide={false}

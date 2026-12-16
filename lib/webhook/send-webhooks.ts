@@ -66,7 +66,7 @@ export const sendWebhooks = async ({
 };
 
 // Publish webhook event to QStash
-const publishWebhookEventToQStash = async ({
+export const publishWebhookEventToQStash = async ({
   webhook,
   payload,
 }: {
@@ -86,6 +86,9 @@ const publishWebhookEventToQStash = async ({
     const response = await qstash.publishJSON({
       url: webhook.url,
       body: payload,
+      ...(payload.event === "lead.hot" && {
+        deduplicationId: `${payload.id}-${webhook.pId}`,
+      }),
       headers: {
         "X-Papermark-Signature": signature,
         "Upstash-Hide-Headers": "true",
