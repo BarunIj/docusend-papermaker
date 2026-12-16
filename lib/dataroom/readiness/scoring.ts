@@ -98,6 +98,7 @@ export type ReadinessResult = {
   status: ReadinessStatus;
   evidence: ReadinessDocument[];
   staleConfirmation: boolean;
+  localMatchScore?: number;
 };
 
 const DIACRITICS = new RegExp("\\p{M}+", "gu");
