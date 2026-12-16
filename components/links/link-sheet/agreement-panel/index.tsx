@@ -1,4 +1,3 @@
-import { marketingUrl, siteUrl } from "@/lib/site-url";
 import {
   Dispatch,
   FormEvent,
@@ -31,6 +30,7 @@ import {
   SIGNING_TEMPLATE_PDF_CONTENT_TYPE,
   getSigningTemplateTooLargeMessage,
 } from "@/lib/signing/template-upload";
+import { marketingUrl, siteUrl } from "@/lib/site-url";
 import { getSupportedContentType } from "@/lib/utils/get-content-type";
 
 import SigningTemplateAuthoring from "@/components/agreements/signing-template-authoring";
@@ -82,7 +82,7 @@ const initialData = {
   name: "",
   link: "",
   textContent: "",
-  contentType: "SIGNING",
+  contentType: "CLICKWRAP",
   requireName: true,
 };
 
@@ -177,11 +177,17 @@ export default function AgreementSheet({
 
   useEffect(() => {
     if (editAgreement) {
-      const contentType = editAgreement.contentType || "SIGNING";
+      const contentType =
+        editAgreement.signingProvider === "CLICKWRAP"
+          ? "CLICKWRAP"
+          : editAgreement.contentType || "SIGNING";
       setData({
         name: editAgreement.name || "",
         link: contentType === "LINK" ? editAgreement.content || "" : "",
-        textContent: contentType === "TEXT" ? editAgreement.content || "" : "",
+        textContent:
+          contentType === "TEXT" || contentType === "CLICKWRAP"
+            ? editAgreement.content || ""
+            : "",
         contentType,
         requireName: editAgreement.requireName ?? true,
       });
@@ -741,8 +747,16 @@ export default function AgreementSheet({
       }
     }
 
-    if (data.contentType === "TEXT" && !data.textContent.trim()) {
+    if (
+      (data.contentType === "TEXT" || data.contentType === "CLICKWRAP") &&
+      !data.textContent.trim()
+    ) {
       toast.error("Please enter agreement text content");
+      return;
+    }
+
+    if (!data.name.trim()) {
+      toast.error("Enter an agreement name.");
       return;
     }
 
@@ -778,7 +792,10 @@ export default function AgreementSheet({
 
         if (data.contentType === "LINK") {
           updateBody.content = data.link;
-        } else if (data.contentType === "TEXT") {
+        } else if (
+          data.contentType === "TEXT" ||
+          data.contentType === "CLICKWRAP"
+        ) {
           updateBody.content = data.textContent;
         }
 
@@ -817,7 +834,7 @@ export default function AgreementSheet({
           content:
             data.contentType === "LINK"
               ? data.link
-              : data.contentType === "TEXT"
+              : data.contentType === "TEXT" || data.contentType === "CLICKWRAP"
                 ? data.textContent
                 : undefined,
           requireName: data.requireName,
@@ -1027,19 +1044,21 @@ export default function AgreementSheet({
                   />
                 </div>
 
-                <div>
-                  <LinkItem
-                    title="Require viewer's name"
-                    enabled={data.requireName}
-                    action={() =>
-                      setData((prev) => ({
-                        ...prev,
-                        requireName: !prev.requireName,
-                      }))
-                    }
-                    isAllowed={!isOnlyView}
-                  />
-                </div>
+                {data.contentType !== "CLICKWRAP" && (
+                  <div>
+                    <LinkItem
+                      title="Require viewer's name"
+                      enabled={data.requireName}
+                      action={() =>
+                        setData((prev) => ({
+                          ...prev,
+                          requireName: !prev.requireName,
+                        }))
+                      }
+                      isAllowed={!isOnlyView}
+                    />
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   <div className="w-full space-y-2">
@@ -1055,6 +1074,12 @@ export default function AgreementSheet({
                       disabled={isOnlyView || isEditing}
                       className="flex flex-col space-y-2"
                     >
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="CLICKWRAP" id="clickwrap-type" />
+                        <Label htmlFor="clickwrap-type">
+                          NDA clickwrap certificate
+                        </Label>
+                      </div>
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="SIGNING" id="signing-type" />
                         <Label htmlFor="signing-type">
@@ -1176,7 +1201,8 @@ export default function AgreementSheet({
                     </div>
                   ) : null}
 
-                  {data.contentType === "TEXT" ? (
+                  {data.contentType === "TEXT" ||
+                  data.contentType === "CLICKWRAP" ? (
                     <div className="w-full space-y-2">
                       <Label htmlFor="textContent">Agreement Text</Label>
                       <Textarea
@@ -1237,7 +1263,8 @@ export default function AgreementSheet({
                         (data.contentType === "LINK" &&
                           !isUrlValid &&
                           data.link.trim() !== "") ||
-                        (data.contentType === "TEXT" &&
+                        ((data.contentType === "TEXT" ||
+                          data.contentType === "CLICKWRAP") &&
                           !data.textContent.trim()) ||
                         (!isEditing &&
                           data.contentType === "SIGNING" &&

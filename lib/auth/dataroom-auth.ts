@@ -8,6 +8,7 @@ import crypto from "crypto";
 import { z } from "zod";
 
 import { redis } from "@/lib/redis";
+import { checkLinkClickwrapAccess } from "@/lib/signing/clickwrap-access";
 
 import { LOCALHOST_IP } from "../utils/geo";
 import { getIpAddress } from "../utils/ip";
@@ -77,9 +78,7 @@ function getFingerprintFromPagesRequest(req: NextApiRequest): string {
     const v = req.headers[name];
     return (Array.isArray(v) ? v[0] : v) ?? null;
   };
-  return generateSessionFingerprint(
-    collectFingerprintHeaders({ get: header }),
-  );
+  return generateSessionFingerprint(collectFingerprintHeaders({ get: header }));
 }
 
 // Define the Zod schema for session data
@@ -180,6 +179,9 @@ async function verifyDataroomSession(
       return null;
     }
 
+    if (!(await checkLinkClickwrapAccess(linkId, sessionData.viewId)))
+      return null;
+
     return sessionData;
   } catch (error) {
     await redis.del(`dataroom_session:${sessionToken}`);
@@ -248,6 +250,9 @@ export async function getDataroomSessionByLinkIdInPagesRouter(
       await redis.del(`dataroom_session:${sessionToken}`);
       return null;
     }
+
+    if (!(await checkLinkClickwrapAccess(linkId, sessionData.viewId)))
+      return null;
 
     return sessionData;
   } catch (error) {

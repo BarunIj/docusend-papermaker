@@ -1,70 +1,39 @@
-import { NextApiRequest, NextApiResponse } from "next";
-
-import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { waitUntil } from "@vercel/functions";
-import { getServerSession } from "next-auth/next";
 
 import { TeamError, errorhandler } from "@/lib/errorHandler";
 import { getFile } from "@/lib/files/get-file";
 import prisma from "@/lib/prisma";
 import { getAgreementResponseSignedState } from "@/lib/signing/agreements";
+import { verifyStoredCertificate } from "@/lib/signing/clickwrap-integrity";
 import { getEnvelopeSignedDownloadUrl } from "@/lib/signing/envelopes";
 import { mirrorSignedAgreementToStorage } from "@/lib/signing/mirror";
+import { withAgreementResponses } from "@/lib/signing/response-access";
 import { buildContentDisposition } from "@/lib/utils";
-import { CustomUser } from "@/lib/types";
 
 // `waitUntil` requires response streaming to be enabled on Pages API routes.
 export const config = {
   supportsResponseStreaming: true,
 };
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
-  if (req.method !== "GET") {
-    res.setHeader("Allow", ["GET"]);
-    return res.status(405).end(`Method ${req.method} Not Allowed`);
+export default withAgreementResponses(async ({ req, res, where }) => {
+  const { responseId } = req.query;
+  if (typeof responseId !== "string" || !responseId) {
+    return res.status(400).json({ error: "Missing response ID" });
   }
-
-  const session = await getServerSession(req, res, authOptions);
-  if (!session) {
-    return res.status(401).end("Unauthorized");
-  }
-
-  const userId = (session.user as CustomUser).id;
-  const { teamId, agreementId, responseId } = req.query as {
-    teamId: string;
-    agreementId: string;
-    responseId: string;
-  };
-
-  if (!teamId || !agreementId || !responseId) {
-    return res.status(400).json({ error: "Missing required parameters" });
-  }
-
   try {
     const agreementResponse = await prisma.agreementResponse.findFirst({
-      where: {
-        id: responseId,
-        agreementId,
-        agreement: {
-          teamId,
-          team: {
-            users: {
-              some: {
-                userId,
-              },
-            },
-          },
-        },
-      },
+      where: { ...where, id: responseId },
       select: {
         id: true,
         signingStatus: true,
         signingExternalId: true,
         signingEnvelopeId: true,
         signingDocumentId: true,
+        agreementId: true,
+        linkId: true,
+        clickwrapRevision: true,
+        clickwrapCertificate: true,
+        clickwrapCertificateMac: true,
         signedFileKey: true,
         signedFileName: true,
         signedFileStorageType: true,
@@ -83,7 +52,7 @@ export default async function handle(
     });
 
     if (!agreementResponse) {
-      throw new TeamError("Signed agreement was not found.");
+      return res.status(404).json({ error: "Signed agreement was not found." });
     }
 
     if (!getAgreementResponseSignedState(agreementResponse.signingStatus)) {
@@ -96,6 +65,24 @@ export default async function handle(
       viewerEmail: agreementResponse.view?.viewerEmail,
     });
 
+    if (agreementResponse.clickwrapCertificate) {
+      if (!(await verifyStoredCertificate(agreementResponse))) {
+        return res.status(409).json({
+          error:
+            "Could not verify this NDA certificate. Check the signing keys and stored record.",
+        });
+      }
+      const filename = agreementResponse.signedFileName ?? fallbackName;
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        buildContentDisposition(filename, filename),
+      );
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.send(Buffer.from(agreementResponse.clickwrapCertificate));
+    }
+
     // Fast path: serve the webhook-mirrored PDF straight from our own storage, with zero Documenso traffic.
     if (
       agreementResponse.signedFileKey &&
@@ -106,10 +93,7 @@ export default async function handle(
         type: agreementResponse.signedFileStorageType,
         data: agreementResponse.signedFileKey,
         isDownload: true,
-        responseContentDisposition: buildContentDisposition(
-          filename,
-          filename,
-        ),
+        responseContentDisposition: buildContentDisposition(filename, filename),
       });
       return res.redirect(302, url);
     }
@@ -141,7 +125,7 @@ export default async function handle(
   } catch (error) {
     return errorhandler(error, res);
   }
-}
+});
 
 const sanitizeSegment = (value: string, max: number) =>
   value
