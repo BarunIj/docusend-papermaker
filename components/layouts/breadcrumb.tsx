@@ -153,6 +153,8 @@ const SingleDataroomBreadcrumb = ({ path }: { path: string }) => {
     switch (path) {
       case "/datarooms/[id]/documents":
         return "Documents";
+      case "/datarooms/[id]/readiness":
+        return "Readiness";
       case "/datarooms/[id]/settings":
         return "Settings";
       case "/datarooms/[id]/branding":

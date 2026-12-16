@@ -11,6 +11,7 @@ import {
   BarChart3Icon,
   BrushIcon,
   ChevronDownIcon,
+  ClipboardCheckIcon,
   CogIcon,
   ContactIcon,
   HouseIcon,
@@ -283,6 +284,15 @@ export function MobileDataroomMoreMenu({
                   Q&A
                 </Link>
               )}
+
+              <Link
+                href={`${base}/readiness`}
+                onClick={onClose}
+                className={rowClass(router.pathname.includes("/readiness"))}
+              >
+                <ClipboardCheckIcon className="h-5 w-5" />
+                Readiness
+              </Link>
 
               {isRequestListFeatureEnabled && dataroom?.requestListEnabled ? (
                 <Link

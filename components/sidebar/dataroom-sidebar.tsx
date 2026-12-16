@@ -13,6 +13,7 @@ import {
   BrushIcon,
   ChevronLeftIcon,
   ChevronRight,
+  ClipboardCheckIcon,
   CogIcon,
   DownloadIcon,
   FolderIcon,
@@ -178,6 +179,12 @@ export function DataroomSidebarContent() {
       href: `/datarooms/${dataroomId}/documents`,
       icon: FolderIcon,
       segment: "documents",
+    },
+    {
+      title: "Readiness",
+      href: `/datarooms/${dataroomId}/readiness`,
+      icon: ClipboardCheckIcon,
+      segment: "readiness",
     },
     {
       title: "Permissions",

@@ -36,6 +36,7 @@ const routeHandlers = {
           },
         },
       },
+      omit: { category: true, priority: true },
       include: {
         messages: {
           orderBy: {

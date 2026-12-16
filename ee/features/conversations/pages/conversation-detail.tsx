@@ -26,6 +26,7 @@ import { useDataroom } from "@/lib/swr/use-dataroom";
 import { CustomUser } from "@/lib/types";
 import { fetcher } from "@/lib/utils";
 
+import { DiligenceDraftPanel } from "@/components/datarooms/diligence-draft";
 import AppLayout from "@/components/layouts/app";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -64,6 +65,9 @@ interface Message {
 
 interface Conversation {
   id: string;
+  origin: string;
+  visibilityMode: string;
+  isEnabled: boolean;
   title: string | null;
   createdAt: string;
   updatedAt: string;
@@ -86,6 +90,7 @@ interface ConversationSummary {
   updatedAt: string;
   viewerId: string | null;
   viewerEmail?: string;
+  category?: string | null;
   documentPageNumber: number | null;
   documentVersionNumber: number | null;
   unreadCount: number;
@@ -190,6 +195,9 @@ export default function ConversationDetailPage() {
       },
     },
   );
+  const latestQuestion = conversation?.messages.findLast(
+    (message) => message.viewerId !== null,
+  );
 
   // SWR hook for fetching all conversations
   const { data: conversations = [], isLoading: isLoadingConversations } =
@@ -234,6 +242,7 @@ export default function ConversationDetailPage() {
     // Search in conversation titles and last messages
     return (
       conversation.title?.toLowerCase().includes(query) ||
+      conversation.category?.toLowerCase().includes(query) ||
       conversation.lastMessage?.content.toLowerCase().includes(query) ||
       conversation.dataroomDocument?.document.name.toLowerCase().includes(query)
     );
@@ -609,6 +618,17 @@ export default function ConversationDetailPage() {
                               onSelect={handleMessageSelect}
                             />
                           ))}
+                          {conversation.id === conversationId &&
+                            conversation.origin === "visitor" &&
+                            conversation.visibilityMode === "PRIVATE" &&
+                            conversation.isEnabled &&
+                            latestQuestion && (
+                              <DiligenceDraftPanel
+                                key={`${conversation.id}:${latestQuestion.id}`}
+                                endpoint={`/api/teams/${teamId}/datarooms/${dataroomId}/conversations/${conversation.id}/diligence-draft`}
+                                questionId={latestQuestion.id}
+                              />
+                            )}
                         </div>
                       </ScrollArea>
 

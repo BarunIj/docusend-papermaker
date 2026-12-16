@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { createVideoTracker } from "@/lib/tracking/video-tracking";
 import { cn } from "@/lib/utils";
 
-import { ScreenProtector } from "../ScreenProtection";
 import Nav, { TNavData } from "../nav";
 import { MediaPlayer } from "./video-player";
 
@@ -117,8 +116,9 @@ export default function VideoViewer({
             mediaSrc={file}
             onError={handleVideoError}
             preventDownload={!allowDownload}
+            protectPlayback={screenshotProtectionEnabled}
           />
-          {screenshotProtectionEnabled && <ScreenProtector />}
+
           {confidentialViewEnabled ? <ConfidentialViewOverlay /> : null}
         </div>
       </div>

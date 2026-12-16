@@ -1,6 +1,6 @@
-import { marketingUrl } from "@/lib/site-url";
 import { z } from "zod";
 
+import { marketingUrl } from "@/lib/site-url";
 import { WEBHOOK_TRIGGERS } from "@/lib/webhook/constants";
 
 export const createWebhookSchema = z.object({
@@ -137,11 +137,51 @@ export const linkViewedWebhookSchema = z.object({
   }),
 });
 
+const points = z.number().int().min(0).max(100);
+
+export const leadHotWebhookSchema = baseEventSchema.extend({
+  event: z.literal("lead.hot"),
+  data: z.object({
+    view: viewEventSchema.pick({
+      viewedAt: true,
+      viewId: true,
+      email: true,
+      emailVerified: true,
+    }),
+    link: z.object({
+      id: z.string(),
+      teamId: z.string(),
+      documentId: z.string(),
+      dataroomId: z.string().nullable(),
+    }),
+    documentName: z.string(),
+    intent: z.object({
+      score: points,
+      tier: z.enum(["hot", "on_fire"]),
+      label: z.string(),
+      signals: z.array(z.string()),
+      threshold: points.min(1),
+      isHotLead: z.literal(true),
+      breakdown: z.object({
+        dwellPoints: points,
+        completionPoints: points,
+        highIntentPagePoints: points,
+        repeatVisitPoints: points,
+        downloadPoints: points,
+        verifiedEmailPoints: points,
+      }),
+    }),
+    topPages: z.array(z.number().int().positive()).max(3),
+    followUpDraft: z.object({ subject: z.string(), body: z.string() }),
+  }),
+});
+
 export const webhookPayloadSchema = z.discriminatedUnion("event", [
   linkCreatedWebhookSchema,
   documentCreatedWebhookSchema,
   dataroomCreatedWebhookSchema,
   linkViewedWebhookSchema,
+  leadHotWebhookSchema,
 ]);
 
 export type WebhookPayload = z.infer<typeof webhookPayloadSchema>;

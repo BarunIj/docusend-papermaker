@@ -47,6 +47,8 @@ model Dataroom {
   taskLists          TaskList[]
   tasks              Task[]
 
+  readiness DataroomReadiness?
+
   // notification settings
   enableChangeNotifications              Boolean @default(false)
   enableVisitorUploadChangeNotifications Boolean @default(false)
@@ -92,6 +94,14 @@ model Dataroom {
 
   @@index([teamId])
   @@index([brandId])
+}
+
+model DataroomReadiness {
+  dataroomId String   @id
+  dataroom   Dataroom @relation(fields: [dataroomId], references: [id], onDelete: Cascade)
+  checklist  Json
+  revision   Int      @default(1)
+  updatedAt  DateTime @updatedAt
 }
 
 // =============================================================================

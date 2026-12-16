@@ -22,6 +22,9 @@ export async function recordBuyerReading(
     ua?: string;
     bot?: boolean;
   },
+  verifiedRoom?: Awaited<
+    ReturnType<typeof getDataroomSessionByLinkIdInPagesRouter>
+  >,
 ) {
   const pageNumber = Number(event.pageNumber);
   const versionNumber = event.versionNumber ?? 1;
@@ -43,13 +46,13 @@ export async function recordBuyerReading(
   }
 
   try {
-    const session = await getDataroomSessionByLinkIdInPagesRouter(
-      request,
-      event.linkId,
-    );
+    const session =
+      verifiedRoom ??
+      (await getDataroomSessionByLinkIdInPagesRouter(request, event.linkId));
     if (
       !session?.verified ||
       !session.viewerId ||
+      session.linkId !== event.linkId ||
       (event.dataroomId && event.dataroomId !== session.dataroomId)
     ) {
       return;

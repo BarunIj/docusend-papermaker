@@ -1,6 +1,7 @@
-export function getIpAddress(headers: {
-  [key: string]: string | string[] | undefined;
-}): string {
+export function getIpAddress(
+  headers: { [key: string]: string | string[] | undefined },
+  fallback = "127.0.0.1",
+): string {
   // Check x-forwarded-for header (most common for proxied requests)
   const forwardedFor = headers["x-forwarded-for"];
   if (typeof forwardedFor === "string") {
@@ -23,6 +24,5 @@ export function getIpAddress(headers: {
     if (ip) return ip;
   }
 
-  // Fallback to localhost
-  return "127.0.0.1";
+  return fallback;
 }

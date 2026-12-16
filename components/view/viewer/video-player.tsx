@@ -14,6 +14,7 @@ interface MediaPlayerProps {
   controls?: boolean;
   className?: string;
   preventDownload?: boolean;
+  protectPlayback?: boolean;
 }
 
 export const MediaPlayer = memo(
@@ -25,6 +26,7 @@ export const MediaPlayer = memo(
         controls = true,
         className = "",
         preventDownload = true,
+        protectPlayback = false,
       },
       ref,
     ) => {
@@ -56,8 +58,13 @@ export const MediaPlayer = memo(
           playsInline
           controls={controls}
           controlsList={
-            preventDownload ? "nodownload noremoteplayback" : undefined
+            cn(
+              preventDownload && "nodownload noremoteplayback",
+              protectPlayback && "nofullscreen",
+            ) || undefined
           }
+          disablePictureInPicture={protectPlayback}
+          disableRemotePlayback={protectPlayback}
           onContextMenu={
             preventDownload ? (e) => e.preventDefault() : undefined
           }

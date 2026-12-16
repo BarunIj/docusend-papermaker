@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import { recordBuyerReading } from "@/lib/buyer-engagement/record-reading";
 import { newId } from "@/lib/id-helper";
+import { verifyTrackedView } from "@/lib/intent/verify-view";
 import { publishPageView } from "@/lib/tinybird";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import { Geo } from "@/lib/types";
 import { capitalize, getDomainWithoutWWW, log } from "@/lib/utils";
 import { LOCALHOST_GEO_DATA, getGeoData } from "@/lib/utils/geo";
@@ -18,8 +20,8 @@ const bodyValidation = z.object({
   dataroomId: z.string().nullable().optional(),
   versionNumber: z.number().int().optional(),
   time: z.number().int(),
-  duration: z.number().int(),
-  pageNumber: z.string(),
+  duration: z.number().int().min(0).max(86_400_000),
+  pageNumber: z.string().regex(/^[1-9]\d{0,8}$/),
   country: z.string().optional(),
   city: z.string().optional(),
   region: z.string().optional(),
@@ -65,7 +67,7 @@ export default async function handle(
     duration,
     pageNumber,
     versionNumber,
-  } = req.body as {
+  } = (req.body ?? {}) as {
     linkId: string;
     documentId: string;
     viewId: string;
@@ -88,7 +90,7 @@ export default async function handle(
     versionNumber: versionNumber || 1,
     time,
     duration,
-    pageNumber: pageNumber.toString(),
+    pageNumber: typeof pageNumber === "number" ? String(pageNumber) : undefined,
     country: geo?.country || "Unknown",
     city: geo?.city || "Unknown",
     region: geo?.region || "Unknown",
@@ -118,10 +120,21 @@ export default async function handle(
   }
 
   try {
+    const session = await verifyTrackedView(req, {
+      linkId,
+      documentId,
+      viewId,
+      dataroomId,
+    });
+    if (!session) {
+      return res.status(403).json({ error: "Invalid viewer session" });
+    }
+    result.data.dataroomId = session.dataroomId;
     await Promise.all([
       publishPageView(result.data),
-      recordBuyerReading(req, result.data),
+      session.room && recordBuyerReading(req, result.data, session.room),
     ]);
+    if (!ua.isBot && duration > 0) scheduleHotLeadCheck(viewId);
 
     res.status(200).json({ message: "View recorded" });
   } catch (error) {

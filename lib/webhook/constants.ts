@@ -13,6 +13,7 @@ export const DOCUMENT_LEVEL_WEBHOOK_TRIGGERS = [
 export const LINK_LEVEL_WEBHOOK_TRIGGERS = [
   "link.viewed",
   "link.downloaded",
+  "lead.hot",
 ] as const;
 
 export const WEBHOOK_TRIGGERS = [
@@ -27,6 +28,7 @@ export const WEBHOOK_TRIGGER_DESCRIPTIONS = {
   "link.deleted": "Link deleted",
   "link.viewed": "Link viewed",
   "link.downloaded": "Link downloaded",
+  "lead.hot": "Hot lead detected",
   "document.created": "Document created",
   "document.updated": "Document updated",
   "document.deleted": "Document deleted",
