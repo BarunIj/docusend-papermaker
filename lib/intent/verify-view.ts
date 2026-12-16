@@ -1,6 +1,6 @@
 import type { NextApiRequest } from "next";
 
-import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
+import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import prisma from "@/lib/prisma";
 
@@ -19,30 +19,29 @@ export async function verifyTrackedView(
   if (!linkId || !documentId || !viewId) return false;
   if (!dataroomId) {
     const session = await verifyLinkSessionInPagesRouter(req, linkId);
-    return (
+    if (
       session?.linkType === "DOCUMENT_LINK" &&
       session.viewId === viewId &&
       session.documentId === documentId
-    );
+    )
+      return { dataroomId: null };
   }
 
-  const room = await verifyDataroomSessionInPagesRouter(
-    req,
-    linkId,
-    dataroomId,
-  );
-  if (!room) return false;
+  // Some viewers omit the room ID on unload. Resolve it from the session
+  // and still require the document visit to belong to that exact room visit.
+  const room = await getDataroomSessionByLinkIdInPagesRouter(req, linkId);
+  if (!room || (dataroomId && room.dataroomId !== dataroomId)) return false;
   const visit = await prisma.view.findFirst({
     where: {
       id: viewId,
       linkId,
       documentId,
-      dataroomId,
+      dataroomId: room.dataroomId,
       dataroomViewId: room.viewId,
       viewType: "DOCUMENT_VIEW",
       isArchived: false,
     },
     select: { id: true },
   });
-  return Boolean(visit);
+  return visit ? { dataroomId: room.dataroomId } : false;
 }

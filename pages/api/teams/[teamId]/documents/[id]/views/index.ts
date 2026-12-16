@@ -246,7 +246,9 @@ export default withTeamApi(
 
         // filter the last 20 views for free plan
         const limitedViews =
-          team.plan === "free" && offset >= LIMITS.views ? [] : views;
+          team.plan === "free"
+            ? views.slice(0, Math.max(0, LIMITS.views - offset))
+            : views;
 
         const [counts, videoEvents] = await Promise.all([
           visitCounts(

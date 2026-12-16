@@ -119,16 +119,16 @@ export default async function handle(
   }
 
   try {
-    if (
-      !(await verifyTrackedView(req, {
-        linkId,
-        documentId,
-        viewId,
-        dataroomId,
-      }))
-    ) {
+    const session = await verifyTrackedView(req, {
+      linkId,
+      documentId,
+      viewId,
+      dataroomId,
+    });
+    if (!session) {
       return res.status(403).json({ error: "Invalid viewer session" });
     }
+    result.data.dataroomId = session.dataroomId;
     await publishPageView(result.data);
     if (!ua.isBot && duration > 0) scheduleHotLeadCheck(viewId);
 

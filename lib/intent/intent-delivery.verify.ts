@@ -243,6 +243,20 @@ test("recorded visits, permissions, one signed crossing and partial retries", as
   assert.equal(await dispatchHotLeadAlert(next.id), 0);
   assert.equal(deliveries.length, 4);
 
+  // Large requests and page boundaries must respect the same 20-visit limit.
+  await db.team.update({ where: { id: teamId }, data: { plan: "free" } });
+  await db.view.createMany({ data: Array.from({ length: 22 }, () => values) });
+  const firstPage = await visitors({ teamId, id: documentId, limit: "100" });
+  assert.equal(firstPage.data.viewsWithDuration.length, 20);
+  const boundary = await visitors({
+    teamId,
+    id: documentId,
+    page: "2",
+    limit: "15",
+  });
+  assert.equal(boundary.data.viewsWithDuration.length, 5);
+  await db.team.update({ where: { id: teamId }, data: { plan: "business" } });
+
   const room = await db.dataroom.create({
     data: {
       teamId,

@@ -17,6 +17,7 @@ let membership = {
   team: { id: "t", plan: "business" },
 };
 let published = 0;
+let publishedRoom: string | null = null;
 const scheduled: string[] = [];
 const ids = { linkId: "link", documentId: "doc", viewId: "visit" };
 const db = {
@@ -63,7 +64,8 @@ stub("@/lib/auth/dataroom-auth", {
       : null,
 });
 stub("@/lib/tinybird", {
-  publishPageView: async () => {
+  publishPageView: async (event: { dataroomId: string | null }) => {
+    publishedRoom = event.dataroomId;
     published++;
   },
   recordVideoView: async () => {
@@ -213,6 +215,18 @@ test("only session-bound page and countable video events schedule checks", async
       .statusCode,
     200,
   );
+  // The default PDF viewer can omit the room ID on unload.
+  const roomEvent = { ...input, viewId: "roomVisit" };
+  assert.equal((await request(page, roomEvent)).statusCode, 200);
+  assert.equal(publishedRoom, "room");
+  assert.equal(
+    (await request(page, { ...roomEvent, dataroomId: "another" })).statusCode,
+    403,
+  );
+  assert.equal(
+    (await request(page, roomEvent, "POST", "doc", "")).statusCode,
+    403,
+  );
   const event = {
     ...ids,
     timestamp: new Date().toISOString(),
@@ -231,8 +245,8 @@ test("only session-bound page and countable video events schedule checks", async
     200,
   );
   assert.equal((await request(video, event)).statusCode, 200);
-  assert.deepEqual(scheduled, ["visit", "roomVisit", "visit"]);
-  assert.equal(published, 4);
+  assert.deepEqual(scheduled, ["visit", "roomVisit", "roomVisit", "visit"]);
+  assert.equal(published, 5);
 });
 
 test("only ready downloads schedule alerts for the matching document visit", async (t) => {
