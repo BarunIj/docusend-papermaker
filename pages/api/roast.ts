@@ -9,6 +9,7 @@ import { ratelimit } from "@/lib/redis";
 import {
   JPEG_PREFIX,
   MAX_PAGES,
+  MAX_PREVIEW_EDGE,
   MAX_PREVIEW_LENGTH,
   documentKind,
   reviewFor,
@@ -23,6 +24,30 @@ export const config = {
 const ipLimit = ratelimit(3, "1 h");
 const dailyLimit = ratelimit(100, "1 d");
 
+// Check the JPEG frame and start of scan without allocating decoded pixels.
+// The browser produces one baseline or progressive frame per preview.
+function hasPreviewFrame(bytes: Buffer) {
+  let offset = 2;
+  let hasFrame = false;
+  while (offset + 4 < bytes.length && bytes[offset] === 0xff) {
+    const marker = bytes[offset + 1];
+    const length = bytes.readUInt16BE(offset + 2);
+    if (length < 2 || offset + 2 + length > bytes.length - 2) return false;
+    if (marker === 0xc0 || marker === 0xc2) {
+      if (hasFrame || length < 11) return false;
+      const height = bytes.readUInt16BE(offset + 5);
+      const width = bytes.readUInt16BE(offset + 7);
+      if (!width || !height || Math.max(width, height) > MAX_PREVIEW_EDGE)
+        return false;
+      hasFrame = true;
+    }
+    offset += 2 + length;
+    if (marker === 0xda)
+      return hasFrame && length >= 8 && offset < bytes.length - 2;
+  }
+  return false;
+}
+
 // Pass only inline bytes to the model. Never resolve a caller-supplied URL.
 const preview = z
   .string()
@@ -33,7 +58,8 @@ const preview = z
     const bytes = Buffer.from(base64, "base64");
     if (
       bytes.toString("base64") !== base64 ||
-      bytes.readUInt16BE(bytes.length - 2) !== 0xffd9
+      bytes.readUInt16BE(bytes.length - 2) !== 0xffd9 ||
+      !hasPreviewFrame(bytes)
     ) {
       return null;
     }

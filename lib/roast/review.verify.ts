@@ -65,7 +65,18 @@ test("public API validates requests and responses and fails closed on quota erro
   process.env.UPSTASH_REDIS_REST_LOCKER_TOKEN = "test";
   process.env.OPENAI_API_KEY = "test";
   const { default: handle } = await import("../../pages/api/roast");
-  const image =
+  const { Pixmap, ColorSpace } = await import("mupdf");
+  function jpeg(width: number) {
+    const pixmap = new Pixmap(ColorSpace.DeviceRGB, [0, 0, width, 8], false);
+    try {
+      pixmap.clear(255);
+      return JPEG_PREFIX + Buffer.from(pixmap.asJPEG(85)).toString("base64");
+    } finally {
+      pixmap.destroy();
+    }
+  }
+  const image = jpeg(16);
+  const corrupt =
     JPEG_PREFIX +
     Buffer.from([255, 216, 255, 224, 255, 217]).toString("base64");
   const valid = { kind: "proposal", pages: [image, image] };
@@ -150,6 +161,8 @@ test("public API validates requests and responses and fails closed on quota erro
     null,
     { ...valid, kind: "arbitrary prompt" },
     { ...valid, pages: [] },
+    { ...valid, pages: [corrupt] },
+    { ...valid, pages: [jpeg(5000)] },
     { ...valid, pages: ["https://example.org/private"] },
     { ...valid, pages: [image + "x".repeat(MAX_PREVIEW_LENGTH)] },
     { ...valid, pages: Array(MAX_PAGES + 1).fill(image) },

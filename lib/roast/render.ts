@@ -2,6 +2,7 @@ import {
   JPEG_PREFIX,
   MAX_PAGES,
   MAX_PDF_MB,
+  MAX_PREVIEW_EDGE,
   MAX_PREVIEW_LENGTH,
 } from "./review";
 
@@ -71,10 +72,10 @@ export async function renderPages(
       const page = await pdf.getPage(n);
       const { width, height } = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({
-        scale: 1280 / Math.max(width, height),
+        scale: MAX_PREVIEW_EDGE / Math.max(width, height),
       });
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
+      canvas.width = Math.min(MAX_PREVIEW_EDGE, Math.ceil(viewport.width));
+      canvas.height = Math.min(MAX_PREVIEW_EDGE, Math.ceil(viewport.height));
       await page.render({ canvasContext, viewport }).promise;
       pages.push(encodePreview(canvas));
       page.cleanup();

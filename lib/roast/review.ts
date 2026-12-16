@@ -4,6 +4,7 @@ export const MAX_PAGES = 20;
 export const MAX_PDF_MB = 20;
 // 20 JPEG data URLs plus JSON framing fit within the API's 4 MB body limit.
 export const MAX_PREVIEW_LENGTH = 180_000;
+export const MAX_PREVIEW_EDGE = 1280;
 export const JPEG_PREFIX = "data:image/jpeg;base64,";
 
 export const documentKind = z.enum(["pitch deck", "proposal"]);
