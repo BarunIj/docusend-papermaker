@@ -239,21 +239,35 @@ export async function getDiligenceDraft(scope: {
   }
 
   const latest = await getDiligenceContext(scope);
-  if (!latest || latest.questionId !== context.questionId) return null;
+  if (
+    !latest ||
+    latest.questionId !== context.questionId ||
+    latest.question !== context.question
+  )
+    return null;
 
   const candidates = rankDiligenceSources(context.question, passages);
   const eligible = await filterCurrentSources(latest, candidates);
-  const ranked =
+  const useGateway =
+    eligible.length > 0 &&
     latest.link.enableAIAgents &&
     latest.link.team?.agentsEnabled &&
-    latest.link.dataroom?.agentsEnabled
-      ? await draftWithR38(context.question, eligible)
-      : null;
+    latest.link.dataroom?.agentsEnabled;
+  const ranked = useGateway
+    ? await draftWithR38(context.question, eligible)
+    : null;
   const selected = (ranked ?? eligible).slice(0, 3);
-  const resolved = ranked ? await getDiligenceContext(scope) : latest;
-  if (!resolved || resolved.questionId !== context.questionId) return null;
+  // A gateway timeout also crosses the authorization boundary. Revalidate
+  // the local fallback even when the provider did not return a ranking.
+  const resolved = useGateway ? await getDiligenceContext(scope) : latest;
+  if (
+    !resolved ||
+    resolved.questionId !== context.questionId ||
+    resolved.question !== context.question
+  )
+    return null;
 
-  const fresh = ranked
+  const fresh = useGateway
     ? await filterCurrentSources(resolved, selected)
     : selected;
   const linkUrl = constructLinkUrl(resolved.link);
