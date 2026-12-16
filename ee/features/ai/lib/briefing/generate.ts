@@ -37,8 +37,8 @@ function completeExcerpt(text: string, quote: string) {
   return (
     (start === 0 || /[.!?]\s$/.test(text.slice(0, start))) &&
     (end === text.length ||
-      /[.!?]$/.test(quote) ||
-      /^[.!?]/.test(text.slice(end)))
+      (/[.!?]$/.test(quote) && /\s/.test(text[end])) ||
+      /^[.!?]+(?:\s|$)/.test(text.slice(end)))
   );
 }
 
@@ -78,6 +78,13 @@ function supportedMetric(label: string, value: string, quote: string) {
     !!name &&
     index >= 0 &&
     (index === 0 || !/\w/.test(before[index - 1])) &&
+    // A percentage change or a forecast cannot be relabelled as the amount.
+    !/\b(?:forecast|projected|estimated|target|expected)\s*$/.test(
+      before.slice(0, index),
+    ) &&
+    /^\s*(?:(?:for\s+)?(?:fy\s*)?(?:19|20)\d{2}\s*)?(?:[:=–—]|was|were|is|are|of|at|totaled|totalled|reached|stood at)?\s*$/.test(
+      before.slice(index + name.length),
+    ) &&
     !/\w/.test(before[index + name.length] ?? "")
   );
 }
