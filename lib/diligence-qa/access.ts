@@ -1,10 +1,12 @@
 import type { Prisma } from "@prisma/client";
 
 import prisma from "@/lib/prisma";
+import { checkLinkClickwrapAccess } from "@/lib/signing/clickwrap-access";
 import { isEmailMatched, mergeGroupDomains } from "@/lib/utils/email-domain";
 import { checkViewerEmailAccess } from "@/lib/utils/global-block-list";
 
 type VerifiedView = {
+  isArchived: boolean;
   verified: boolean;
   linkId: string;
   viewerId: string | null;
@@ -25,6 +27,7 @@ export function isDiligenceBidderView(
 ): boolean {
   return (
     !!view?.verified &&
+    !view.isArchived &&
     view.linkId === scope.linkId &&
     view.viewerId === scope.viewerId &&
     view.dataroomId === scope.dataroomId &&
@@ -34,6 +37,9 @@ export function isDiligenceBidderView(
 }
 
 const bidderViewFields = {
+  id: true,
+  dataroomViewId: true,
+  isArchived: true,
   verified: true,
   linkId: true,
   viewerId: true,
@@ -121,6 +127,7 @@ export async function getDiligenceContext({
       denyList: true,
       audienceType: true,
       enableAIAgents: true,
+      enableAgreement: true,
       isFileRequestOnly: true,
       group: {
         select: {
@@ -135,7 +142,8 @@ export async function getDiligenceContext({
       permissionGroup: {
         select: { id: true, teamId: true, dataroomId: true },
       },
-      team: { select: { globalBlockList: true } },
+      team: { select: { globalBlockList: true, agentsEnabled: true } },
+      dataroom: { select: { agentsEnabled: true } },
       visitorGroups: {
         where: { visitorGroup: { teamId } },
         select: { visitorGroup: { select: { emails: true } } },
@@ -168,6 +176,20 @@ export async function getDiligenceContext({
     (thread.viewerGroupId && thread.viewerGroupId !== verifiedScope.groupId)
   ) {
     return null;
+  }
+
+  // A document question can point at a child visit. Its room visit holds
+  // the receipt and must still authorize the bidder when a draft is made.
+  if (link.enableAgreement) {
+    const visit = question.view;
+    if (
+      !visit ||
+      !(await checkLinkClickwrapAccess(
+        link.id,
+        visit.dataroomViewId ?? visit.id,
+      ))
+    )
+      return null;
   }
 
   const groupAllowList =

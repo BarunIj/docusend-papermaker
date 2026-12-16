@@ -13,6 +13,8 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   const conversationId = "question-thread";
   const bidder = { id: "bidder", email: "buyer@example.com", teamId };
   const view = {
+    id: "visit",
+    isArchived: false,
     teamId,
     dataroomId,
     viewerId: bidder.id,
@@ -27,7 +29,7 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
     content:
       "Before closing, what was the annual recurring revenue for FY 2025?",
   };
-  const fileUrl = "https://storage.invalid/financials.pdf";
+  const fileUrl = "https://synthetic.public.blob.vercel-storage.com/financials.pdf";
   const visibleFile = {
     id: "room-financials",
     document: {
@@ -51,6 +53,10 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   const pdfData = await pdf.save();
 
   let session = { user: { id: "reviewer" } };
+  let currentNda = true;
+  stub("@/lib/signing/clickwrap-access", {
+    checkLinkClickwrapAccess: async (linkId, visitId) => currentNda && linkId === view.linkId && visitId === view.id,
+  });
   let entitled = true;
   let primaryVersion = "released";
   const scopeChecks = [];
@@ -80,8 +86,9 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
 
   stub("next-auth", { getServerSession: async () => session });
   stub("@/lib/auth/auth-options", { authOptions: {} });
+  let quotaTimedOut = false;
   stub("@/lib/redis", {
-    ratelimit: () => ({ limit: async () => ({ success: true }) }),
+    ratelimit: () => ({ limit: async () => ({ success: true, reason: quotaTimedOut ? "timeout" : undefined }) }),
   });
   stub("@/lib/files/get-file", { getFile: async ({ data }) => data });
   stub("@/lib/prisma", {
@@ -131,6 +138,7 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
             allowList: [],
             denyList: [],
             enableAIAgents: false,
+            enableAgreement: true,
             group: {
               id: view.groupId,
               teamId,
@@ -166,8 +174,8 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
         },
         findMany: async ({ where }) => {
           const parts = assertDocumentScope(where);
-          if (parts.some((part) => part.documentId)) {
-            return [{ document: { versions: [{ id: primaryVersion }] } }];
+          if (parts.some((part) => !part.dataroomId && part.id?.in)) {
+            return [{ id: visibleFile.id, document: { versions: [{ id: primaryVersion }] } }];
           }
           return parts.some((part) => part.id?.notIn?.includes(visibleFile.id))
             ? []
@@ -217,6 +225,10 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   question.view.viewerId = bidder.id;
   assert.equal(fetchPdf.mock.callCount(), 0);
 
+  quotaTimedOut = true;
+  assert.equal((await prepare()).code, 503);
+  assert.equal(fetchPdf.mock.callCount(), 0);
+  quotaTimedOut = false;
   const response = await prepare();
   assert.equal(response.code, 200);
   assert.equal(response.headers["Cache-Control"], "private, no-store");
@@ -226,11 +238,22 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   assert.equal(response.value.citations[0].quote, quote);
   assert.equal(
     response.value.citations[0].href,
-    "https://deals.example.com/review/d/financials?p=2&citationVersion=released",
+    "https://deals.example.com/review/d/room-financials?p=2&citationVersion=released",
   );
   assert.equal(fetchPdf.mock.callCount(), 1);
   assert.ok(scopeChecks.length > 0);
 
+  currentNda = false;
+  assert.equal((await prepare()).code, 404);
+  currentNda = true;
+  question.view.isArchived = true;
+  assert.equal((await prepare()).code, 404);
+  question.view.isArchived = false;
+  visibleFile.document.versions[0].file = "https://other.invalid/document.pdf";
+  const unsafe = await prepare();
+  assert.deepEqual(unsafe.value.citations, []);
+  assert.equal(fetchPdf.mock.callCount(), 1);
+  visibleFile.document.versions[0].file = fileUrl;
   primaryVersion = "newer-version";
   const stale = await prepare();
   assert.equal(stale.code, 200);

@@ -7,7 +7,7 @@ export type DiligencePassage = {
 };
 
 export type DiligenceSource = DiligencePassage & {
-  documentId: string;
+  roomDocumentId: string;
   documentName: string;
   versionId: string;
   versionNumber: number;

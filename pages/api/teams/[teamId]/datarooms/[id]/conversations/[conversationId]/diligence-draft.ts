@@ -18,9 +18,14 @@ export default withTeamApi(
     }
 
     try {
-      const { success } = await ratelimit(6, "1 m").limit(
+      const { success, reason } = await ratelimit(6, "1 m").limit(
         `diligence-draft:${teamId}:${userId}`,
       );
+      if (reason === "timeout") {
+        return res
+          .status(503)
+          .json({ error: "Draft limits are unavailable. Please retry." });
+      }
       if (!success) {
         return res.status(429).json({ error: "Try again in a minute." });
       }

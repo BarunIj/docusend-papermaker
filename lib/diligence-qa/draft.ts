@@ -125,10 +125,11 @@ async function filterCurrentSources(
     where: {
       AND: [
         scope,
-        { documentId: { in: sources.map(({ documentId }) => documentId) } },
+        { id: { in: sources.map(({ roomDocumentId }) => roomDocumentId) } },
       ],
     },
     select: {
+      id: true,
       document: {
         select: {
           versions: { where: pdfFilter, select: { id: true } },
@@ -136,18 +137,21 @@ async function filterCurrentSources(
       },
     },
   });
-  const current = new Set(
-    documents.flatMap(({ document }) => document.versions.map(({ id }) => id)),
+  const current = new Map(
+    documents.map(({ id, document }) => [id, document.versions[0]?.id]),
   );
-  return sources.filter(({ versionId }) => current.has(versionId));
+  return sources.filter(
+    ({ roomDocumentId, versionId }) =>
+      current.get(roomDocumentId) === versionId,
+  );
 }
 
 export function diligenceCitationUrl(
   link: string,
-  source: Pick<DiligenceSource, "documentId" | "page" | "versionId">,
+  source: Pick<DiligenceSource, "roomDocumentId" | "page" | "versionId">,
 ): string {
   const url = new URL(link);
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/d/${encodeURIComponent(source.documentId)}`;
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/d/${encodeURIComponent(source.roomDocumentId)}`;
   url.searchParams.set("p", String(source.page));
   url.searchParams.set("citationVersion", source.versionId);
   return url.toString();
@@ -179,11 +183,30 @@ export async function getDiligenceDraft(scope: {
     }
 
     try {
+      if (
+        version.storageType === "S3_PATH" &&
+        (!version.file.startsWith(scope.teamId + "/") ||
+          version.file.split("/").includes(".."))
+      ) {
+        throw new Error("Invalid document key");
+      }
       const url = await getFile({
         type: version.storageType,
         data: version.file,
         isDownload: true,
       });
+      if (version.storageType === "VERCEL_BLOB") {
+        const target = new URL(url);
+        if (
+          target.protocol !== "https:" ||
+          !target.hostname.endsWith(".blob.vercel-storage.com") ||
+          target.port ||
+          target.username ||
+          target.password
+        ) {
+          throw new Error("Invalid document location");
+        }
+      }
       const bytes = await fetchPdfBytes(
         url,
         AbortSignal.timeout(Math.min(timeRemaining, 3_000)),
@@ -204,7 +227,7 @@ export async function getDiligenceDraft(scope: {
       for (const passage of result.passages) {
         passages.push({
           ...passage,
-          documentId: document.id,
+          roomDocumentId: id,
           documentName: document.name,
           versionId: version.id,
           versionNumber: version.versionNumber,
@@ -220,9 +243,12 @@ export async function getDiligenceDraft(scope: {
 
   const candidates = rankDiligenceSources(context.question, passages);
   const eligible = await filterCurrentSources(latest, candidates);
-  const ranked = latest.link.enableAIAgents
-    ? await draftWithR38(context.question, eligible)
-    : null;
+  const ranked =
+    latest.link.enableAIAgents &&
+    latest.link.team?.agentsEnabled &&
+    latest.link.dataroom?.agentsEnabled
+      ? await draftWithR38(context.question, eligible)
+      : null;
   const selected = (ranked ?? eligible).slice(0, 3);
   const resolved = ranked ? await getDiligenceContext(scope) : latest;
   if (!resolved || resolved.questionId !== context.questionId) return null;
