@@ -128,7 +128,12 @@ export function groundDraft(
           omitted = true;
           return [];
         }
-        const { dataroomDocumentId, name, versionNumber, page: pageNumber } = page;
+        const {
+          dataroomDocumentId,
+          name,
+          versionNumber,
+          page: pageNumber,
+        } = page;
         return [
           {
             ...fields,
