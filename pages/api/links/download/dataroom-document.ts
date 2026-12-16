@@ -12,6 +12,7 @@ import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-aut
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
@@ -233,29 +234,31 @@ export default async function handle(
           orderBy: { viewedAt: "desc" },
           select: { id: true },
         });
-        if (previous) {
-          await prisma.view.update({
-            where: { id: previous.id },
-            data: { downloadedAt: new Date(), downloadType: "SINGLE" },
-          });
-        } else {
-          await prisma.view.create({
-            data: {
-              viewType: "DOCUMENT_VIEW",
-              documentId,
-              linkId,
-              dataroomId,
-              teamId: view.link.teamId,
-              groupId: view.groupId,
-              dataroomViewId: view.id,
-              viewerEmail: view.viewerEmail,
-              downloadedAt: new Date(),
-              downloadType: "SINGLE",
-              viewerId: view.viewerId,
-              verified: view.verified,
-            },
-          });
-        }
+        const download = previous
+          ? await prisma.view.update({
+              where: { id: previous.id },
+              data: { downloadedAt: new Date(), downloadType: "SINGLE" },
+              select: { id: true },
+            })
+          : await prisma.view.create({
+              data: {
+                viewType: "DOCUMENT_VIEW",
+                documentId,
+                linkId,
+                dataroomId,
+                teamId: view.link.teamId,
+                groupId: view.groupId,
+                dataroomViewId: view.id,
+                viewerEmail: view.viewerEmail,
+                downloadedAt: new Date(),
+                downloadType: "SINGLE",
+                viewerId: view.viewerId,
+                verified: view.verified,
+              },
+              select: { id: true },
+            });
+        scheduleHotLeadCheck(download.id);
+
         if (view.link.teamId) {
           waitUntil(
             notifyDocumentDownload({

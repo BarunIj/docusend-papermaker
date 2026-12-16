@@ -12,6 +12,7 @@ import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
+import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
@@ -168,6 +169,7 @@ export default async function handle(
           data: { downloadedAt: new Date() },
         });
 
+        scheduleHotLeadCheck(viewId);
         if (view.document?.teamId) {
           try {
             await notifyDocumentDownload({
