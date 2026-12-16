@@ -67,6 +67,28 @@ uploads use `NEXT_PUBLIC_UPLOAD_TRANSPORT=s3` with an S3 or S3-compatible
 provider. Set `NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` to the storage hostname
 when configured.
 
+#### Protected downloads
+
+For links with downloads and screenshot protection or a watermark, generate
+a separate server secret with `openssl rand -hex 32`. Set `INTERNAL_API_KEY` on
+the app and annotation service. Keep it out of client variables and source control.
+Set `NEXTAUTH_URL` to the app's HTTPS origin (HTTP works on localhost). Set
+`NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST` to the exact hostname of the signed
+file URLs, for example `files.example.com`. Use
+`NEXT_PRIVATE_UPLOAD_DISTRIBUTION_HOST_US` for a second US hostname. Use the
+final HTTPS host directly, without a scheme, path, wildcard or redirect.
+
+Screenshot protection hides the viewer on focus loss and adds the viewer IP
+and UTC view time. Configure the trusted proxy to replace incoming forwarding
+headers. Browser controls deter copying but cannot prevent external capture.
+Protected PDFs and images download as stamped PDFs. Other file types retain
+their original format. Folder and room archives require the existing Trigger.dev
+worker and ZIP Lambda with PDF and image watermark support.
+
+After deploying, test a protected PDF and image and inspect the resulting PDFs
+for the stamp. Repeat with a folder download. A failed render should leave the
+download count unchanged. Run the local checks with `npm run verify:protection`.
+
 ### 4. Initialize the database
 
 ```shell

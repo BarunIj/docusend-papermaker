@@ -3,6 +3,11 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { ItemType, ViewType } from "@prisma/client";
 import { waitUntil } from "@vercel/functions";
 
+import {
+  DOWNLOAD_SETUP_ERROR,
+  annotationService,
+} from "@/lib/api/links/download-protection";
+import { prepareProtectedDownload } from "@/lib/api/links/prepare-protected-download";
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
@@ -11,6 +16,7 @@ import {
   buildAttachmentDispositionForName,
   getFileNameWithPdfExtension,
 } from "@/lib/utils";
+import { getDownloadWatermark } from "@/lib/utils/forensic-watermark";
 import { ensureFileExtension } from "@/lib/utils/get-content-type";
 import { getIpAddress } from "@/lib/utils/ip";
 
@@ -58,6 +64,7 @@ export default async function handle(
               deletedAt: true,
               emailAuthenticated: true,
               enableWatermark: true,
+              enableScreenshotProtection: true,
               watermarkConfig: true,
               name: true,
               permissionGroupId: true,
@@ -209,40 +216,77 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
-      //creates new view for document
-      await prisma.view.create({
-        data: {
-          viewType: "DOCUMENT_VIEW",
-          documentId: documentId,
-          linkId: linkId,
-          dataroomId: view.dataroom.id,
-          groupId: view.groupId,
-          dataroomViewId: view.id,
-          viewerEmail: view.viewerEmail,
-          downloadedAt: new Date(),
-          downloadType: "SINGLE",
-          viewerId: view.viewerId,
-          verified: view.verified,
-        },
-      });
-
-      if (view.link.teamId) {
-        waitUntil(
-          notifyDocumentDownload({
-            teamId: view.link.teamId,
+      const dataroomId = view.dataroom.id;
+      const recordDownload = async () => {
+        // Credit the open document visit. A download from the room list may
+        // be the first document interaction in this room session.
+        const previous = await prisma.view.findFirst({
+          where: {
             documentId,
-            dataroomId: view.dataroom.id,
             linkId,
-            viewerEmail: view.viewerEmail ?? undefined,
-            viewerId: view.viewerId ?? undefined,
-          }),
-        );
-      } else {
-        console.log("No teamId found, skipping Slack notification");
-      }
+            dataroomId,
+            dataroomViewId: view.id,
+            teamId: view.link.teamId,
+            viewType: "DOCUMENT_VIEW",
+            isArchived: false,
+          },
+          orderBy: { viewedAt: "desc" },
+          select: { id: true },
+        });
+        if (previous) {
+          await prisma.view.update({
+            where: { id: previous.id },
+            data: { downloadedAt: new Date(), downloadType: "SINGLE" },
+          });
+        } else {
+          await prisma.view.create({
+            data: {
+              viewType: "DOCUMENT_VIEW",
+              documentId,
+              linkId,
+              dataroomId,
+              teamId: view.link.teamId,
+              groupId: view.groupId,
+              dataroomViewId: view.id,
+              viewerEmail: view.viewerEmail,
+              downloadedAt: new Date(),
+              downloadType: "SINGLE",
+              viewerId: view.viewerId,
+              verified: view.verified,
+            },
+          });
+        }
+        if (view.link.teamId) {
+          waitUntil(
+            notifyDocumentDownload({
+              teamId: view.link.teamId,
+              documentId,
+              dataroomId,
+              linkId,
+              viewerEmail: view.viewerEmail ?? undefined,
+              viewerId: view.viewerId ?? undefined,
+            }),
+          );
+        } else {
+          console.log("No teamId found, skipping Slack notification");
+        }
+      };
 
+      const watermarkConfig = getDownloadWatermark(
+        view.link,
+        getIpAddress(req.headers, req.socket?.remoteAddress ?? ""),
+        view.viewedAt,
+      );
+      const versionType = downloadDocuments[0].document!.versions[0].type;
+      if (
+        watermarkConfig &&
+        (versionType === "pdf" || versionType === "image") &&
+        !annotationService()
+      ) {
+        return res.status(503).json({ error: DOWNLOAD_SETUP_ERROR });
+      }
       const file =
-        view.link.enableWatermark &&
+        watermarkConfig &&
         downloadDocuments[0].document!.versions[0].type === "pdf"
           ? downloadDocuments[0].document!.versions[0].file
           : (downloadDocuments[0].document!.versions[0].originalFile ??
@@ -269,57 +313,34 @@ export default async function handle(
           : undefined,
       });
 
-      const versionType = downloadDocuments[0].document!.versions[0].type;
-
       // For PDFs and images with watermark, buffer and process. Images are
       // converted to a watermarked PDF.
       if (
         (versionType === "pdf" || versionType === "image") &&
-        view.link.enableWatermark &&
-        view.link.watermarkConfig
+        watermarkConfig
       ) {
-        const response = await fetch(
-          `${process.env.NEXTAUTH_URL}/api/mupdf/annotate-document`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,
-            },
-            body: JSON.stringify({
-              url: downloadUrl,
-              fileType: versionType === "image" ? "image" : "pdf",
-              numPages:
-                versionType === "image"
-                  ? 1
-                  : downloadDocuments[0].document!.versions[0].numPages,
-              // Flatten form/annotation/layers; the watermark is drawn into
-              // the page content stream so it can't be removed as a layer.
-              flatten: true,
-              watermarkConfig: view.link.watermarkConfig,
-              originalFileName: downloadDocuments[0].document!.name,
-              viewerData: {
-                email: view.viewerEmail,
-                date: (view.viewedAt
-                  ? new Date(view.viewedAt)
-                  : new Date()
-                ).toLocaleDateString(),
-                ipAddress: getIpAddress(req.headers),
-                link: view.link.name,
-                time: (view.viewedAt
-                  ? new Date(view.viewedAt)
-                  : new Date()
-                ).toLocaleTimeString(),
-              },
-            }),
+        const rendered = await prepareProtectedDownload({
+          url: downloadUrl,
+          fileType: versionType,
+          numPages: downloadDocuments[0].document!.versions[0].numPages,
+          watermarkConfig,
+          originalFileName: downloadDocuments[0].document!.name,
+          viewerData: {
+            email: view.viewerEmail,
+            date: view.viewedAt.toLocaleDateString(),
+            time: view.viewedAt.toLocaleTimeString(),
+            ipAddress: getIpAddress(
+              req.headers,
+              req.socket?.remoteAddress ?? "unavailable",
+            ),
+            link: view.link.name,
           },
-        );
-
-        if (!response.ok) {
-          return res.status(500).json({ error: "Error downloading" });
+        });
+        if ("error" in rendered) {
+          return res.status(rendered.status).json({ error: rendered.error });
         }
-
-        const pdfBuffer = await response.arrayBuffer();
+        const pdfBuffer = rendered.pdf;
+        await recordDownload();
 
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader(
@@ -328,10 +349,10 @@ export default async function handle(
             getFileNameWithPdfExtension(downloadDocuments[0].document!.name),
           ),
         );
-        res.setHeader("Content-Length", Buffer.from(pdfBuffer).length);
+        res.setHeader("Content-Length", pdfBuffer.length);
 
         // Send the watermarked buffer directly
-        return res.send(Buffer.from(pdfBuffer));
+        return res.send(pdfBuffer);
       }
 
       // For everything else (PDFs, images, sheets, slides, archives, ...)
@@ -339,6 +360,9 @@ export default async function handle(
       // baked in via response-content-disposition. The client iframes it,
       // CloudFront/S3 returns the bytes directly, and the OS saves the file
       // with the right name + extension. No need to buffer through Vercel.
+      if (!downloadUrl)
+        return res.status(502).json({ error: "Download unavailable" });
+      await recordDownload();
       return res.status(200).json({
         downloadUrl,
         fileName: desiredFileName,

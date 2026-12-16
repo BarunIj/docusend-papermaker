@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "postinstall": "prisma generate",
+    "verify:protection": "node --import tsx --test lib/api/views/consume-viewer-otp.test.ts lib/utils/forensic-watermark.test.ts lib/api/links/protected-downloads.verify.ts lib/api/links/protected-archives.verify.ts",
     "vercel-build": "prisma migrate deploy && next build",
     "verify:nda": "node --import tsx --test lib/signing/clickwrap.test.ts ee/features/request-lists/lib/client-upload-link.test.ts",
     "verify:nda:db": "node --import tsx --test lib/signing/nda-access.verify.ts",
