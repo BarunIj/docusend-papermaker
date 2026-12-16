@@ -271,63 +271,79 @@ export function ReadinessPanel({ endpoint }: { endpoint: string }) {
                   {section}
                 </h2>
                 <ul className="divide-y">
-                  {rows.map(({ item, status, evidence, staleConfirmation }) => (
-                    <li
-                      key={item.id}
-                      className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-medium">{item.title}</h3>
-                          <Badge
-                            variant={
-                              status === "confirmed" ? "default" : "outline"
-                            }
-                          >
-                            {READINESS_STATUS_LABELS[status]}
-                          </Badge>
-                          {item.requirement === "optional" && (
-                            <span className="text-xs text-muted-foreground">
-                              Optional
-                            </span>
+                  {rows.map(
+                    ({
+                      item,
+                      status,
+                      evidence,
+                      staleConfirmation,
+                      localMatchScore,
+                    }) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-medium">
+                              {item.title}
+                            </h3>
+                            <Badge
+                              variant={
+                                status === "confirmed" ? "default" : "outline"
+                              }
+                            >
+                              {READINESS_STATUS_LABELS[status]}
+                            </Badge>
+                            {item.requirement === "optional" && (
+                              <span className="text-xs text-muted-foreground">
+                                Optional
+                              </span>
+                            )}
+                          </div>
+                          {localMatchScore !== undefined && (
+                            <p className="text-xs text-muted-foreground">
+                              Local AI match · {localMatchScore}/100 relevance.
+                              Verify the file before confirming.
+                            </p>
+                          )}
+                          {staleConfirmation && (
+                            <p className="text-xs text-muted-foreground">
+                              The confirmed file or version has changed. Review
+                              the current evidence.
+                            </p>
+                          )}
+                          {evidence.length > 0 && (
+                            <div className="flex flex-wrap gap-x-3 gap-y-1">
+                              {evidence.map((file) => (
+                                <Link
+                                  key={file.id}
+                                  href={`/datarooms/${room.id}/document/${file.id}`}
+                                  className="break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                                >
+                                  {file.name} · v{file.versionNumber}
+                                </Link>
+                              ))}
+                            </div>
                           )}
                         </div>
-                        {staleConfirmation && (
-                          <p className="text-xs text-muted-foreground">
-                            The confirmed file or version has changed. Review
-                            the current evidence.
-                          </p>
+                        {canEdit && status !== "not-applicable" && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Review evidence for ${item.title}`}
+                            onClick={() => {
+                              setSaveError(null);
+                              setEvidence({ id: item.id, snapshot: data });
+                            }}
+                          >
+                            Review evidence
+                          </Button>
                         )}
-                        {evidence.length > 0 && (
-                          <div className="flex flex-wrap gap-x-3 gap-y-1">
-                            {evidence.map((file) => (
-                              <Link
-                                key={file.id}
-                                href={`/datarooms/${room.id}/document/${file.id}`}
-                                className="break-all text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                              >
-                                {file.name} · v{file.versionNumber}
-                              </Link>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      {canEdit && status !== "not-applicable" && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Review evidence for ${item.title}`}
-                          onClick={() => {
-                            setSaveError(null);
-                            setEvidence({ id: item.id, snapshot: data });
-                          }}
-                        >
-                          Review evidence
-                        </Button>
-                      )}
-                    </li>
-                  ))}
+                      </li>
+                    ),
+                  )}
                 </ul>
               </section>
             );

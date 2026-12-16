@@ -209,6 +209,8 @@ Open **Readiness** inside a data room to review a live document index and see ga
 
 The scoring runs locally on the application server using room metadata. The downloadable Excel workbook contains the coverage summary, checklist, and current document index. It is available to authorized room members.
 
+For optional sector matching on the same host, run an offline R38 worker that serves OpenAI-compatible chat completions. Set `READINESS_R38_ENABLED=true`, `LOCAL_R38_PORT`, `LOCAL_R38_MODEL` and, if required, `LOCAL_R38_API_KEY`. Only the loopback address is accepted. Keep the worker offline with logging disabled. Rooms with up to 200 files can use filename and checklist metadata to suggest evidence for gaps. These matches require review and never increase coverage on their own. The local rules still run when the worker is unavailable.
+
 ### Diligence Q&A
 
 Incoming viewer conversations receive a topic and priority. Unread high-priority questions appear first in the room's Conversations inbox. Open a private question from a verified bidder and select **Draft from room PDFs** to review verbatim excerpts from PDFs available through that bidder's link. The draft searches up to eight eligible PDFs and 30 pages per PDF. Each citation opens the referenced page while that document version is current.

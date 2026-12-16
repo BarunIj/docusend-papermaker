@@ -47,8 +47,9 @@ export async function generateReadinessWorkbook(report: ReadinessSnapshot) {
     { header: "Requirement", width: 20 },
     { header: "Status", width: 20 },
     { header: "Evidence", width: 63 },
+    { header: "Local AI relevance (0–100)", width: 25 },
   ];
-  for (const { item, status, evidence } of report.results) {
+  for (const { item, status, evidence, localMatchScore } of report.results) {
     checklist.addRow([
       item.section,
       item.title,
@@ -61,6 +62,7 @@ export async function generateReadinessWorkbook(report: ReadinessSnapshot) {
       evidence
         .map((entry) => `${entry.name} (v${entry.versionNumber})`)
         .join("\n"),
+      localMatchScore ?? null,
     ]);
   }
   checklist.getColumn(5).alignment = { wrapText: true, vertical: "top" };

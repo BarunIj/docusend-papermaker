@@ -1,4 +1,5 @@
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
+import { reviewReadinessGaps } from "@/lib/dataroom/readiness/r38";
 import {
   getSavedReadiness,
   hasCurrentNewConfirmations,
@@ -29,7 +30,9 @@ export default withTeamApi(
         if (!room)
           return res.status(404).json({ error: "Data room not found." });
         const { checklist, revision } = getSavedReadiness(room);
-        const report = presentReadiness(room, checklist, revision, canWrite);
+        const report = await reviewReadinessGaps(
+          presentReadiness(room, checklist, revision, canWrite),
+        );
 
         if (req.query.format === "xlsx") {
           const workbook = await generateReadinessWorkbook(report);
@@ -116,12 +119,14 @@ export default withTeamApi(
       return res
         .status(200)
         .json(
-          presentReadiness(
-            result.room,
-            checklist,
-            revision + 1,
-            canWrite,
-            result.index,
+          await reviewReadinessGaps(
+            presentReadiness(
+              result.room,
+              checklist,
+              revision + 1,
+              canWrite,
+              result.index,
+            ),
           ),
         );
     } catch (error) {
