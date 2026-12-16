@@ -29,7 +29,8 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
     content:
       "Before closing, what was the annual recurring revenue for FY 2025?",
   };
-  const fileUrl = "https://synthetic.public.blob.vercel-storage.com/financials.pdf";
+  const fileUrl =
+    "https://synthetic.public.blob.vercel-storage.com/financials.pdf";
   const visibleFile = {
     id: "room-financials",
     document: {
@@ -55,7 +56,8 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   let session = { user: { id: "reviewer" } };
   let currentNda = true;
   stub("@/lib/signing/clickwrap-access", {
-    checkLinkClickwrapAccess: async (linkId, visitId) => currentNda && linkId === view.linkId && visitId === view.id,
+    checkLinkClickwrapAccess: async (linkId, visitId) =>
+      currentNda && linkId === view.linkId && visitId === view.id,
   });
   let entitled = true;
   let primaryVersion = "released";
@@ -88,7 +90,12 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
   stub("@/lib/auth/auth-options", { authOptions: {} });
   let quotaTimedOut = false;
   stub("@/lib/redis", {
-    ratelimit: () => ({ limit: async () => ({ success: true, reason: quotaTimedOut ? "timeout" : undefined }) }),
+    ratelimit: () => ({
+      limit: async () => ({
+        success: true,
+        reason: quotaTimedOut ? "timeout" : undefined,
+      }),
+    }),
   });
   stub("@/lib/files/get-file", { getFile: async ({ data }) => data });
   stub("@/lib/prisma", {
@@ -175,7 +182,12 @@ test("room staff draft from current PDFs in the verified bidder's access scope",
         findMany: async ({ where }) => {
           const parts = assertDocumentScope(where);
           if (parts.some((part) => !part.dataroomId && part.id?.in)) {
-            return [{ id: visibleFile.id, document: { versions: [{ id: primaryVersion }] } }];
+            return [
+              {
+                id: visibleFile.id,
+                document: { versions: [{ id: primaryVersion }] },
+              },
+            ];
           }
           return parts.some((part) => part.id?.notIn?.includes(visibleFile.id))
             ? []
