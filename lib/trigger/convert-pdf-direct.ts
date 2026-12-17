@@ -1,6 +1,7 @@
 import { AbortTaskRunError, logger, metadata, task } from "@trigger.dev/sdk";
 import { get } from "@vercel/edge-config";
 
+import { pdfPageWordCount } from "@/lib/buyer-engagement/word-count";
 import { putFileServer } from "@/lib/files/put-file-server";
 import prisma from "@/lib/prisma";
 import { log } from "@/lib/utils";
@@ -222,7 +223,9 @@ export const convertPdfDirectTask = task({
           actualScaleFactor = reduced;
         }
 
+        const wordCount = pdfPageWordCount(page);
         const pageMetadata = {
+          ...(wordCount !== undefined && { wordCount }),
           originalWidth: widthInPoints,
           originalHeight: heightInPoints,
           width: widthInPoints * actualScaleFactor,

@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 
 import { z } from "zod";
 
+import { recordBuyerReading } from "@/lib/buyer-engagement/record-reading";
 import { newId } from "@/lib/id-helper";
 import { verifyTrackedView } from "@/lib/intent/verify-view";
 import { publishPageView } from "@/lib/tinybird";
@@ -129,7 +130,10 @@ export default async function handle(
       return res.status(403).json({ error: "Invalid viewer session" });
     }
     result.data.dataroomId = session.dataroomId;
-    await publishPageView(result.data);
+    await Promise.all([
+      publishPageView(result.data),
+      session.room && recordBuyerReading(req, result.data, session.room),
+    ]);
     if (!ua.isBot && duration > 0) scheduleHotLeadCheck(viewId);
 
     res.status(200).json({ message: "View recorded" });

@@ -49,7 +49,7 @@ function permissionsSectionActive(pathname: string) {
 }
 
 function analyticsSubActive(pathname: string) {
-  return pathname.includes("audit-log");
+  return pathname.includes("audit-log") || pathname.includes("buyer-engagement");
 }
 
 export function MobileDataroomMoreMenu({
@@ -233,6 +233,16 @@ export function MobileDataroomMoreMenu({
                       <span className="flex items-center gap-2">
                         <BarChart3Icon className="h-4 w-4 shrink-0" />
                         Overview
+                      </span>
+                    </Link>
+                    <Link
+                      href={`${base}/analytics/buyer-engagement`}
+                      onClick={onClose}
+                      className={subLinkClass(`${base}/analytics/buyer-engagement`)}
+                    >
+                      <span className="flex items-center gap-2">
+                        <BarChart3Icon className="h-4 w-4 shrink-0" />
+                        Buyer engagement
                       </span>
                     </Link>
                     <Link

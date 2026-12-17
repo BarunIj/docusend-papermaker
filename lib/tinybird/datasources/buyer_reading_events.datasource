@@ -1,0 +1,20 @@
+VERSION 1
+
+DESCRIPTION >
+    Page reading samples associated with a verified data room session. Contains
+    session and resource IDs only, with no viewer contact or network metadata.
+
+SCHEMA >
+    `event_id` String `json:$.event_id`,
+    `dataroom_id` String `json:$.dataroom_id`,
+    `view_id` String `json:$.view_id`,
+    `link_id` String `json:$.link_id`,
+    `document_id` String `json:$.document_id`,
+    `version_number` UInt16 `json:$.version_number`,
+    `page_number` UInt32 `json:$.page_number`,
+    `sample_time` Int64 `json:$.sample_time`,
+    `duration_ms` UInt32 `json:$.duration_ms`
+
+ENGINE "MergeTree"
+ENGINE_SORTING_KEY "dataroom_id, view_id, sample_time, event_id"
+ENGINE_TTL "fromUnixTimestamp64Milli(sample_time) + INTERVAL 90 DAY"

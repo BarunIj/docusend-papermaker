@@ -24,7 +24,7 @@ export async function verifyTrackedView(
       session.viewId === viewId &&
       session.documentId === documentId
     )
-      return { dataroomId: null };
+      return { dataroomId: null, room: null };
   }
 
   // Some viewers omit the room ID on unload. Resolve it from the session
@@ -43,5 +43,5 @@ export async function verifyTrackedView(
     },
     select: { id: true },
   });
-  return visit ? { dataroomId: room.dataroomId } : false;
+  return visit ? { dataroomId: room.dataroomId, room } : false;
 }

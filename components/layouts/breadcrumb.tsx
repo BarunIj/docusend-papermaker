@@ -170,6 +170,8 @@ const SingleDataroomBreadcrumb = ({ path }: { path: string }) => {
         return "Participants";
       case "/datarooms/[id]/analytics":
         return "Analytics";
+      case "/datarooms/[id]/analytics/buyer-engagement":
+        return "Buyer engagement";
       case "/datarooms/[id]/conversations/faqs":
         return "FAQ";
       case "/datarooms/[id]/conversations":
