@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
@@ -88,13 +88,16 @@ export function inspectChanges(changes) {
   return { failures, sensitive, tests };
 }
 
+export function linkedIssue(body) {
+  return (body ?? "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .match(/\b(?:refs?|fixes|closes|resolves)\s+#([1-9]\d*)\b/i)?.[1];
+}
+
 export function checkEvidence(body, sha, tests) {
   const errors = [];
   body = (body ?? "").replace(/<!--[\s\S]*?-->/g, "");
-  if (
-    !body?.includes(sha) ||
-    !/(?:refs?|fixes|closes|resolves)\s+#\d+/i.test(body)
-  )
+  if (!body?.includes(sha) || !linkedIssue(body))
     errors.push("Reference an issue and the full tested head SHA");
   const lines = (body ?? "").split(/\r?\n/);
   const checklist = readFileSync(
@@ -230,6 +233,11 @@ if (
     );
   }
   if (errors.length) throw Error(errors.join("\n"));
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      "issue=" + linkedIssue(body) + "\n",
+    );
   console.log(
     "Verified protected files, test changes and evidence on",
     head.sha,

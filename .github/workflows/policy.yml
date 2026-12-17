@@ -61,7 +61,16 @@ jobs:
             fi
           done < "$RUNNER_TEMP/reviewers"
       - name: Validate changes and evidence with trusted base code
+        id: evidence
         run: node .github/scripts/guard.mjs
+      - name: Confirm the linked issue exists in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.evidence.outputs.issue }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+            | jq -e --argjson number "$ISSUE" '.number == $number and .pull_request == null'
       - name: Publish result on the exact head
         if: ${{ !cancelled() }}
         env:

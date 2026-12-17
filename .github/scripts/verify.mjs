@@ -8,6 +8,15 @@ import { checkDependencies } from "./dependencies.mjs";
 import { checkDatabase, repositoryFiles, selectTests } from "./policy.mjs";
 import { output, runTests } from "./run-tests.mjs";
 
+// Keep the failing gate visible even when raw runner logs are unavailable.
+// Avoid echoing tool output, credentials or attacker-controlled filenames.
+let stage = "Repository and disposable database checks";
+if (process.env.GITHUB_ACTIONS === "true")
+  process.on("exit", (code) => {
+    if (code !== 0)
+      console.error("::error::" + stage + " failed (exit " + code + ")");
+  });
+
 const ref =
   process.argv[2] ||
   (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ? "HEAD^" : undefined);
@@ -40,6 +49,7 @@ Object.assign(process.env, {
 });
 
 function run(command, ...args) {
+  stage = [command, ...args].join(" ");
   console.log("$", command, ...args);
   const result = spawnSync(command, args, { stdio: "inherit" });
   if (result.error) throw result.error;
@@ -93,7 +103,9 @@ async function formatChecks() {
     throw new Error("Run Prettier on " + problems.join(", "));
 }
 
+stage = "Prettier formatting";
 await formatChecks();
+stage = "Locked dependency comparison";
 checkDependencies(base, output);
 run("prisma", "validate");
 run("prisma", "migrate", "deploy");
@@ -110,6 +122,7 @@ run(
   "--exit-code",
 );
 const isBrowser = (path) => path.includes(".browser.test.");
+stage = "Regression tests and module coverage";
 runTests(
   "regression",
   tests.filter((path) => !isBrowser(path)),
@@ -118,4 +131,5 @@ runTests(
 run("npm", "run", "lint");
 run("tsc", "--noEmit");
 run("npm", "run", "build");
+stage = "Production HTTP and browser tests";
 runTests("browser", tests.filter(isBrowser));

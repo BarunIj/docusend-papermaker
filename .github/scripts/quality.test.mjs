@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { checkRun } from "./coverage.mjs";
 import { compareAdvisories } from "./dependencies.mjs";
-import { checkEvidence, inspectChanges } from "./guard.mjs";
+import { checkEvidence, inspectChanges, linkedIssue } from "./guard.mjs";
 
 function runFixture(name, file) {
   const script =
@@ -103,9 +103,12 @@ test("evidence must match the exact commit, checklist and a changed assertion", 
     "## Required checklist" + proof,
   ].join("\n");
   assert.deepEqual(checkEvidence(body, sha, [suite.path]), []);
+  assert.equal(linkedIssue("<!-- Refs #999 -->\n" + body), "15");
+  assert.equal(linkedIssue("Refs #0 or closes #abc"), undefined);
   for (const text of [
     template,
     body.replace(sha, "stale"),
+    body.replace("Refs #15", "<!-- Refs #15 -->"),
     body.replace(suite.path, "no tests"),
     body.replace("[x]", "[ ]"),
   ]) {
@@ -133,6 +136,13 @@ test("actual Node reporter detects empty suites and runtime skips despite a succ
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /incomplete test results|skipped or pending/);
   }
+  writeFileSync(
+    file,
+    program + "test('broken result',()=>assert.equal(1+1,3));",
+  );
+  const broken = runFixture("wrong-output", file);
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stdout, /broken result/);
   writeFileSync(file, program + "test('actual case',()=>assert.equal(1+1,2));");
   const passed = runFixture("valid", file);
   assert.equal(passed.status, 0, passed.stderr);
