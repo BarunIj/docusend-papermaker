@@ -27,7 +27,7 @@ export const requiredCases = {
   "lib/buyer-engagement/scoring.test.ts": 5,
   "lib/dataroom/readiness/r38.test.ts": 1,
   "lib/dataroom/readiness/readiness.test.ts": 5,
-  "lib/diligence-qa/diligence.test.ts": 4,
+  "lib/diligence-qa/diligence.test.ts": 6,
   "lib/intent/intent-api.verify.ts": 4,
   "lib/intent/intent-delivery.verify.ts": 1,
   "lib/intent/intent-scoring.verify.ts": 1,
