@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
 
-import { checkRun } from "./coverage.mjs";
+import { checkInventory, checkRun, requiredCases } from "./coverage.mjs";
 import { compareAdvisories } from "./dependencies.mjs";
 import { checkEvidence, inspectChanges, linkedIssue } from "./guard.mjs";
 
@@ -190,4 +190,20 @@ test("dependency changes cannot introduce a new advisory or vulnerable install l
     /New dependency/,
   );
   assert.throws(() => compareAdvisories(report("old"), {}), /usable report/);
+});
+
+test("removing a suite or failing to register the two PDF recovery cases cannot pass", () => {
+  const browser = ".github/scripts/public.browser.test.cjs";
+  const suites = Object.keys(requiredCases);
+  checkInventory(suites);
+  assert.throws(
+    () => checkInventory(suites.filter((file) => file !== browser)),
+    /Missing mandatory suite/,
+  );
+  const cases = (count) => ({
+    cases: [],
+    files: { [browser]: { tests: count, passed: count } },
+  });
+  checkRun(cases(5), [browser]);
+  assert.throws(() => checkRun(cases(3), [browser]), /incomplete test results/);
 });
