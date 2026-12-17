@@ -31,6 +31,7 @@ test("a real NDA receipt and a matching link session are both required to renew 
     }
   });
   const sessions = new Map();
+  let allowed = true;
   let cookie;
   const issued = [];
   // Simulate the cookie jar, Redis transport and signer. The route, verifier,
@@ -47,7 +48,7 @@ test("a real NDA receipt and a matching link session are both required to renew 
       expire: async () => true,
       incr: async () => 1,
     },
-    ratelimit: () => ({ limit: async () => ({ success: true }) }),
+    ratelimit: () => ({ limit: async () => ({ success: allowed }) }),
   });
   stub("@/lib/auth/auth-options", { authOptions: {} });
   stub("@/lib/auth/preview-auth", {});
@@ -136,13 +137,14 @@ test("a real NDA receipt and a matching link session are both required to renew 
     );
     cookie = token;
   }
-  const pages = (view) =>
+  const pages = (view, overrides = {}) =>
     POST({
       headers: new Headers({ "user-agent": "fixture-browser" }),
       json: async () => ({
         viewId: view.id,
         documentVersionId: document.versions[0].id,
         pageNumbers: [11],
+        ...overrides,
       }),
     });
   const first = await accept(agreement);
@@ -153,18 +155,86 @@ test("a real NDA receipt and a matching link session are both required to renew 
   assert.deepEqual(await success.json(), {
     pages: [{ pageNumber: 11, file: "signed-page" }],
   });
+  const other = await db.team.create({
+    data: {
+      name: "Unrelated team " + randomUUID(),
+      documents: {
+        create: {
+          name: "Unrelated.pdf",
+          file: "unrelated",
+          type: "pdf",
+          versions: {
+            create: {
+              type: "pdf",
+              file: "unrelated",
+              versionNumber: 1,
+              isPrimary: true,
+              numPages: 12,
+              pages: {
+                create: { pageNumber: 11, file: "other-team-private-page" },
+              },
+            },
+          },
+        },
+      },
+    },
+    include: { documents: { include: { versions: true } } },
+  });
+  try {
+    const wrongTeam = await pages(first, {
+      documentVersionId: other.documents[0].versions[0].id,
+    });
+    assert.equal(wrongTeam.status, 403);
+    assert.deepEqual(await wrongTeam.json(), {
+      message: "Unauthorized access.",
+    });
+  } finally {
+    await db.team.delete({ where: { id: other.id } });
+  }
+  const excessive = await pages(first, {
+    pageNumbers: Array.from({ length: 16 }, (_, i) => i + 1),
+  });
+  assert.equal(excessive.status, 400);
+  allowed = false;
+  assert.equal((await pages(first)).status, 429);
+  allowed = true;
+  await db.view.update({
+    where: { id: first.id },
+    data: { viewedAt: new Date(Date.now() - 86400000) },
+  });
+  const expired = await pages(first);
+  assert.equal(expired.status, 401);
+  assert.deepEqual(await expired.json(), { message: "View session expired." });
+  await db.view.update({
+    where: { id: first.id },
+    data: { viewedAt: new Date() },
+  });
   const second = await accept(agreement);
   assert.equal((await pages(second)).status, 403);
+  assert.deepEqual(issued, ["private-page-11"]);
+  assert.equal((await pages(first)).status, 200);
   const updated = await db.agreement.update({
     where: { id: agreement.id },
     data: { content: "Second revision" },
   });
   assert.equal((await pages(first)).status, 403);
-  assert.deepEqual(issued, ["private-page-11"]);
+  assert.deepEqual(issued, ["private-page-11", "private-page-11"]);
   const current = await accept(updated);
   await open(current);
   assert.equal((await pages(current)).status, 200);
-  await db.link.update({ where: { id: linkId }, data: { isArchived: true } });
+  await db.link.update({
+    where: { id: linkId },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
   assert.equal((await pages(current)).status, 403);
-  assert.deepEqual(issued, ["private-page-11", "private-page-11"]);
+  assert.deepEqual(issued, Array(3).fill("private-page-11"));
+  await db.link.update({ where: { id: linkId }, data: { expiresAt: null } });
+  await open(current);
+  assert.equal((await pages(current)).status, 200);
+  await db.link.update({
+    where: { id: linkId },
+    data: { isArchived: true },
+  });
+  assert.equal((await pages(current)).status, 403);
+  assert.deepEqual(issued, Array(4).fill("private-page-11"));
 });
