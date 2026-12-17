@@ -8,13 +8,13 @@ import { checkDependencies } from "./dependencies.mjs";
 import { checkDatabase, repositoryFiles, selectTests } from "./policy.mjs";
 import { output, runTests } from "./run-tests.mjs";
 
-const ref = process.argv[2];
-if (
-  !ref &&
-  ["pull_request", "merge_group"].includes(process.env.GITHUB_EVENT_NAME)
-) {
-  throw new Error("The base commit is required for a pull request.");
-}
+const ref =
+  process.argv[2] ||
+  (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ? "HEAD^" : undefined);
+if (!ref)
+  throw new Error(
+    "Provide a comparison base, e.g. npm run verify:ci -- origin/main",
+  );
 const { files, changes, base } = repositoryFiles(ref);
 const tests = selectTests(files, changes);
 checkDatabase(

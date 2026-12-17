@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 const suite = /\.(?:spec|verify|test)\.[cm]?[jt]sx?$/;
-const executable = /\.(?:[cm]?[jt]sx?|prisma|sql)$/;
+const executable = /\.(?:[cm]?[jt]sx?|prisma|sql|pipe|datasource)$/;
 const controls =
   /^(?:\.github\/(?:workflows\/|actions\/|rulesets\/|CODEOWNERS$|scripts\/|security\/|pull_request_template\.md$)|\.npmrc$|\.semgrepignore$|\.prettierignore$|\.eslint|next\.config\.|tsconfig.*\.json$|AGENTS\.md$|CONTRIBUTING\.md$)/;
 const suppressed =
@@ -43,6 +43,8 @@ export function inspectChanges(changes) {
       exists
     )
       fail("environment file");
+    if (path.includes("\n") || path.includes("\r"))
+      throw Error("Line breaks in filenames are forbidden");
     if (secret.test(added)) fail("possible live credential");
     if (/^prisma\/migrations\//.test(path) && oldText !== undefined)
       fail("deployed migration changed");
@@ -88,6 +90,7 @@ export function inspectChanges(changes) {
 
 export function checkEvidence(body, sha, tests) {
   const errors = [];
+  body = (body ?? "").replace(/<!--[\s\S]*?-->/g, "");
   if (
     !body?.includes(sha) ||
     !/(?:refs?|fixes|closes|resolves)\s+#\d+/i.test(body)

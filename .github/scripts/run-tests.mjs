@@ -20,10 +20,8 @@ export function runTests(name, paths, targets = {}) {
     "--test-timeout=120000",
     "--test-reporter=spec",
     "--test-reporter-destination=stdout",
-    "--test-reporter=junit",
-    "--test-reporter-destination=" + join(output, name + ".xml"),
     "--test-reporter=./.github/scripts/evidence.mjs",
-    "--test-reporter-destination=" + report,
+    "--test-reporter-destination=" + join(output, name + ".xml"),
   ];
   if (modules.length) {
     args.push("--experimental-test-coverage");
@@ -32,6 +30,7 @@ export function runTests(name, paths, targets = {}) {
   }
   const child = spawnSync(process.execPath, [...args, ...paths], {
     stdio: "inherit",
+    env: { ...process.env, DOCUSEND_TEST_REPORT: report },
   });
   if (child.error || child.status !== 0)
     throw Error(

@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 
 import { checkRun } from "./coverage.mjs";
@@ -13,7 +12,7 @@ import { checkEvidence, inspectChanges } from "./guard.mjs";
 function runFixture(name, file) {
   const script =
     'import {runTests} from "./.github/scripts/run-tests.mjs";runTests(process.argv[1],[process.argv[2]]);';
-  const env = { ...process.env };
+  const env = { ...process.env, RUNNER_TEMP: dirname(file) };
   delete env.NODE_TEST_CONTEXT;
   return spawnSync(
     process.execPath,

@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
     # Labeling lets maintainers start checks on existing PRs without pushing code.
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
   merge_group:
     types: [checks_requested]
   push:
@@ -19,8 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Keep this name stable for the required GitHub Actions status check.
-  checks:
+  verification:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     services:
@@ -116,3 +115,37 @@ jobs:
           package-manager-cache: false
       - name: Verify portable CSV and media contracts with native Node
         run: node --test .github/scripts/portable.test.mjs
+
+  # This existing required context must fail even when a prerequisite was
+  # skipped. Keep it independent of the workspace used to run PR code.
+  checks:
+    if: ${{ always() }}
+    needs: [verification, security, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - name: Require every verification job to have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
+      - name: Require the trusted decision for this PR head
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The installation PR has no target workflow on its base yet.
+          workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$BASE_SHA")
+          if jq -e 'any(.[]; .name == "policy.yml")' <<< "$workflows"; then
+            gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses" \
+              | jq -e '[.[] | select(.context == "quality-policy" and .creator.login == "github-actions[bot]")][0].state == "success"'
+          else
+            jq -e 'any(.[]; .name == "ci.yml")' <<< "$workflows"
+            echo "Initial installation of the base-branch policy"
+          fi
