@@ -59,7 +59,37 @@ jobs:
       - name: Verify dependencies, migrations, coverage, contracts, lint, types, build and browser
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-        run: npm run verify:ci -- "$BASE_SHA"
+        run: |
+          set -euo pipefail
+          npm run verify:ci -- "$BASE_SHA" 2>&1 | tee "$RUNNER_TEMP/verification.log"
+
+      - name: Annotate the failing stage and failed test cases
+        if: ${{ failure() }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, pathlib, re, xml.etree.ElementTree as ET
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          def annotate(summary):
+              # Treat failure messages as data, including untrusted newlines.
+              text = " ".join(summary.split())[:500].replace("%", "%25")
+              print("::error::" + text)
+          log = root / "verification.log"
+          if log.exists():
+              lines = log.read_text(errors="replace").splitlines()
+              stages = [line for line in lines if line.startswith(("$ ", "Verified ", "ℹ tests"))]
+              if stages:
+                  annotate("Last verification step: " + stages[-1])
+              issues = [line for line in lines if re.search(r"^(?:Error:|TypeError:|AssertionError|✖ |.*error TS[0-9]+:)", line)]
+              for item in issues[-5:]:
+                  annotate(item)
+          for suite in ("regression", "browser"):
+              report = root / (suite + ".xml")
+              if report.exists() and report.stat().st_size:
+                  for case in ET.parse(report).iter("testcase"):
+                      failure = case.find("failure")
+                      if failure is not None:
+                          annotate(case.get("name", "") + " " + failure.get("message", "") + " " + (failure.text or ""))
+          PYTHON
 
       - name: Save test results even on failure
         if: ${{ !cancelled() }}
