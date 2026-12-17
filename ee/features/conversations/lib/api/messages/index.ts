@@ -39,6 +39,7 @@ export const messageService = {
       },
       include: {
         conversation: {
+          omit: { category: true, priority: true },
           include: {
             participants: true,
             views: true,

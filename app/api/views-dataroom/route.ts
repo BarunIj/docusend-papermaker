@@ -117,6 +117,7 @@ export async function POST(request: NextRequest) {
     const { customFields } = data as {
       customFields?: { [key: string]: string };
     };
+    const { citationVersion } = data as { citationVersion?: unknown };
 
     // INFO: for using the advanced excel viewer
     let { useAdvancedExcelViewer } = data as {
@@ -1115,7 +1116,7 @@ export async function POST(request: NextRequest) {
 
       const documentVersionAccess = await prisma.documentVersion.findUnique({
         where: { id: documentVersionId },
-        select: { documentId: true },
+        select: { documentId: true, isPrimary: true },
       });
 
       if (!documentVersionAccess) {
@@ -1230,6 +1231,20 @@ export async function POST(request: NextRequest) {
           // Per-link `allowDownload` still gates the download UI downstream.
           dataroomDocumentPermission = { canView: true, canDownload: true };
         }
+      }
+
+      if (
+        citationVersion !== undefined &&
+        (citationVersion !== documentVersionId ||
+          !documentVersionAccess.isPrimary)
+      ) {
+        return NextResponse.json(
+          {
+            message:
+              "This citation is for an earlier version. Ask the data room team for an updated citation.",
+          },
+          { status: 409 },
+        );
       }
 
       const resolvedDocumentId = documentVersionAccess.documentId;

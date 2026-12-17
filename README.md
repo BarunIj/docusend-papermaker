@@ -195,6 +195,12 @@ Set `RESEND_FROM_EMAIL` to a verified sender for email delivery. Configure
 
 For opt-in analytics and integration settings, see [Dependency audit](DEPENDENCY_AUDIT.md).
 
+### Diligence Q&A
+
+Incoming viewer conversations receive a topic and priority. Unread high-priority questions appear first in the room's Conversations inbox. Open a private question from a verified bidder and select **Draft from room PDFs** to review verbatim excerpts from PDFs available through that bidder's link. The draft searches up to eight eligible PDFs and 30 pages per PDF. Each citation opens the referenced page while that document version is current.
+
+PDF retrieval runs on the application server. To let an OpenAI-compatible R38 gateway select from the matching excerpts, configure `DILIGENCE_QA_R38_BASE_URL`, `DILIGENCE_QA_R38_API_KEY`, and `DILIGENCE_QA_R38_MODEL`, and enable AI on the data room link. The gateway receives the question and matching excerpts. Team members review drafts before sharing them.
+
 ## Tinybird Instructions
 
 To prepare the Tinybird database, follow these steps:
