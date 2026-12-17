@@ -117,7 +117,10 @@ export async function POST(request: NextRequest) {
     const { customFields } = data as {
       customFields?: { [key: string]: string };
     };
-    const { citationVersion } = data as { citationVersion?: unknown };
+    const { citationVersion, citationVersionNumber } = data as {
+      citationVersion?: unknown;
+      citationVersionNumber?: unknown;
+    };
 
     // INFO: for using the advanced excel viewer
     let { useAdvancedExcelViewer } = data as {
@@ -188,6 +191,8 @@ export async function POST(request: NextRequest) {
         audienceType: true,
         allowDownload: true,
         enableConversation: true,
+        enableAIAgents: true,
+        isFileRequestOnly: true,
         teamId: true,
         brandId: true,
         team: {
@@ -1042,6 +1047,16 @@ export async function POST(request: NextRequest) {
           enableVisitorUpload: link.enableUpload,
           uploadFolderAllowList,
           agentsEnabled: link.dataroom?.agentsEnabled ?? false,
+          briefingEnabled: Boolean(
+            !isPreview &&
+            !isPaused &&
+            !link.isFileRequestOnly &&
+            link.enableAIAgents &&
+            link.team?.agentsEnabled &&
+            link.dataroom?.agentsEnabled &&
+            link.teamId &&
+            (await getFeatureFlags({ teamId: link.teamId })).ai,
+          ),
           dataroomName: link.dataroom?.name,
           ...(isTeamMember && { isTeamMember: true }),
         };
@@ -1116,7 +1131,7 @@ export async function POST(request: NextRequest) {
 
       const documentVersionAccess = await prisma.documentVersion.findUnique({
         where: { id: documentVersionId },
-        select: { documentId: true, isPrimary: true },
+        select: { documentId: true, isPrimary: true, versionNumber: true },
       });
 
       if (!documentVersionAccess) {
@@ -1234,9 +1249,14 @@ export async function POST(request: NextRequest) {
       }
 
       if (
-        citationVersion !== undefined &&
-        (citationVersion !== documentVersionId ||
-          !documentVersionAccess.isPrimary)
+        (citationVersion !== undefined ||
+          citationVersionNumber !== undefined) &&
+        (!documentVersionAccess.isPrimary ||
+          (citationVersion !== undefined &&
+            citationVersion !== documentVersionId) ||
+          (citationVersionNumber !== undefined &&
+            citationVersionNumber !==
+              String(documentVersionAccess.versionNumber)))
       ) {
         return NextResponse.json(
           {

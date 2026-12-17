@@ -182,6 +182,7 @@ export default function DataroomDocumentView({
         hasPages: link.dataroomDocument.document.versions[0].hasPages,
         startPage: router.query.p ? Number(router.query.p) : undefined,
         citationVersion: router.query.citationVersion,
+        citationVersionNumber: router.query.citationVersionNumber,
         dataroomId: link.dataroomId,
         linkType: "DATAROOM_LINK",
         dataroomViewId: viewData.dataroomViewId ?? null,

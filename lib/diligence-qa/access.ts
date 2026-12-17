@@ -260,7 +260,14 @@ export async function diligenceDocumentScope({
   teamId,
   dataroomId,
   link,
-}: DiligenceContext): Promise<Prisma.DataroomDocumentWhereInput> {
+}: {
+  dataroomId: string;
+  teamId: string;
+  link: {
+    group: { id: string } | null;
+    permissionGroup: { id: string } | null;
+  };
+}): Promise<Prisma.DataroomDocumentWhereInput> {
   const scope = {
     dataroomId,
     document: { teamId, downloadOnly: false, isExternalUpload: false },

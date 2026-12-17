@@ -206,8 +206,9 @@ export function AgentsSettingsCard({
           </span>
         </div>
         <CardDescription>
-          Enable AI-powered chat to let visitors ask questions about documents
-          in this dataroom. Documents must be indexed for chat to work.
+          Index documents for AI chat and cited executive briefings. Enable AI
+          agents on each shared link to give visitors access. Briefings use
+          indexed PDFs with selectable text.
         </CardDescription>
       </CardHeader>
 

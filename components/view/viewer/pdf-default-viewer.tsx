@@ -18,10 +18,11 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/$
 
 export default function PDFViewer(props: any) {
   const { isPreview, linkId, documentId, viewId } = props.navData;
-  const { query } = useRouter();
 
+  const { p } = useRouter().query;
+  const initialPage = useRef(typeof p === "string" ? Number(p) : 1);
   const [numPages, setNumPages] = useState<number>(0);
-  const [pageNumber, setPageNumber] = useState<number>(1); // start on first page
+  const [pageNumber, setPageNumber] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [pageWidth, setPageWidth] = useState(0);
 
@@ -142,13 +143,10 @@ export default function PDFViewer(props: any) {
     numPages: number;
   }) {
     setNumPages(nextNumPages);
-    const requestedPage = typeof query.p === "string" ? Number(query.p) : 0;
-    if (
-      Number.isSafeInteger(requestedPage) &&
-      requestedPage > 0 &&
-      requestedPage <= nextNumPages
-    ) {
-      setPageNumber(requestedPage);
+    const page = initialPage.current;
+    if (Number.isInteger(page) && page > 1 && page <= nextNumPages) {
+      setPageNumber(page);
+      initialPage.current = 1;
     }
   }
 
