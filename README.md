@@ -281,9 +281,7 @@ pipenv update tinybird-cli
 
 ## Contributing
 
-DocuSend PaperMaker is an open-source project, and we welcome contributions from the community.
-
-If you'd like to contribute, please fork the repository and make any changes you'd like. Pull requests are warmly welcome.
+Start with the [mandatory implementation and testing guide](CONTRIBUTING.md) and [pinned issue #15](https://github.com/BarunIj/docusend-papermaker/issues/15). Every contributor and AI agent must map requirements to evidence, run the full checks on a disposable database and fill the [PR checklist](.github/pull_request_template.md). See [verification controls and previous defects](docs/verification.md) for examples.
 
 ### Our Contributors ✨
 

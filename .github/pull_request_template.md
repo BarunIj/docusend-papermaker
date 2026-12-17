@@ -1,19 +1,34 @@
-## Scope and ownership
+## Scope
 
-- Refs #1, feature number and claim link
-- Author responsible for fixes
-- Reviewer or merge owner
-- What changed, what is still missing, and which open PRs overlap
+Refs #… (include the tracker feature number or standalone issue). Describe the actor, implementation, dependencies, overlapping PRs and merge owner.
 
-## Evidence for the latest commit
+## Acceptance evidence
 
-- [ ] I reproduced the issue or described the new behavior and added a regression test. Include the test path and what failed before the fix.
-- [ ] I ran `npm ci` and `npm run verify:ci -- origin/main` with a disposable database. Include commands, results and any skipped checks.
-- [ ] I checked success, denied access, invalid input, retries and failure side effects. Include the relevant cases from #1.
-- [ ] I verified desktop and mobile behavior, loading, empty and error states for UI changes. Attach redacted evidence or explain why this is inapplicable.
-- [ ] I tested overlapping changes together and checked migrations, configuration, external services and rollback. Identify simulated services and any remaining staging checks.
+| Requirement                        | Observable outcome and side effects | Test path and result         |
+| ---------------------------------- | ----------------------------------- | ---------------------------- |
+| Replace with one row per criterion | Include success and denial          | Provide the actual test path |
 
-## Before merge
+## Reproduction
 
-- [ ] The reviewer confirmed the tests cover the actual behavior and inspected changes to workflows, permissions and dependencies.
-- [ ] The merge owner confirmed the latest `checks` run passed against current `main`, conflicts were resolved and follow-up work has an owner. Keep the shared tracker open.
+Describe an observed failure on the base, the exact command or input, and the corrected result. Include the regression path.
+
+## Verification
+
+Tested head `<full SHA>`
+
+List actual commands and results including pass counts, coverage, denied cases, production build, security and dependency comparisons, and desktop/mobile evidence. Redact sensitive data.
+
+## Risks and rollout
+
+State simulated and live integrations, remaining gaps, resource measurements, changed dependencies, compatibility, configuration, migrations and rollback. Explain every inapplicable feature-specific test.
+
+## Required checklist
+
+- [ ] I mapped all acceptance criteria to observed outcomes and real assertions.
+- [ ] I reproduced the failure or new behavior on the base and kept the regression.
+- [ ] I ran the full verification command and reviewed every failure, warning and test count.
+- [ ] I tested denial, failure, retry, resource limits and applicable races and UI flows.
+- [ ] I verified compatibility, documentation, deployment steps and rollback.
+- [ ] I inspected the diff for placeholders, disabled checks, secrets and test artifacts.
+
+The merge owner must repeat critical scenarios, check the latest protected results and resolve all review conversations. Follow [the mandatory guide](https://github.com/BarunIj/docusend-papermaker/issues/15).

@@ -3,17 +3,30 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { check, resolveConfig } from "prettier";
 
+import { checkInventory, coverageTargets } from "./coverage.mjs";
+import { checkDependencies } from "./dependencies.mjs";
 import { checkDatabase, repositoryFiles, selectTests } from "./policy.mjs";
+import { output, runTests } from "./run-tests.mjs";
 
-const ref = process.argv[2];
-if (
-  !ref &&
-  ["pull_request", "merge_group"].includes(process.env.GITHUB_EVENT_NAME)
-) {
-  throw new Error("The base commit is required for a pull request.");
-}
+// Keep the failing gate visible even when raw runner logs are unavailable.
+// Avoid echoing tool output, credentials or attacker-controlled filenames.
+let stage = "Repository and disposable database checks";
+if (process.env.GITHUB_ACTIONS === "true")
+  process.on("exit", (code) => {
+    if (code !== 0)
+      console.error("::error::" + stage + " failed (exit " + code + ")");
+  });
+
+const ref =
+  process.argv[2] ||
+  (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ? "HEAD^" : undefined);
+if (!ref)
+  throw new Error(
+    "Provide a comparison base, e.g. npm run verify:ci -- origin/main",
+  );
 const { files, changes, base } = repositoryFiles(ref);
 const tests = selectTests(files, changes);
+checkInventory(tests);
 checkDatabase(
   process.env.POSTGRES_PRISMA_URL,
   process.env.POSTGRES_PRISMA_URL_NON_POOLING,
@@ -37,6 +50,7 @@ Object.assign(process.env, {
 });
 
 function run(command, ...args) {
+  stage = [command, ...args].join(" ");
   console.log("$", command, ...args);
   const result = spawnSync(command, args, { stdio: "inherit" });
   if (result.error) throw result.error;
@@ -90,33 +104,10 @@ async function formatChecks() {
     throw new Error("Run Prettier on " + problems.join(", "));
 }
 
-function runTests(name, paths) {
-  if (!paths.length) throw new Error("No " + name + " tests found.");
-  const reports =
-    process.env.GITHUB_ACTIONS === "true"
-      ? [
-          "--test-reporter=spec",
-          "--test-reporter-destination=stdout",
-          "--test-reporter=junit",
-          "--test-reporter-destination=" +
-            process.env.RUNNER_TEMP +
-            "/" +
-            name +
-            ".xml",
-        ]
-      : [];
-  run(
-    process.execPath,
-    "--import",
-    "tsx",
-    "--test",
-    "--test-concurrency=1",
-    ...reports,
-    ...paths,
-  );
-}
-
+stage = "Prettier formatting";
 await formatChecks();
+stage = "Locked dependency comparison";
+checkDependencies(base, output);
 run("prisma", "validate");
 run("prisma", "migrate", "deploy");
 run("prisma", "migrate", "deploy");
@@ -132,11 +123,14 @@ run(
   "--exit-code",
 );
 const isBrowser = (path) => path.includes(".browser.test.");
+stage = "Regression tests and module coverage";
 runTests(
   "regression",
   tests.filter((path) => !isBrowser(path)),
+  coverageTargets(base, changes),
 );
 run("npm", "run", "lint");
 run("tsc", "--noEmit");
 run("npm", "run", "build");
+stage = "Production HTTP and browser tests";
 runTests("browser", tests.filter(isBrowser));

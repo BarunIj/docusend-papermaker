@@ -1,0 +1,83 @@
+name: Trusted PR policy
+
+# Only the base branch supplies executable code. Never check out the PR,
+# install its dependencies, restore caches or run its scripts in this job.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Bind policy to the proposed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context=quality-policy \
+            -f state=pending -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Fetch the proposed commit as data only
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/pull/$NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+      - name: Check the latest independent review and guide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues/15" --jq .body > "$RUNNER_TEMP/guide.md"
+          git show "$HEAD_SHA:CONTRIBUTING.md" > "$RUNNER_TEMP/proposed.md"
+          diff -q <(sed 's/\r$//' "$RUNNER_TEMP/guide.md" | sed '${/^[[:space:]]*$/d;}') "$RUNNER_TEMP/proposed.md"
+          author=$(jq -r .pull_request.user.login "$GITHUB_EVENT_PATH")
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/reviews" --slurp \
+            | jq -r --arg sha "$HEAD_SHA" --arg author "$author" \
+            '[.[][] | select(.commit_id == $sha and .user.login != $author and .state != "COMMENTED")] | group_by(.user.login)[] | last | select(.state=="APPROVED") | .user.login' > "$RUNNER_TEMP/reviewers"
+          while read -r reviewer; do
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .role_name)
+            if [[ "$role" == admin || "$role" == maintain ]]; then
+              echo "POLICY_REVIEWED=true" >> "$GITHUB_ENV"
+            fi
+          done < "$RUNNER_TEMP/reviewers"
+      - name: Validate changes and evidence with trusted base code
+        id: evidence
+        run: node .github/scripts/guard.mjs
+      - name: Confirm the linked issue exists in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.evidence.outputs.issue }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+            | jq -e --argjson number "$ISSUE" '.number == $number and .pull_request == null'
+      - name: Publish result on the exact head
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+        run: |
+          state=failure
+          if [[ "$RESULT" == success ]]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context=quality-policy \
+            -f state="$state" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null

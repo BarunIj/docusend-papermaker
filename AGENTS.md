@@ -1,0 +1,10 @@
+# Mandatory Feature Implementation, Testing & Verification Guide
+
+Every agent, developer and reviewer must read and follow [CONTRIBUTING.md](CONTRIBUTING.md) in full before work. It is the normative checklist, mirrored in [pinned issue #15](https://github.com/BarunIj/docusend-papermaker/issues/15). [Verification details](docs/verification.md) explain the defects and controls. These instructions cover the entire repository.
+
+1. Read every requirement and claim. Map actors, success, failure, side effects and acceptance evidence. Trace the actual client, API, authentication, storage and deployment paths. Identify related PRs. Isolate the work and protect existing contracts, tenants and data.
+2. Reproduce the defect or fail a new acceptance case on the base. Implement the full path. Add meaningful unit, integration, API, end-to-end and regression tests. Exercise negative paths, access changes, retry, performance and compatibility. Apply every relevant feature-specific gate in the guide, including real database races and browser workflows.
+3. Run `npm ci` and `npm run verify:ci -- origin/main` using the guide's disposable PostgreSQL recipe. Inspect results for failures, skipped tests, leaked secrets, unexpected warnings and artifacts. Run the security, dependency, formatting, lint, static, coverage, migration, build and browser checks. Test the documentation.
+4. Never remove a test or weaken an assertion to get green CI. Do not suppress errors, introduce placeholders, reduce thresholds or bypass protected checks. Separate simulated services from live evidence. Report blockers and keep incomplete work open.
+5. Fill every section of the [PR template](.github/pull_request_template.md). Verify the final head against the current base. Review code and assertions independently of the check result. Record the merge and update only completed tracker items.
+6. Synchronize the permanent guide, this file, issue #15, template and verification controls when the standard changes. The guide issue is a standing standard and stays open.

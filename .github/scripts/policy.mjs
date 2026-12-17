@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 const testFile = /\.(test|verify|spec)\.[cm]?[jt]sx?$/;
-const implementation = /\.(?:[cm]?[jt]sx?|prisma|sql)$/;
+const implementation = /\.(?:[cm]?[jt]sx?|prisma|sql|pipe|datasource)$/;
 
 export function checkDatabase(connection, direct) {
   const url = new URL(connection || "postgresql://invalid");

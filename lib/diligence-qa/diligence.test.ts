@@ -94,3 +94,74 @@ test("accepts only valid R38 IDs and always returns the original excerpts", () =
     null,
   );
 });
+
+test("multi-line excerpts keep every line and bound only the cited region after a split", async () => {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const lines = Array.from(
+    { length: 13 },
+    (_, i) => `Record ${i + 1}: The quarterly revenue was ${i + 1} million.`,
+  );
+  pdf.addPage([612, 792]).drawText(lines.join("\n"), {
+    font,
+    x: 50,
+    y: 740,
+    lineHeight: 12,
+    size: 10,
+  });
+  const { passages, pagesRead, partial } = await readPdfPassages(
+    await pdf.save(),
+    1,
+  );
+  assert.equal(pagesRead, 1);
+  assert.equal(partial, false);
+  assert.deepEqual(
+    passages.map((p) => p.quote),
+    [lines.slice(0, 8).join("\n"), lines.slice(8).join("\n")],
+  );
+  const [first, second] = passages;
+  for (const passage of passages) {
+    assert.equal(passage.page, 1);
+    assert.ok(passage.quote.length <= 420);
+    assert.equal(passage.bounds[0], 50);
+    assert.ok(passage.bounds[2] > passage.bounds[0]);
+  }
+  // Top edges follow the physical page, with 12 points between baselines.
+  assert.ok(Math.abs(second.bounds[1] - first.bounds[1] - 8 * 12) < 0.1);
+  assert.ok(first.bounds[3] - first.bounds[1] > 7 * 12);
+  assert.ok(second.bounds[3] - second.bounds[1] > 4 * 12);
+  assert.ok(second.bounds[3] > first.bounds[3]);
+  assert.ok(second.bounds[2] > first.bounds[2]);
+});
+
+test("diligence ranking prefers a concise match and limits distinct version pages", () => {
+  const candidates = Array.from({ length: 10 }, (_, i) => ({
+    ...source,
+    page: i + 1,
+  }));
+  const verbose = {
+    ...candidates[0],
+    quote: source.quote + " General accounting and operations notes.",
+  };
+  const otherVersion = {
+    ...candidates[0],
+    versionId: "previous",
+    versionNumber: 2,
+  };
+  assert.deepEqual(
+    rankDiligenceSources("What is the document about?", candidates),
+    [],
+  );
+  assert.deepEqual(
+    rankDiligenceSources("Recurring revenues", [
+      verbose,
+      candidates[0],
+      otherVersion,
+    ]),
+    [candidates[0], otherVersion],
+  );
+  assert.deepEqual(
+    rankDiligenceSources("Annual revenue", candidates),
+    candidates.slice(0, 8),
+  );
+});
