@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { check, resolveConfig } from "prettier";
 
+import { coverageTargets } from "./coverage.mjs";
+import { checkDependencies } from "./dependencies.mjs";
 import { checkDatabase, repositoryFiles, selectTests } from "./policy.mjs";
+import { output, runTests } from "./run-tests.mjs";
 
 const ref = process.argv[2];
 if (
@@ -90,33 +93,8 @@ async function formatChecks() {
     throw new Error("Run Prettier on " + problems.join(", "));
 }
 
-function runTests(name, paths) {
-  if (!paths.length) throw new Error("No " + name + " tests found.");
-  const reports =
-    process.env.GITHUB_ACTIONS === "true"
-      ? [
-          "--test-reporter=spec",
-          "--test-reporter-destination=stdout",
-          "--test-reporter=junit",
-          "--test-reporter-destination=" +
-            process.env.RUNNER_TEMP +
-            "/" +
-            name +
-            ".xml",
-        ]
-      : [];
-  run(
-    process.execPath,
-    "--import",
-    "tsx",
-    "--test",
-    "--test-concurrency=1",
-    ...reports,
-    ...paths,
-  );
-}
-
 await formatChecks();
+checkDependencies(base, output);
 run("prisma", "validate");
 run("prisma", "migrate", "deploy");
 run("prisma", "migrate", "deploy");
@@ -135,6 +113,7 @@ const isBrowser = (path) => path.includes(".browser.test.");
 runTests(
   "regression",
   tests.filter((path) => !isBrowser(path)),
+  coverageTargets(base, changes),
 );
 run("npm", "run", "lint");
 run("tsc", "--noEmit");

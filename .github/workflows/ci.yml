@@ -42,31 +42,77 @@ jobs:
       POSTGRES_PRISMA_URL_NON_POOLING: postgresql://docusend:docusend@127.0.0.1:5432/docusend_test
       POSTGRES_PRISMA_SHADOW_URL: postgresql://docusend:docusend@127.0.0.1:5432/shadow_test
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.22.3
           cache: npm
 
+      - name: Prepare isolated aggregation engine
+        run: docker pull clickhouse/clickhouse-server:25.8
       - name: Install dependencies and generate Prisma Client
         run: npm ci
 
-      - name: Check changes, migrations, regressions, lint, types, build and browser
+      - name: Verify dependencies, migrations, coverage, contracts, lint, types, build and browser
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: npm run verify:ci -- "$BASE_SHA"
 
       - name: Save test results even on failure
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results
           path: |
             ${{ runner.temp }}/regression.xml
             ${{ runner.temp }}/browser.xml
+            ${{ runner.temp }}/*-evidence.json
+            ${{ runner.temp }}/dependency-audit.json
           if-no-files-found: ignore
           retention-days: 7
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install static analyzer
+        run: python -m pip install --disable-pip-version-check semgrep==1.145.1 pydantic==2.11.10
+      - name: Scan for new dangerous operations and unsafe request data flow
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          args=()
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            args+=(--baseline-commit "$BASE_SHA")
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--baseline-commit HEAD^)
+          else
+            echo "Missing comparison SHA" >&2
+            exit 1
+          fi
+          semgrep scan --disable-version-check --metrics=off --config .github/security/semgrep.yml --error "${args[@]}"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Verify portable CSV and media contracts with native Node
+        run: node --test .github/scripts/portable.test.mjs

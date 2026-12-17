@@ -1,0 +1,47 @@
+rules:
+  - id: dynamic-execution
+    languages: [javascript, typescript]
+    message: Never execute generated JavaScript. Parse data with a typed schema.
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: unsafe-prisma
+    languages: [javascript, typescript]
+    message: Use parameterized Prisma queries and typed arguments.
+    severity: ERROR
+    pattern-either:
+      - pattern: $CLIENT.$queryRawUnsafe(...)
+      - pattern: $CLIENT.$executeRawUnsafe(...)
+  - id: shell-interpolation
+    languages: [javascript, typescript]
+    message: Pass arguments to execFile without shell interpolation.
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: exec($INPUT, ...)
+          - pattern: execSync($INPUT, ...)
+          - pattern: $CP.exec($INPUT, ...)
+          - pattern: $CP.execSync($INPUT, ...)
+      - metavariable-pattern:
+          metavariable: $INPUT
+          pattern-either:
+            - pattern: "`...${$X}...`"
+            - pattern: $A + $B
+  - id: insecure-tls
+    languages: [javascript, typescript]
+    message: Do not disable certificate verification.
+    severity: ERROR
+    pattern: "{ rejectUnauthorized: false, ... }"
+  - id: request-html
+    languages: [javascript, typescript]
+    message: Escape untrusted request data before rendering HTML.
+    severity: ERROR
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.body
+      - pattern: $REQ.params
+    pattern-sinks:
+      - pattern: $EL.innerHTML = $DATA
+      - pattern: $EL.insertAdjacentHTML(..., $DATA)
