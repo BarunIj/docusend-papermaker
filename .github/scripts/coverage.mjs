@@ -1,5 +1,50 @@
 import { execFileSync } from "node:child_process";
 
+// Count registered cases as well as skip events. Conditional registration can
+// silently remove cases without a skip event, even with a successful process.
+export const requiredCases = {
+  ".github/scripts/bidder-postgres.test.cjs": 1,
+  ".github/scripts/buyer-engagement.test.cjs": 1,
+  ".github/scripts/buyer-reading-route.test.cjs": 1,
+  ".github/scripts/clickhouse.test.mjs": 1,
+  ".github/scripts/diligence.test.cjs": 1,
+  ".github/scripts/nda-pages.test.cjs": 1,
+  ".github/scripts/policy.test.mjs": 3,
+  ".github/scripts/portable.test.mjs": 2,
+  ".github/scripts/public.browser.test.cjs": 5,
+  ".github/scripts/quality.test.mjs": 6,
+  ".github/scripts/readiness-postgres.test.cjs": 1,
+  ".github/scripts/readiness.test.cjs": 1,
+  ".github/scripts/sharing.test.cjs": 1,
+  "ee/features/ai/lib/briefing/briefing.verify.ts": 11,
+  "ee/features/request-lists/lib/client-upload-link.test.ts": 2,
+  "lib/api/links/protected-archives.verify.ts": 1,
+  "lib/api/links/protected-downloads.verify.ts": 4,
+  "lib/api/views/consume-viewer-otp.test.ts": 2,
+  "lib/api/views/otp-postgres.test.ts": 1,
+  "lib/buyer-engagement/budget.test.ts": 1,
+  "lib/buyer-engagement/r38.test.ts": 1,
+  "lib/buyer-engagement/scoring.test.ts": 5,
+  "lib/dataroom/readiness/r38.test.ts": 1,
+  "lib/dataroom/readiness/readiness.test.ts": 5,
+  "lib/diligence-qa/diligence.test.ts": 4,
+  "lib/intent/intent-api.verify.ts": 4,
+  "lib/intent/intent-delivery.verify.ts": 1,
+  "lib/intent/intent-scoring.verify.ts": 1,
+  "lib/roast/review.verify.ts": 6,
+  "lib/signing/clickwrap.test.ts": 4,
+  "lib/signing/nda-access.verify.ts": 1,
+  "lib/utils/forensic-watermark.test.ts": 3,
+  "lib/video-analytics/playback.verify.ts": 1,
+  "lib/video/processing-plan.verify.ts": 1,
+};
+
+export function checkInventory(paths) {
+  const seen = new Set(paths);
+  for (const path of Object.keys(requiredCases))
+    if (!seen.has(path)) throw Error("Missing mandatory suite " + path);
+}
+
 // Per-module floors prevent an unrelated well-covered helper masking a
 // critical module that is no longer exercised. Order is lines, branches, functions.
 export const critical = {
@@ -63,6 +108,7 @@ export function checkRun(report, paths, targets = {}) {
     if (
       !row ||
       !row.tests ||
+      row.tests < (requiredCases[file] ?? 1) ||
       row.tests !== row.passed ||
       row.failed ||
       row.skipped ||

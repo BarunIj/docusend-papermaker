@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { existsSync } = require("node:fs");
 const { before, after, test } = require("node:test");
 const { chromium } = require("playwright-core");
 
@@ -87,15 +86,13 @@ for (const width of [390, 1280]) {
     },
   );
 
-  if (existsSync("pages/roast.tsx")) {
-    test(
-      "workspace recovery keeps the same reviewed PDF at width " + width,
-      async (t) => {
-        const page = await openPage(t, width);
-        await require("./reviewer.cjs")(page, origin);
-      },
-    );
-  }
+  test(
+    "workspace recovery keeps the same reviewed PDF at width " + width,
+    async (t) => {
+      const page = await openPage(t, width);
+      await require("./reviewer.cjs")(page, origin);
+    },
+  );
 }
 
 test("compiled public routes enforce request contracts and deny unauthenticated exports", async () => {

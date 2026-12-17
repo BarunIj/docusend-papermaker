@@ -1,5 +1,5 @@
-// Used only in builds containing the public reviewer. Keep the real PDF renderer,
-// workspace state and upload client, and replace paid services at the HTTP boundary.
+// Keep the PDF renderer, workspace state and upload client. Replace paid
+// services at the HTTP boundary. A missing reviewer page must fail the suite.
 const assert = require("node:assert/strict");
 const { PDFDocument } = require("pdf-lib");
 

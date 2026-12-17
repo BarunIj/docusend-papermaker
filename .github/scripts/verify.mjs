@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { check, resolveConfig } from "prettier";
 
-import { coverageTargets } from "./coverage.mjs";
+import { checkInventory, coverageTargets } from "./coverage.mjs";
 import { checkDependencies } from "./dependencies.mjs";
 import { checkDatabase, repositoryFiles, selectTests } from "./policy.mjs";
 import { output, runTests } from "./run-tests.mjs";
@@ -26,6 +26,7 @@ if (!ref)
   );
 const { files, changes, base } = repositoryFiles(ref);
 const tests = selectTests(files, changes);
+checkInventory(tests);
 checkDatabase(
   process.env.POSTGRES_PRISMA_URL,
   process.env.POSTGRES_PRISMA_URL_NON_POOLING,
