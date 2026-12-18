@@ -21,6 +21,10 @@
             "integration_id": 15368
           },
           {
+            "context": "verification",
+            "integration_id": 15368
+          },
+          {
             "context": "security",
             "integration_id": 15368
           },
@@ -29,7 +33,7 @@
             "integration_id": 15368
           },
           {
-            "context": "quality-policy",
+            "context": "policy / quality-policy",
             "integration_id": 15368
           }
         ]
