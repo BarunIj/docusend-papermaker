@@ -146,36 +146,29 @@ jobs:
       - name: Verify portable CSV and media contracts with native Node
         run: node --test .github/scripts/portable.test.mjs
 
-  # This existing required context must fail even when a prerequisite was
-  # skipped. Keep it independent of the workspace used to run PR code.
-  checks:
-    if: ${{ always() }}
-    needs: [verification, security, windows]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  policy:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/policy.yml
     permissions:
       contents: read
-      statuses: read
+      pull-requests: read
+      issues: read
+
+  # Require the decision from this run, so no old commit status can outlive
+  # an evidence edit or satisfy a later verification of the same revision.
+  checks:
+    if: ${{ always() }}
+    needs: [verification, security, windows, policy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Require every verification job to have succeeded
+      - name: Require all applicable jobs on this exact run
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
-      - name: Require the trusted decision for this PR head
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          # The installation PR has no target workflow on its base yet.
-          workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$BASE_SHA")
-          if jq -e 'any(.[]; .name == "policy.yml")' <<< "$workflows"; then
-            gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses" \
-              | jq -e '[.[] | select(.context == "quality-policy" and .creator.login == "github-actions[bot]")][0].state == "success"'
-          else
-            jq -e 'any(.[]; .name == "ci.yml")' <<< "$workflows"
-            echo "Initial installation of the base-branch policy"
-          fi
+          jq -e --arg event "$GITHUB_EVENT_NAME" '
+            keys == ["policy", "security", "verification", "windows"] and
+            ([.security, .verification, .windows] | all(.result == "success")) and
+            (.policy.result == (if $event == "pull_request" then "success" else "skipped" end))
+          ' <<< "$RESULTS"
