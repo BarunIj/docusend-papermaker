@@ -1,0 +1,85 @@
+enum PaywallProvider {
+  STRIPE_CONNECT
+  GUMROAD
+  LEMON_SQUEEZY
+}
+
+enum PaywallBillingInterval {
+  ONE_TIME
+  MONTHLY
+  YEARLY
+}
+
+enum PaywallPurchaseStatus {
+  PENDING
+  PAID
+  REFUNDED
+  REVOKED
+  EXPIRED
+}
+
+model PaywallConfig {
+  id                     String                 @id @default(cuid())
+  teamId                 String
+  linkId                 String                 @unique
+  enabled                Boolean                @default(true)
+  provider               PaywallProvider        @default(STRIPE_CONNECT)
+  priceCents             Int
+  currency               String                 @default("USD")
+  billingInterval        PaywallBillingInterval @default(ONE_TIME)
+  platformFeeBps         Int                    @default(300)
+  stripeConnectAccountId String?
+  stripePriceId          String?
+  externalProductId      String?
+  headline               String?
+  description            String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  purchases PaywallPurchase[]
+
+  @@index([teamId])
+  @@index([teamId, enabled])
+  @@map("paywall_configs")
+}
+
+model PaywallPurchase {
+  id                      String                @id @default(cuid())
+  teamId                  String
+  linkId                  String
+  paywallConfigId         String
+  buyerEmail              String
+  provider                PaywallProvider
+  externalCheckoutId      String                @unique
+  externalPaymentIntentId String?
+  amountCents             Int
+  platformFeeCents        Int                   @default(0)
+  currency                String                @default("USD")
+  status                  PaywallPurchaseStatus @default(PENDING)
+  licenseKeyHash          String?
+  accessTokenHash         String?
+  expiresAt               DateTime?
+  revokedAt               DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  paywallConfig PaywallConfig @relation(fields: [paywallConfigId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, linkId])
+  @@index([linkId, buyerEmail, status])
+  @@index([externalPaymentIntentId])
+  @@map("paywall_purchases")
+}
+
+model PaywallWebhookEvent {
+  id              String          @id @default(cuid())
+  provider        PaywallProvider
+  externalEventId String          @unique
+  eventType       String
+  payloadHash     String
+  status          String          @default("PROCESSED")
+  processedAt     DateTime        @default(now())
+
+  @@index([provider, eventType])
+  @@map("paywall_webhook_events")
+}
