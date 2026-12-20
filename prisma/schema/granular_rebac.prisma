@@ -1,0 +1,21 @@
+model GranularRebacPolicy {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  resourceType    String   @map("resource_type")
+  resourceId      String   @map("resource_id")
+  principalId     String   @map("principal_id")
+  relation        String
+  permissionMask  Int      @map("permission_mask")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f07_team_idempotency")
+  @@index([teamId, resourceType, resourceId])
+  @@map("docusend_papermaker_core_f07_state_f07")
+}
