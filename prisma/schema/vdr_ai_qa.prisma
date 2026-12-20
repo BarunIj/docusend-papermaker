@@ -1,0 +1,37 @@
+model VdrAiQaQuery {
+  id              String           @id @default(cuid())
+  teamId          String           @map("team_id")
+  dataroomId      String           @map("dataroom_id")
+  idempotencyKey  String           @map("idempotency_key")
+  question        String
+  answerText      String           @map("answer_text")
+  citationCount   Int              @default(0) @map("citation_count")
+  degradedMode    Boolean          @default(false) @map("degraded_mode")
+  status          String           @default("COMPLETED")
+  version         Int              @default(1)
+  auditChecksum   String           @map("audit_checksum")
+  payloadJson     Json             @map("payload_json")
+  createdByUserId String           @map("created_by_user_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  citations       VdrAiQaCitation[]
+
+  @@unique([teamId, idempotencyKey], map: "uq_f06_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_core_f06_state_f06")
+}
+
+model VdrAiQaCitation {
+  id         String       @id @default(cuid())
+  queryId    String       @map("query_id")
+  teamId     String       @map("team_id")
+  documentId String       @map("document_id")
+  pageNumber Int          @map("page_number")
+  snippet    String
+  rrfScore   Float        @map("rrf_score")
+  createdAt  DateTime     @default(now()) @map("created_at")
+  query      VdrAiQaQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, queryId])
+  @@map("docusend_papermaker_f06_citations")
+}
