@@ -1,0 +1,21 @@
+model SandboxedAssetPreview {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  assetId             String   @map("asset_id")
+  assetKind           String   @map("asset_kind")
+  sizeBytes           Int      @map("size_bytes")
+  estimatedLoadMs     Int      @map("estimated_load_ms")
+  readOnlyWatermark   Boolean  @default(true) @map("read_only_watermark")
+  status              String   @default("READY")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f62_team_idempotency")
+  @@index([teamId, assetId])
+  @@map("docusend_papermaker_sandboxed_preview_f62")
+}
