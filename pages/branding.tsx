@@ -1899,7 +1899,7 @@ export default function Branding() {
               >
                 <BrandingPreviewChrome
                   name="document-view"
-                  basePath="/nav_ppreview_demo"
+                  basePath="/preview/navigation"
                   urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,
@@ -1919,7 +1919,7 @@ export default function Branding() {
                 >
                   <BrandingPreviewChrome
                     name="dataroom-view"
-                    basePath="/room_ppreview_demo"
+                    basePath="/preview/room"
                     urlLabel={`${defaultLinkHost}/dataroom/...`}
                     params={{
                       brandColor: debouncedBrandColor,
@@ -1949,7 +1949,7 @@ export default function Branding() {
               >
                 <BrandingPreviewChrome
                   name="access-screen"
-                  basePath="/entrance_ppreview_demo"
+                  basePath="/preview/entrance"
                   urlLabel={`${defaultLinkHost}/view/...`}
                   params={{
                     brandColor: debouncedBrandColor,

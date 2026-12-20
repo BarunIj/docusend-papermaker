@@ -23,16 +23,19 @@ import { assertS3Transport } from "./transport";
  * @param file - The file to upload
  * @param teamId - The team ID for storage configuration
  * @param docId - Optional document ID (generated if not provided)
+ * @param pdfPageCount - Reuse a page count from a PDF validated before upload.
  * @returns Upload result with storage type, key, page count, and file size
  */
 export const putFile = async ({
   file,
   teamId,
   docId,
+  pdfPageCount,
 }: {
   file: File;
   teamId: string;
   docId?: string;
+  pdfPageCount?: number;
 }): Promise<{
   type: DocumentStorageType | null;
   data: string | null;
@@ -41,7 +44,7 @@ export const putFile = async ({
 }> => {
   assertS3Transport();
 
-  return putFileInS3({ file, teamId, docId });
+  return putFileInS3({ file, teamId, docId, pdfPageCount });
 };
 
 // Multipart upload threshold: 10MB
@@ -52,10 +55,12 @@ const putFileInS3 = async ({
   file,
   teamId,
   docId,
+  pdfPageCount,
 }: {
   file: File;
   teamId: string;
   docId?: string;
+  pdfPageCount?: number;
 }) => {
   if (!docId) {
     docId = newId("doc");
@@ -95,9 +100,9 @@ const putFileInS3 = async ({
 
   // Check if file should use multipart upload
   if (file.size > MULTIPART_THRESHOLD) {
-    return await putFileMultipart({ file, teamId, docId });
+    return await putFileMultipart({ file, teamId, docId, pdfPageCount });
   } else {
-    return await putFileSingle({ file, teamId, docId });
+    return await putFileSingle({ file, teamId, docId, pdfPageCount });
   }
 };
 
@@ -106,10 +111,12 @@ const putFileSingle = async ({
   file,
   teamId,
   docId,
+  pdfPageCount,
 }: {
   file: File;
   teamId: string;
   docId: string;
+  pdfPageCount?: number;
 }) => {
   const presignedResponse = await fetch(
     `${process.env.NEXT_PUBLIC_BASE_URL}/api/file/s3/get-presigned-post-url`,
@@ -156,9 +163,9 @@ const putFileSingle = async ({
     );
   }
 
-  let numPages: number = 1;
+  let numPages = pdfPageCount ?? 1;
   // get page count for pdf files
-  if (file.type === "application/pdf") {
+  if (file.type === "application/pdf" && !pdfPageCount) {
     const body = await file.arrayBuffer();
     numPages = await getPagesCount(body);
   }
@@ -176,10 +183,12 @@ const putFileMultipart = async ({
   file,
   teamId,
   docId,
+  pdfPageCount,
 }: {
   file: File;
   teamId: string;
   docId: string;
+  pdfPageCount?: number;
 }) => {
   try {
     // Step 1: Initiate multipart upload
@@ -304,9 +313,9 @@ const putFileMultipart = async ({
       );
     }
 
-    let numPages: number = 1;
+    let numPages = pdfPageCount ?? 1;
     // get page count for pdf files
-    if (file.type === "application/pdf") {
+    if (file.type === "application/pdf" && !pdfPageCount) {
       const body = await file.arrayBuffer();
       numPages = await getPagesCount(body);
     }
@@ -321,6 +330,6 @@ const putFileMultipart = async ({
     console.error("Multipart upload failed:", error);
     // Fallback to single upload on error
     console.log("Falling back to single upload...");
-    return await putFileSingle({ file, teamId, docId });
+    return await putFileSingle({ file, teamId, docId, pdfPageCount });
   }
 };

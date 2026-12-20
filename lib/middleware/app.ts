@@ -107,6 +107,7 @@ export default async function AppMiddleware(req: NextRequest) {
     token?.user?.createdAt &&
     new Date(token?.user?.createdAt).getTime() > Date.now() - 10000 &&
     path !== "/welcome" &&
+    !req.headers.get("referer")?.startsWith(url.origin + "/welcome") &&
     !isInvited
   ) {
     return NextResponse.redirect(new URL("/welcome", req.url));

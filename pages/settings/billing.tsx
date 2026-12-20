@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { useEffect } from "react";
 
 import { useTeam } from "@/context/team-context";
+import { WorkspaceUsage } from "@/ee/limits/workspace-usage";
 import { sendGTMEvent } from "@next/third-parties/google";
 import { toast } from "sonner";
 
@@ -55,7 +56,13 @@ export default function Billing() {
         <main className="relative mx-2 mb-10 mt-4 space-y-8 overflow-hidden px-1 sm:mx-3 md:mx-5 md:mt-5 lg:mx-7 lg:mt-8 xl:mx-10">
           <SettingsHeader />
 
-          <UpgradePlanContainer />
+          {router.pathname !== "/settings/billing/upgrade" && (
+            <UpgradePlanContainer />
+          )}
+          <WorkspaceUsage
+            key={teamId}
+            compare={router.pathname === "/settings/billing/upgrade"}
+          />
         </main>
       </AppLayout>
     </>

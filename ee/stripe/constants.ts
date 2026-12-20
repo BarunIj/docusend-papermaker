@@ -10,6 +10,7 @@ export enum PlanEnum {
 }
 
 export const PLAN_NAME_MAP: Record<string, string> = {
+  agency: "Agency",
   free: "Free",
   starter: "Starter",
   pro: "Pro",
