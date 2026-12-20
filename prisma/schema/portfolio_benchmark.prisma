@@ -1,0 +1,44 @@
+model PortfolioBenchmarkCohort {
+  id                    String   @id @default(cuid())
+  teamId                String
+  cohortName            String
+  fundingStage          String
+  sector                String
+  sampleSizeK           Int
+  kAnonymityMin         Int      @default(20)
+  status                String   @default("PUBLISHED")
+  medianSlideCount      Int
+  medianDwellSeconds    Int
+  p75DwellSeconds       Int
+  closeRatePct          Float
+  benchmarkMetricsJson  Json     @default("{}")
+  cohortDigestHex       String
+  idempotencyKey        String?
+  version               Int      @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  usageEvents PortfolioBenchmarkUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, fundingStage, sector])
+}
+
+model PortfolioBenchmarkUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  cohortId       String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  cohort PortfolioBenchmarkCohort? @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
