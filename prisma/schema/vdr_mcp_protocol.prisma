@@ -1,0 +1,42 @@
+model VdrMcpSession {
+  id                  String   @id @default(cuid())
+  teamId              String
+  dataroomId          String
+  agentName           String
+  oauthScope          String
+  rebacSubject        String
+  status              String   @default("ACTIVE")
+  allowedToolsJson    Json     @default("[]")
+  sandboxPolicyJson   Json     @default("{}")
+  attestationSigHex   String
+  lastToolCallAt      DateTime?
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents VdrMcpUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dataroomId])
+}
+
+model VdrMcpUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  sessionId      String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  session VdrMcpSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
