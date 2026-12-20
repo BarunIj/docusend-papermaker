@@ -1,0 +1,20 @@
+model InvestorPersonaMatch {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  inviteDomain    String   @map("invite_domain")
+  inferredPersona String   @map("inferred_persona")
+  thesisScore     Float    @map("thesis_score")
+  gdprOptOut      Boolean  @default(false) @map("gdpr_opt_out")
+  status          String   @default("MATCHED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f47_team_idempotency")
+  @@index([teamId, inviteDomain])
+  @@map("docusend_papermaker_investor_persona_matches_f47")
+}
