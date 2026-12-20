@@ -1,0 +1,21 @@
+model AudioMediaSession {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  locale          String   @default("en-US")
+  voiceProfile    String   @default("narrator_neutral") @map("voice_profile")
+  codec           String   @default("OPUS")
+  ttfaMs          Int      @default(140) @map("ttfa_ms")
+  vadEnabled      Boolean  @default(true) @map("vad_enabled")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f29_team_idempotency")
+  @@index([teamId, locale])
+  @@map("docusend_papermaker_audio_media_sessions_f29")
+}
