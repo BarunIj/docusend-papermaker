@@ -1,0 +1,20 @@
+model DesktopSyncState {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  deviceId        String   @map("device_id")
+  lastSeq         Int      @default(0) @map("last_seq")
+  pendingOpsJson  Json     @map("pending_ops_json")
+  airGappedMode   Boolean  @default(false) @map("air_gapped_mode")
+  status          String   @default("SYNCED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f39_team_idempotency")
+  @@index([teamId, deviceId])
+  @@map("docusend_papermaker_desktop_sync_state_f39")
+}
