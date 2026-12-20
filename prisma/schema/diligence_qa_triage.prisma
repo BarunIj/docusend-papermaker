@@ -1,0 +1,21 @@
+model DiligenceQaTriage {
+  id                 String   @id @default(cuid())
+  teamId             String   @map("team_id")
+  idempotencyKey     String   @map("idempotency_key")
+  bidderGroupId      String   @map("bidder_group_id")
+  questionText       String   @map("question_text")
+  extractiveAnswer   String   @map("extractive_answer")
+  citationsJson      Json     @map("citations_json")
+  triageLatencyMins  Int      @default(18) @map("triage_latency_mins")
+  status             String   @default("ANSWERED")
+  version            Int      @default(1)
+  auditChecksum      String   @map("audit_checksum")
+  payloadJson        Json     @map("payload_json")
+  createdByUserId    String   @map("created_by_user_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f41_team_idempotency")
+  @@index([teamId, bidderGroupId])
+  @@map("docusend_papermaker_diligence_qa_triage_f41")
+}
