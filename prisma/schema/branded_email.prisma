@@ -1,0 +1,21 @@
+model CommsDeliveryLog {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  senderDomain    String   @map("sender_domain")
+  recipientEmail  String   @map("recipient_email")
+  direction       String   @default("OUTBOUND")
+  dkimSignature   String   @map("dkim_signature")
+  enqueueMs       Int      @default(45) @map("enqueue_ms")
+  status          String   @default("QUEUED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f26_team_idempotency")
+  @@index([teamId, senderDomain])
+  @@map("docusend_papermaker_comms_delivery_log_f26")
+}
