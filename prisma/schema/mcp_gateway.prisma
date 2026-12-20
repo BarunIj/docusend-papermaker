@@ -1,0 +1,19 @@
+model McpToolInvocation {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  toolName            String   @map("tool_name")
+  capabilityTokenHash String   @map("capability_token_hash")
+  approvalStatus      String   @default("PENDING_APPROVAL") @map("approval_status")
+  status              String   @default("PENDING_APPROVAL")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f12_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_mcp_tool_invocations_f12")
+}
