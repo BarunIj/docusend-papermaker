@@ -1,0 +1,45 @@
+model LiveCobrowsingSession {
+  id                  String   @id @default(cuid())
+  teamId              String
+  dataroomId          String
+  documentId          String
+  hostUserId          String
+  title               String
+  status              String   @default("ACTIVE")
+  currentPage         Int      @default(1)
+  pointerX            Float    @default(0)
+  pointerY            Float    @default(0)
+  pointerSyncMs       Int      @default(25)
+  reconnectSequence   Int      @default(0)
+  actionItemsJson     Json     @default("[]")
+  telemetryJson       Json     @default("{}")
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents LiveCobrowsingUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dataroomId])
+}
+
+model LiveCobrowsingUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  sessionId      String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  session LiveCobrowsingSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
