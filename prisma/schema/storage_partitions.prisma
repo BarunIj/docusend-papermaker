@@ -1,0 +1,23 @@
+model StoragePartitionCatalog {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  partitionKey    String   @map("partition_key")
+  storageTier     String   @default("HOT") @map("storage_tier")
+  rangeStart      String   @map("range_start")
+  rangeEnd        String   @map("range_end")
+  rowCount        Int      @default(0) @map("row_count")
+  sizeBytes       BigInt   @default(0) @map("size_bytes")
+  backupChecksum  String   @map("backup_checksum")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f17_team_idempotency")
+  @@index([teamId, partitionKey])
+  @@map("docusend_papermaker_storage_partition_catalog_f17")
+}
