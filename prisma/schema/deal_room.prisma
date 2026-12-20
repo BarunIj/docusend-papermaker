@@ -1,0 +1,53 @@
+model DealRoom {
+  id                  String   @id @default(cuid())
+  teamId              String
+  slug                String   @unique
+  title               String
+  currency            String   @default("USD")
+  documensoTemplateId String?
+  stripeAccountId     String?
+  calComBookingUrl    String?
+  packagesJson        String
+  active              Boolean  @default(true)
+  version             Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([teamId], map: "deal_room_team_idx")
+}
+
+model DealRoomSession {
+  id                  String    @id @default(cuid())
+  dealRoomId          String
+  teamId              String
+  buyerEmail          String
+  buyerName           String?
+  stage               String    @default("VIEWED")
+  selectedPackageId   String?
+  quotedAmountCents   Int?
+  signatureEnvelopeId String?
+  signedAt            DateTime?
+  paymentIntentId     String?
+  paidAt              DateTime?
+  bookingId           String?
+  bookedAt            DateTime?
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([dealRoomId, buyerEmail], map: "deal_sess_room_email_uq")
+  @@index([teamId, stage], map: "deal_sess_team_stage_idx")
+}
+
+model DealRoomStageEvent {
+  id             String   @id @default(cuid())
+  sessionId      String
+  teamId         String
+  fromStage      String?
+  toStage        String
+  idempotencyKey String   @unique
+  metadataJson   String
+  createdAt      DateTime @default(now())
+
+  @@index([sessionId], map: "deal_evt_sess_idx")
+}
