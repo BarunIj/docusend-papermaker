@@ -1,0 +1,20 @@
+model InstalledExtension {
+  id               String   @id @default(cuid())
+  teamId           String   @map("team_id")
+  idempotencyKey   String   @map("idempotency_key")
+  pluginKey        String   @map("plugin_key")
+  hookPoint        String   @map("hook_point")
+  capabilitiesJson Json     @map("capabilities_json")
+  coldStartMs      Int      @default(12) @map("cold_start_ms")
+  status           String   @default("ENABLED")
+  version          Int      @default(1)
+  auditChecksum    String   @map("audit_checksum")
+  payloadJson      Json     @map("payload_json")
+  createdByUserId  String   @map("created_by_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f32_team_idempotency")
+  @@index([teamId, pluginKey])
+  @@map("docusend_papermaker_installed_extensions_f32")
+}
