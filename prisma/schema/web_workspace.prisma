@@ -1,0 +1,20 @@
+model WebWorkspaceSession {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  userId          String   @map("user_id")
+  prefsJson       Json     @map("prefs_json")
+  onboardingDone  Boolean  @default(false) @map("onboarding_done")
+  lcpMs           Int      @default(820) @map("lcp_ms")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f38_team_idempotency")
+  @@index([teamId, userId])
+  @@map("docusend_papermaker_web_workspace_sessions_f38")
+}
