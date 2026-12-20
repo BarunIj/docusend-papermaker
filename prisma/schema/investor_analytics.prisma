@@ -1,0 +1,38 @@
+model InvestorAnalyticsSession {
+  id              String                   @id @default(cuid())
+  teamId          String
+  idempotencyKey  String
+  documentId      String
+  linkId          String
+  viewerHash      String
+  totalPages      Int
+  totalDwellMs    Int                      @default(0)
+  completionRate  Float                    @default(0)
+  status          String                   @default("ACTIVE")
+  version         Int                      @default(1)
+  auditChecksum   String
+  payloadJson     Json
+  createdByUserId String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  pageEvents      InvestorPageDwellEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, documentId, status])
+  @@map("docusend_papermaker_core_f02_state_f02")
+}
+
+model InvestorPageDwellEvent {
+  id            String                   @id @default(cuid())
+  teamId        String
+  sessionId     String
+  pageNumber    Int
+  dwellMs       Int
+  serverLatency Int
+  auditChecksum String
+  recordedAt    DateTime                 @default(now())
+  session       InvestorAnalyticsSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, sessionId, pageNumber])
+  @@map("docusend_papermaker_f02_page_dwell_events")
+}
