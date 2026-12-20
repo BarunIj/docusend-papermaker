@@ -1,0 +1,48 @@
+enum VdrTierLevel {
+  TIER_1
+  TIER_2
+  TIER_3
+}
+
+enum VdrRoomStatus {
+  ACTIVE
+  FROZEN
+  ARCHIVED
+}
+
+model VdrTierRoom {
+  id              String                 @id @default(cuid())
+  teamId          String
+  idempotencyKey  String
+  name            String
+  tierLevel       VdrTierLevel           @default(TIER_1)
+  status          VdrRoomStatus          @default(ACTIVE)
+  lamportClock    Int                    @default(0)
+  version         Int                    @default(1)
+  auditChecksum   String
+  payloadJson     Json
+  createdByUserId String
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  deltas          VdrTierDeltaSnapshot[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@map("docusend_papermaker_core_f03_state_f03")
+}
+
+model VdrTierDeltaSnapshot {
+  id              String      @id @default(cuid())
+  teamId          String
+  roomId          String
+  lamportClock    Int
+  vectorClockJson Json
+  deltaJson       Json
+  compacted       Boolean     @default(false)
+  auditChecksum   String
+  createdAt       DateTime    @default(now())
+  room            VdrTierRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, roomId, lamportClock])
+  @@map("docusend_papermaker_f03_delta_snapshots")
+}
