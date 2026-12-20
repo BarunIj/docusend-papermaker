@@ -1,0 +1,37 @@
+model TestHardeningRun {
+  id              String                    @id @default(cuid())
+  teamId          String
+  idempotencyKey  String
+  suiteName       String
+  status          String                    @default("QUEUED")
+  dagGraphJson    Json
+  payloadJson     Json
+  passedCount     Int                       @default(0)
+  failedCount     Int                       @default(0)
+  skippedCount    Int                       @default(0)
+  version         Int                       @default(1)
+  auditChecksum   String
+  createdByUserId String
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  checkpoints     TestHardeningCheckpoint[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@map("docusend_papermaker_core_f01_state_f01")
+}
+
+model TestHardeningCheckpoint {
+  id            String           @id @default(cuid())
+  teamId        String
+  runId         String
+  nodeId        String
+  status        String
+  durationMs    Int
+  auditChecksum String
+  createdAt     DateTime         @default(now())
+  run           TestHardeningRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, runId, createdAt])
+  @@map("docusend_papermaker_f01_checkpoints")
+}
