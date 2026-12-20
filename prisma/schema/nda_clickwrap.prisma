@@ -1,0 +1,36 @@
+model NdaClickwrapPolicy {
+  id                String   @id @default(cuid())
+  teamId            String
+  idempotencyKey    String
+  documentId        String
+  ndaTitle          String
+  ndaBodySha256     String
+  ruleDagJson       Json
+  requireFullScroll Boolean  @default(true)
+  status            String   @default("ACTIVE")
+  version           Int      @default(1)
+  auditChecksum     String
+  payloadJson       Json
+  createdByUserId   String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_core_f05_state_f05")
+}
+
+model NdaAcceptanceReceipt {
+  id                String   @id @default(cuid())
+  teamId            String
+  policyId          String
+  signerEmailHash   String
+  ndaBodySha256     String
+  previousChainHash String
+  entryChainHash    String
+  hmacSignature     String
+  acceptedAt        DateTime @default(now())
+
+  @@index([teamId, policyId, acceptedAt])
+  @@map("docusend_papermaker_f05_acceptance_receipts")
+}
