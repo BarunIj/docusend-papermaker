@@ -1,0 +1,44 @@
+model AiModelLicenseAudit {
+  id                   String   @id @default(cuid())
+  teamId               String
+  modelId              String
+  modality             String
+  weightLicense        String
+  commercialSafe       Boolean  @default(true)
+  deploymentTier       String   @default("BALANCED_L40S")
+  vramGb               Float
+  costPer1kDocsUsd     Float
+  grossMarginPct       Float
+  status               String   @default("APPROVED")
+  auditDigestHex       String
+  auditMetadataJson    Json     @default("{}")
+  idempotencyKey       String?
+  version              Int      @default(1)
+  deletedAt            DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  usageEvents AiModelLicenseUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, modelId])
+}
+
+model AiModelLicenseUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  auditId        String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  audit AiModelLicenseAudit? @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
