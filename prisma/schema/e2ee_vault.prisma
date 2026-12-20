@@ -1,0 +1,21 @@
+model SecurityAuditLedger {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  vaultId         String   @map("vault_id")
+  keyWrapAlgo     String   @default("AES-256-GCM") @map("key_wrap_algo")
+  ciphertextHash  String   @map("ciphertext_hash")
+  rebacDecision   String   @default("ALLOW") @map("rebac_decision")
+  actorPrincipal  String   @map("actor_principal")
+  status          String   @default("SEALED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f18_team_idempotency")
+  @@index([teamId, vaultId])
+  @@map("docusend_papermaker_security_audit_ledger_f18")
+}
