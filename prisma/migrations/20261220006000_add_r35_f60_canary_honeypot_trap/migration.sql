@@ -1,0 +1,30 @@
+-- Isolated idempotent PostgreSQL migration for R35-F60 (canary-honeypot-trap)
+
+-- Batch 13 (R35-F56..R35-F60) Idempotent Prisma Migration
+-- Generated via prisma migrate diff --from-schema-datamodel HEAD --to-schema-datamodel working-tree
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "docusend_papermaker_canary_honeypot_f60" (
+    "id" TEXT NOT NULL,
+    "team_id" TEXT NOT NULL,
+    "idempotency_key" TEXT NOT NULL,
+    "document_id" TEXT NOT NULL,
+    "buyer_id" TEXT NOT NULL,
+    "fingerprint_hash" TEXT NOT NULL,
+    "micro_variant_json" JSONB NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'ARMED',
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "audit_checksum" TEXT NOT NULL,
+    "payload_json" JSONB NOT NULL,
+    "created_by_user_id" TEXT NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "docusend_papermaker_canary_honeypot_f60_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "docusend_papermaker_canary_honeypot_f60_team_id_document_id_idx" ON "docusend_papermaker_canary_honeypot_f60"("team_id", "document_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_f60_team_idempotency" ON "docusend_papermaker_canary_honeypot_f60"("team_id", "idempotency_key");
