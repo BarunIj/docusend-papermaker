@@ -70,12 +70,16 @@ export interface CrmSyncRepository {
 interface PrismaCrmDelegate {
   crmConnection: {
     findMany(args: Record<string, unknown>): Promise<CrmConnectionRecord[]>;
-    findUnique(args: Record<string, unknown>): Promise<CrmConnectionRecord | null>;
+    findUnique(
+      args: Record<string, unknown>,
+    ): Promise<CrmConnectionRecord | null>;
     upsert(args: Record<string, unknown>): Promise<CrmConnectionRecord>;
     update(args: Record<string, unknown>): Promise<CrmConnectionRecord>;
   };
   crmWebhookEndpoint: {
-    findMany(args: Record<string, unknown>): Promise<CrmWebhookEndpointRecord[]>;
+    findMany(
+      args: Record<string, unknown>,
+    ): Promise<CrmWebhookEndpointRecord[]>;
     create(args: Record<string, unknown>): Promise<CrmWebhookEndpointRecord>;
   };
   crmDeliveryAttempt: {
@@ -83,7 +87,9 @@ interface PrismaCrmDelegate {
       args: Record<string, unknown>,
     ): Promise<CrmDeliveryAttemptRecord | null>;
     create(args: Record<string, unknown>): Promise<CrmDeliveryAttemptRecord>;
-    findMany(args: Record<string, unknown>): Promise<CrmDeliveryAttemptRecord[]>;
+    findMany(
+      args: Record<string, unknown>,
+    ): Promise<CrmDeliveryAttemptRecord[]>;
   };
 }
 

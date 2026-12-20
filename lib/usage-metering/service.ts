@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+
 import {
   parseProviderWebhookPayload,
   verifyWebhookSignature,
@@ -53,7 +54,11 @@ export class UsageMeteringService {
   async getUsageSummary(teamId: string): Promise<UsageSummary> {
     const cleanTeamId = teamId.trim();
     if (!cleanTeamId) {
-      throw new UsageMeteringError(400, "INVALID_TEAM_ID", "teamId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_TEAM_ID",
+        "teamId is required.",
+      );
     }
 
     const quota = await this.repo.getOrCreateTeamQuota(cleanTeamId);
@@ -84,10 +89,18 @@ export class UsageMeteringService {
     const cleanUserId = userId.trim();
 
     if (!cleanTeamId) {
-      throw new UsageMeteringError(400, "INVALID_TEAM_ID", "teamId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_TEAM_ID",
+        "teamId is required.",
+      );
     }
     if (!cleanUserId) {
-      throw new UsageMeteringError(400, "INVALID_USER_ID", "userId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_USER_ID",
+        "userId is required.",
+      );
     }
 
     const documentTitle =

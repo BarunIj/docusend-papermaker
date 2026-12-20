@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+
 import { MAX_FIRST_LINK_FILE_SIZE_BYTES } from "@/lib/usage-metering/plan-limits";
 import {
   BillingProvider,
@@ -27,8 +28,16 @@ const PAYMENT_PROVIDERS: ReadonlyArray<{
   label: string;
   regionHint: string;
 }> = [
-  { id: "RAZORPAY", label: "Upgrade via Razorpay", regionHint: "UPI / Cards (IN)" },
-  { id: "LEMON_SQUEEZY", label: "Upgrade via Lemon Squeezy", regionHint: "Global MoR" },
+  {
+    id: "RAZORPAY",
+    label: "Upgrade via Razorpay",
+    regionHint: "UPI / Cards (IN)",
+  },
+  {
+    id: "LEMON_SQUEEZY",
+    label: "Upgrade via Lemon Squeezy",
+    regionHint: "Global MoR",
+  },
   { id: "PADDLE", label: "Upgrade via Paddle", regionHint: "Global B2B / VAT" },
 ];
 
@@ -45,7 +54,9 @@ export function FirstLinkWizard({
   const [result, setResult] = useState<FirstLinkOnboardingResult | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
+  const handleFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ): void => {
     const file = event.target.files?.[0];
     if (!file) {
       return;
@@ -68,13 +79,17 @@ export function FirstLinkWizard({
     const trimmedTitle = documentTitle.trim();
     if (!trimmedTitle) {
       setStatus("error");
-      setErrorMessage("Please enter a document title to create your trackable link.");
+      setErrorMessage(
+        "Please enter a document title to create your trackable link.",
+      );
       return;
     }
 
     if (fileSizeBytes <= 0 || fileSizeBytes > MAX_FIRST_LINK_FILE_SIZE_BYTES) {
       setStatus("error");
-      setErrorMessage("File size must be greater than 0 bytes and at most 50 MB.");
+      setErrorMessage(
+        "File size must be greater than 0 bytes and at most 50 MB.",
+      );
       return;
     }
 
@@ -122,7 +137,9 @@ export function FirstLinkWizard({
       }
     } catch {
       setStatus("error");
-      setErrorMessage("Network error while creating your link. Please try again.");
+      setErrorMessage(
+        "Network error while creating your link. Please try again.",
+      );
     }
   };
 
@@ -165,7 +182,8 @@ export function FirstLinkWizard({
           Create Your First Trackable Link
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Upload a document (up to 50 MB) and generate a shareable link in under 30 seconds.
+          Upload a document (up to 50 MB) and generate a shareable link in under
+          30 seconds.
         </p>
       </div>
 
@@ -217,7 +235,7 @@ export function FirstLinkWizard({
             {result.documentTitle} ready in {result.timing.elapsedMs} ms.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="rounded bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 border border-emerald-200">
+            <code className="rounded border border-emerald-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900">
               {result.shareUrl}
             </code>
             <button
@@ -290,7 +308,9 @@ export function FirstLinkWizard({
             disabled={status === "loading"}
             className="inline-flex items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {status === "loading" ? "Creating Trackable Link..." : "Generate Trackable Link"}
+            {status === "loading"
+              ? "Creating Trackable Link..."
+              : "Generate Trackable Link"}
           </button>
         </form>
       )}

@@ -100,7 +100,9 @@ export function DealRoomViewer({
             <label
               key={pkg.id}
               className={`flex cursor-pointer items-start justify-between rounded-lg border p-4 ${
-                isSelected ? "border-indigo-600 bg-indigo-50/40" : "border-slate-200"
+                isSelected
+                  ? "border-indigo-600 bg-indigo-50/40"
+                  : "border-slate-200"
               }`}
             >
               <div className="flex items-start gap-3">
@@ -132,7 +134,10 @@ export function DealRoomViewer({
       </section>
 
       {error && (
-        <p role="alert" className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {error}
         </p>
       )}

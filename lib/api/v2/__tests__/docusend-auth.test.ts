@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { hashToken } from "@/lib/api/auth/token";
+
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "../docusend-auth";
 
 function makeDeps(overrides: Partial<AuthDependencies> = {}): AuthDependencies {

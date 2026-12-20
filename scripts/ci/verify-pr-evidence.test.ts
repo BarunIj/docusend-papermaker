@@ -47,9 +47,12 @@ test("validatePrBody rejects Closes/Fixes on master tracker issues #1, #10, #11,
 });
 
 test("validatePrBody rejects unchecked boxes, missing sections, and missing negative proof", () => {
-  const badBody = "## Scope\nRefs #1\n## Required checklist\n- [ ] Incomplete\n";
+  const badBody =
+    "## Scope\nRefs #1\n## Required checklist\n- [ ] Incomplete\n";
   const errors = validatePrBody(badBody);
-  assert.ok(errors.some((e: string) => e.includes("Missing required PR section")));
+  assert.ok(
+    errors.some((e: string) => e.includes("Missing required PR section")),
+  );
   assert.ok(errors.some((e: string) => e.includes("unchecked checklist")));
   assert.ok(errors.some((e: string) => e.includes("negative-path")));
 });
@@ -61,7 +64,9 @@ test("validateDiff rejects spoofable raw headers in app/api routes", () => {
   ].join("\n");
   const errors = validateDiff(diff);
   assert.ok(
-    errors.some((e: string) => e.includes('Spoofable raw auth header "x-tenant-id"')),
+    errors.some((e: string) =>
+      e.includes('Spoofable raw auth header "x-tenant-id"'),
+    ),
   );
 });
 

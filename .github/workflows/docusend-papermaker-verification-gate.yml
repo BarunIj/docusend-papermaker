@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@ec9f2d5744a09debf3a187a3f97690c1ba026347 # v2.10.2
+        uses: step-security/harden-runner@0080882f6c36860b6ba35c610c98ce87d4e2f26f # v2.10.2
         with:
           egress-policy: audit
 
@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: "24"
 
@@ -61,7 +61,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@ec9f2d5744a09debf3a187a3f97690c1ba026347 # v2.10.2
+        uses: step-security/harden-runner@0080882f6c36860b6ba35c610c98ce87d4e2f26f # v2.10.2
         with:
           egress-policy: audit
 
@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: "24"
           cache: "npm"
@@ -85,10 +85,9 @@ jobs:
 
       - name: Run foundation & auth guard verification tests
         run: |
-          node --import tsx --test \
+          node --import tsx --test --test-reporter=spec \
             scripts/ci/verify-pr-evidence.test.ts \
-            lib/api/v2/__tests__/docusend-auth.test.ts \
-            --test-reporter=spec
+            lib/api/v2/__tests__/docusend-auth.test.ts
           node -e '
             import("node:child_process").then(({ spawnSync }) => {
               const r = spawnSync(process.execPath, ["--import", "tsx", "--test", "scripts/ci/verify-pr-evidence.test.ts", "lib/api/v2/__tests__/docusend-auth.test.ts"], { encoding: "utf8" });

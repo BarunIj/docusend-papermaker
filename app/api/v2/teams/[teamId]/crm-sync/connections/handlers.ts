@@ -1,9 +1,9 @@
 import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
 import { CrmSyncService } from "@/lib/crm-sync/service";
 import {
+  type ConnectProviderInput,
   CrmSyncError,
   isCrmProvider,
-  type ConnectProviderInput,
 } from "@/lib/crm-sync/types";
 
 export interface CrmConnectionsHandlerDeps {

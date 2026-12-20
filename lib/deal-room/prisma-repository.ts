@@ -29,7 +29,9 @@ export interface DealRoomRepository {
       expectedVersion?: number;
     },
   ): Promise<DealRoomSessionRecord | null>;
-  findStageEventByKey(idempotencyKey: string): Promise<DealRoomStageEventRecord | null>;
+  findStageEventByKey(
+    idempotencyKey: string,
+  ): Promise<DealRoomStageEventRecord | null>;
   recordStageEvent(input: {
     sessionId: string;
     teamId: string;

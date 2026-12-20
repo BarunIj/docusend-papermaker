@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
+
+import {
+  handleGetAgencyPortal,
+  handlePutAgencyPortal,
+} from "../../../app/api/v2/teams/[teamId]/agency-portal/handlers";
+import {
+  handleGetAgencyWorkspaces,
+  handlePostAgencyWorkspace,
+} from "../../../app/api/v2/teams/[teamId]/agency-portal/workspaces/handlers";
 import {
   deriveDomainVerificationToken,
   signAgencyPortalPayload,
@@ -25,14 +34,6 @@ import {
   type AgencyPortalConfigRecord,
   AgencyPortalError,
 } from "../types";
-import {
-  handleGetAgencyPortal,
-  handlePutAgencyPortal,
-} from "../../../app/api/v2/teams/[teamId]/agency-portal/handlers";
-import {
-  handleGetAgencyWorkspaces,
-  handlePostAgencyWorkspace,
-} from "../../../app/api/v2/teams/[teamId]/agency-portal/workspaces/handlers";
 
 class InMemoryAgencyPortalRepository implements AgencyPortalRepository {
   private readonly configs = new Map<string, AgencyPortalConfigRecord>();

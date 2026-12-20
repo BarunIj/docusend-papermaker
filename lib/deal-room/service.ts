@@ -2,8 +2,8 @@ import { createBuyerSessionToken, verifyBuyerSessionToken } from "./crypto";
 import { type DealRoomRepository } from "./prisma-repository";
 import {
   DEAL_STAGE_ORDER,
-  DealRoomError,
   type DealPackageOption,
+  DealRoomError,
   type DealRoomRecord,
   type DealRoomSessionRecord,
   type DealStage,
@@ -66,7 +66,11 @@ export class DealRoomService {
       );
     }
     if (!input.title || input.title.trim().length < 2) {
-      throw new DealRoomError(400, "INVALID_TITLE", "Deal room title is required.");
+      throw new DealRoomError(
+        400,
+        "INVALID_TITLE",
+        "Deal room title is required.",
+      );
     }
     if (!Array.isArray(input.packages) || input.packages.length === 0) {
       throw new DealRoomError(
@@ -141,11 +145,19 @@ export class DealRoomService {
   ): Promise<{ session: DealRoomSessionRecord; buyerToken: string }> {
     const room = await this.repo.findDealRoomBySlug(slug);
     if (!room || !room.active) {
-      throw new DealRoomError(404, "DEAL_ROOM_NOT_FOUND", "Deal room not found.");
+      throw new DealRoomError(
+        404,
+        "DEAL_ROOM_NOT_FOUND",
+        "Deal room not found.",
+      );
     }
     const cleanEmail = buyerEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      throw new DealRoomError(400, "INVALID_EMAIL", "A valid buyer email is required.");
+      throw new DealRoomError(
+        400,
+        "INVALID_EMAIL",
+        "A valid buyer email is required.",
+      );
     }
 
     let session = await this.repo.findSession(room.id, cleanEmail);
@@ -167,7 +179,11 @@ export class DealRoomService {
         version: 1,
       });
       if (!session) {
-        throw new DealRoomError(500, "SESSION_CREATE_FAILED", "Could not initialize deal room session.");
+        throw new DealRoomError(
+          500,
+          "SESSION_CREATE_FAILED",
+          "Could not initialize deal room session.",
+        );
       }
       await this.repo.recordStageEvent({
         sessionId: session.id,
@@ -204,7 +220,11 @@ export class DealRoomService {
 
     const room = await this.repo.findDealRoomBySlug(input.slug);
     if (!room || !room.active) {
-      throw new DealRoomError(404, "DEAL_ROOM_NOT_FOUND", "Deal room not found.");
+      throw new DealRoomError(
+        404,
+        "DEAL_ROOM_NOT_FOUND",
+        "Deal room not found.",
+      );
     }
 
     if (!input.buyerToken) {
@@ -226,12 +246,21 @@ export class DealRoomService {
       );
     }
 
-    const session = await this.repo.findSession(room.id, tokenPayload.buyerEmail);
+    const session = await this.repo.findSession(
+      room.id,
+      tokenPayload.buyerEmail,
+    );
     if (!session) {
-      throw new DealRoomError(404, "SESSION_NOT_FOUND", "Buyer session not found.");
+      throw new DealRoomError(
+        404,
+        "SESSION_NOT_FOUND",
+        "Buyer session not found.",
+      );
     }
 
-    const existingEvent = await this.repo.findStageEventByKey(input.idempotencyKey);
+    const existingEvent = await this.repo.findStageEventByKey(
+      input.idempotencyKey,
+    );
     if (existingEvent) {
       return { session, idempotentReplay: true };
     }

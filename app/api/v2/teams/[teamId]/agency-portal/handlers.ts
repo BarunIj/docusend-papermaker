@@ -1,10 +1,10 @@
-import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
 import type { AgencyPortalRepository } from "@/lib/agency-portal/prisma-repository";
 import { AgencyPortalService } from "@/lib/agency-portal/service";
 import {
   AgencyPortalError,
   type UpsertAgencyPortalConfigInput,
 } from "@/lib/agency-portal/types";
+import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
 
 export interface AgencyPortalHandlerDeps {
   service?: AgencyPortalService;
@@ -82,7 +82,8 @@ function handleError(error: unknown): Response {
     {
       error: {
         code: "INTERNAL_SERVER_ERROR",
-        message: "An unexpected error occurred while processing the agency portal request.",
+        message:
+          "An unexpected error occurred while processing the agency portal request.",
       },
     },
     500,
@@ -144,7 +145,11 @@ export async function handlePutAgencyPortal(
       );
     }
 
-    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload)
+    ) {
       throw new AgencyPortalError(
         400,
         "INVALID_INPUT",
@@ -189,9 +194,7 @@ export async function handlePutAgencyPortal(
             ? null
             : String(body.logoUrl),
       primaryColor:
-        body.primaryColor === undefined
-          ? undefined
-          : String(body.primaryColor),
+        body.primaryColor === undefined ? undefined : String(body.primaryColor),
       customSenderDomain:
         body.customSenderDomain === undefined
           ? undefined

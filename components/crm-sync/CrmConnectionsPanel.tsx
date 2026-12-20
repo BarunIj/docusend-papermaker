@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+
 import type { CrmConnectionPublic, CrmProvider } from "@/lib/crm-sync/types";
 
 export interface CrmConnectionsPanelProps {

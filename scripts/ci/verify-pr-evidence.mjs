@@ -72,7 +72,9 @@ export function validatePrBody(bodyText) {
     }
   }
 
-  if (!/\b(?:401|403|409|denied|unauthorized|forbidden|negative)\b/i.test(text)) {
+  if (
+    !/\b(?:401|403|409|denied|unauthorized|forbidden|negative)\b/i.test(text)
+  ) {
     errors.push(
       "PR body must document negative-path or denial proof (e.g., 401/403/409 or unauthorized/denied test evidence).",
     );
@@ -99,7 +101,8 @@ export function validateDiff(diffText) {
     const isGateSelf =
       currentFile === "scripts/ci/verify-pr-evidence.mjs" ||
       currentFile === "scripts/ci/verify-pr-evidence.test.ts" ||
-      currentFile.startsWith("docs/engineering/") || currentFile.endsWith(".md");
+      currentFile.startsWith("docs/engineering/") ||
+      currentFile.endsWith(".md");
     if (isGateSelf) {
       continue;
     }
@@ -154,8 +157,7 @@ export function validateTestReport(rawReport) {
   const errors = [];
   let parsed;
   try {
-    parsed =
-      typeof rawReport === "string" ? JSON.parse(rawReport) : rawReport;
+    parsed = typeof rawReport === "string" ? JSON.parse(rawReport) : rawReport;
   } catch (err) {
     return [`Invalid JSON test report: ${err.message}`];
   }

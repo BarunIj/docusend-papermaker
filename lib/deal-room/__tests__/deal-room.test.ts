@@ -1,12 +1,13 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-
+import { handleAdvanceDealRoomStage } from "@/app/api/v2/deal-rooms/[slug]/advance/handlers";
 import {
   handleCreateDealRoom,
   handleListDealRooms,
 } from "@/app/api/v2/teams/[teamId]/deal-rooms/handlers";
-import { handleAdvanceDealRoomStage } from "@/app/api/v2/deal-rooms/[slug]/advance/handlers";
+import assert from "node:assert/strict";
+import test from "node:test";
+
 import { type AuthDependencies } from "@/lib/api/v2/docusend-auth";
+
 import {
   createBuyerSessionToken,
   verifyBuyerSessionToken,
@@ -234,8 +235,7 @@ test("DealRoomService blocks out-of-order jumps, deposit tampering, stale versio
         packageId: "core",
         idempotencyKey: "k-tamper",
       }),
-    (err: unknown) =>
-      err instanceof DealRoomError && err.httpStatus === 401,
+    (err: unknown) => err instanceof DealRoomError && err.httpStatus === 401,
   );
 
   await service.advanceStage({
@@ -303,8 +303,14 @@ test("DealRoom crypto verifies valid HMAC tokens/callbacks and rejects forged on
     .createHmac("sha256", TEST_SECRET)
     .update(payload)
     .digest("hex");
-  assert.equal(verifyProviderCallbackSignature(payload, validSig, TEST_SECRET), true);
-  assert.equal(verifyProviderCallbackSignature(payload, "deadbeef", TEST_SECRET), false);
+  assert.equal(
+    verifyProviderCallbackSignature(payload, validSig, TEST_SECRET),
+    true,
+  );
+  assert.equal(
+    verifyProviderCallbackSignature(payload, "deadbeef", TEST_SECRET),
+    false,
+  );
 });
 
 test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross-tenant, 403 MEMBER, and 201 ADMIN", async () => {

@@ -1,7 +1,4 @@
-import {
-  handleGetAgencyPortal,
-  handlePutAgencyPortal,
-} from "./handlers";
+import { handleGetAgencyPortal, handlePutAgencyPortal } from "./handlers";
 
 export const dynamic = "force-dynamic";
 

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+
 import { AgencyPortalError } from "./types";
 
 export const DNS_TXT_RECORD_PREFIX = "docusend-agency-verify=";
@@ -189,11 +190,7 @@ export function createPendingVerificationToken(
 
 function normalizeTxtValue(rawRecord: string): string {
   const trimmed = rawRecord.trim();
-  if (
-    trimmed.length >= 2 &&
-    trimmed.startsWith('"') &&
-    trimmed.endsWith('"')
-  ) {
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
     return trimmed.slice(1, trimmed.length - 1).trim();
   }
   return trimmed;

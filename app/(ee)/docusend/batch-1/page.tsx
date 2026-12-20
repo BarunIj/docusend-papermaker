@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+
+import type { DealRoomRecord } from "@/lib/deal-room/types";
+
 import { AgencyPortalSettings } from "@/components/agency-portal/AgencyPortalSettings";
 import { AgencyWorkspaceSwitcher } from "@/components/agency-portal/AgencyWorkspaceSwitcher";
 import { CrmConnectionsPanel } from "@/components/crm-sync/CrmConnectionsPanel";
@@ -10,7 +13,6 @@ import { DealRoomViewer } from "@/components/deal-room/DealRoomViewer";
 import { PayToViewGate } from "@/components/paywall/pay-to-view-gate";
 import { PaywallSettingsCard } from "@/components/paywall/paywall-settings-card";
 import { UsageMeteringPanel } from "@/components/usage-metering/usage-metering-panel";
-import type { DealRoomRecord } from "@/lib/deal-room/types";
 
 type Batch1Tab = "f01" | "f02" | "f06" | "f07" | "f10";
 

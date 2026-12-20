@@ -196,10 +196,7 @@ export class AgencyPortalService {
     }
 
     if (existing === null) {
-      if (
-        input.expectedVersion !== undefined &&
-        input.expectedVersion !== 0
-      ) {
+      if (input.expectedVersion !== undefined && input.expectedVersion !== 0) {
         throw new AgencyPortalError(
           409,
           "VERSION_CONFLICT",

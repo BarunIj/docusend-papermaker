@@ -44,7 +44,9 @@ export interface ApplyWebhookUpdateResult {
 
 export interface UsageMeteringRepository {
   getOrCreateTeamQuota(teamId: string): Promise<TeamPlanQuotaRecord>;
-  recordUsageAndIncrement(params: RecordUsageParams): Promise<RecordUsageResult>;
+  recordUsageAndIncrement(
+    params: RecordUsageParams,
+  ): Promise<RecordUsageResult>;
   findWebhookReceipt(
     externalEventId: string,
   ): Promise<BillingWebhookReceiptRecord | null>;
