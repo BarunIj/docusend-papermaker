@@ -1,0 +1,21 @@
+model MobileSyncCursor {
+  id               String   @id @default(cuid())
+  teamId           String   @map("team_id")
+  idempotencyKey   String   @map("idempotency_key")
+  deviceId         String   @map("device_id")
+  cursorToken      String   @map("cursor_token")
+  pendingMutations Int      @default(0) @map("pending_mutations")
+  pushSubscribed   Boolean  @default(false) @map("push_subscribed")
+  lighthouseScore  Int      @default(97) @map("lighthouse_score")
+  status           String   @default("SYNCED")
+  version          Int      @default(1)
+  auditChecksum    String   @map("audit_checksum")
+  payloadJson      Json     @map("payload_json")
+  createdByUserId  String   @map("created_by_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f34_team_idempotency")
+  @@index([teamId, deviceId])
+  @@map("docusend_papermaker_mobile_sync_cursors_f34")
+}
