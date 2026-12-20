@@ -1,0 +1,21 @@
+model VersionDiffOverlay {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  documentId      String   @map("document_id")
+  fromVersion     Int      @map("from_version")
+  toVersion       Int      @map("to_version")
+  renderLatencyMs Int      @default(420) @map("render_latency_ms")
+  deltasJson      Json     @map("deltas_json")
+  status          String   @default("READY")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f50_team_idempotency")
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_version_diff_overlays_f50")
+}
