@@ -1,0 +1,19 @@
+model SearchSyncCheckpoint {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  indexName       String   @map("index_name")
+  cursorToken     String   @map("cursor_token")
+  indexedDocCount Int      @default(0) @map("indexed_doc_count")
+  status          String   @default("SYNCED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f14_team_idempotency")
+  @@index([teamId, indexName])
+  @@map("docusend_papermaker_search_sync_checkpoints_f14")
+}
