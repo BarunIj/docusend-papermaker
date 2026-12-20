@@ -1,0 +1,21 @@
+model ExcelCellMaskingPolicy {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  documentId          String   @map("document_id")
+  maskedTabsJson      Json     @map("masked_tabs_json")
+  maskedColumnsJson   Json     @map("masked_columns_json")
+  stripFormulas       Boolean  @default(true) @map("strip_formulas")
+  allowRawDownload    Boolean  @default(false) @map("allow_raw_download")
+  status              String   @default("ACTIVE")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f51_team_idempotency")
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_excel_cell_masking_f51")
+}
