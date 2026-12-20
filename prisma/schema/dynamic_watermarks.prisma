@@ -1,0 +1,39 @@
+model DynamicWatermarkPolicy {
+  id                     String                 @id @default(cuid())
+  teamId                 String
+  idempotencyKey         String
+  documentId             String
+  templateText           String
+  opacity                Float                  @default(0.25)
+  rotationDeg            Int                    @default(-35)
+  screenshotFenceEnabled Boolean                @default(true)
+  blurOnFocusLoss        Boolean                @default(true)
+  status                 String                 @default("ACTIVE")
+  version                Int                    @default(1)
+  auditChecksum          String
+  payloadJson            Json
+  createdByUserId        String
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  renderAudits           WatermarkRenderAudit[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_core_f04_state_f04")
+}
+
+model WatermarkRenderAudit {
+  id                       String                 @id @default(cuid())
+  teamId                   String
+  policyId                 String
+  viewerHash               String
+  encryptedForensicPayload String
+  forensicSignature        String
+  fenceRiskScore           Float
+  degradedFallbackUsed     Boolean                @default(false)
+  createdAt                DateTime               @default(now())
+  policy                   DynamicWatermarkPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, policyId, createdAt])
+  @@map("docusend_papermaker_f04_render_audits")
+}
