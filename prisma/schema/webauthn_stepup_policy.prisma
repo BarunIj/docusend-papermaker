@@ -1,0 +1,20 @@
+model WebauthnStepupPolicy {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  folderId            String   @map("folder_id")
+  requireFido2        Boolean  @default(true) @map("require_fido2")
+  ssoDomain           String   @map("sso_domain")
+  verifyLatencyMs     Int      @default(450) @map("verify_latency_ms")
+  status              String   @default("ENFORCED")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f57_team_idempotency")
+  @@index([teamId, folderId])
+  @@map("docusend_papermaker_webauthn_stepup_f57")
+}
