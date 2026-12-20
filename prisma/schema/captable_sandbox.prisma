@@ -1,0 +1,45 @@
+model CapTableSandboxModel {
+  id                    String   @id @default(cuid())
+  teamId                String
+  dataroomId            String
+  name                  String
+  status                String   @default("ACTIVE")
+  preMoneyValuationUsd  Float
+  newInvestmentUsd      Float
+  optionPoolPct         Float
+  revenueGrowthPct      Float    @default(45)
+  grossMarginPct        Float    @default(75)
+  boundsJson            Json     @default("{}")
+  scenarioOutputJson    Json     @default("{}")
+  goldenCellParityHash  String
+  allowRawSheetExport   Boolean  @default(false)
+  idempotencyKey        String?
+  version               Int      @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  usageEvents CapTableSandboxUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dataroomId])
+}
+
+model CapTableSandboxUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  modelId        String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  model CapTableSandboxModel? @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
