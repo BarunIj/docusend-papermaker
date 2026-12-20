@@ -1,0 +1,20 @@
+model I18nOverrideBundle {
+  id               String   @id @default(cuid())
+  teamId           String   @map("team_id")
+  idempotencyKey   String   @map("idempotency_key")
+  locale           String
+  direction        String   @default("LTR")
+  regionCode       String   @default("GLOBAL") @map("region_code")
+  gzipSizeBytes    Int      @default(4096) @map("gzip_size_bytes")
+  status           String   @default("PUBLISHED")
+  version          Int      @default(1)
+  auditChecksum    String   @map("audit_checksum")
+  payloadJson      Json     @map("payload_json")
+  createdByUserId  String   @map("created_by_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f33_team_idempotency")
+  @@index([teamId, locale])
+  @@map("docusend_papermaker_i18n_override_bundles_f33")
+}
