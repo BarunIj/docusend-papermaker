@@ -1,0 +1,20 @@
+model RemoteUnshareFence {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  linkId              String   @map("link_id")
+  blockedAsnsJson     Json     @map("blocked_asns_json")
+  allowlistCidrsJson  Json     @map("allowlist_cidrs_json")
+  revokeLatencyMs     Int      @default(18) @map("revoke_latency_ms")
+  status              String   @default("ACTIVE")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f55_team_idempotency")
+  @@index([teamId, linkId])
+  @@map("docusend_papermaker_remote_unshare_fence_f55")
+}
