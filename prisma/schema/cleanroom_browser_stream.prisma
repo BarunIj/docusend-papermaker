@@ -1,0 +1,20 @@
+model CleanroomBrowserStream {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  dataroomId          String   @map("dataroom_id")
+  codec               String   @default("AV1")
+  frameLatencyMs      Int      @default(45) @map("frame_latency_ms")
+  zeroClientCache     Boolean  @default(true) @map("zero_client_cache")
+  status              String   @default("STREAMING")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f53_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_cleanroom_browser_stream_f53")
+}
