@@ -1,0 +1,20 @@
+model SmartFolderIndexBatch {
+  id                String   @id @default(cuid())
+  teamId            String   @map("team_id")
+  idempotencyKey    String   @map("idempotency_key")
+  dataroomId        String   @map("dataroom_id")
+  fileCount         Int      @map("file_count")
+  numberedTreeJson  Json     @map("numbered_tree_json")
+  processingSecs    Int      @default(12) @map("processing_secs")
+  status            String   @default("STAGED")
+  version           Int      @default(1)
+  auditChecksum     String   @map("audit_checksum")
+  payloadJson       Json     @map("payload_json")
+  createdByUserId   String   @map("created_by_user_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f48_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_smart_folder_index_f48")
+}
