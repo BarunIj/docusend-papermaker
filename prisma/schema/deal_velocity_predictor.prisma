@@ -1,0 +1,20 @@
+model DealVelocityPrediction {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  dealId              String   @map("deal_id")
+  closeProbabilityPct Float    @map("close_probability_pct")
+  estimatedDaysToClose Int     @map("estimated_days_to_close")
+  bayesianPriorUsed   Boolean  @default(false) @map("bayesian_prior_used")
+  status              String   @default("ACTIVE")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f49_team_idempotency")
+  @@index([teamId, dealId])
+  @@map("docusend_papermaker_deal_velocity_predictions_f49")
+}
