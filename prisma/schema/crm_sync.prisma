@@ -1,0 +1,47 @@
+model CrmConnection {
+  id                    String   @id @default(cuid())
+  teamId                String
+  provider              String
+  encryptedAccessToken  String
+  encryptedRefreshToken String?
+  scopes                String
+  status                String   @default("ACTIVE")
+  fieldMappingJson      String   @default("{}")
+  version               Int      @default(1)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([teamId, provider], map: "crm_conn_team_prov_uq")
+  @@index([teamId], map: "crm_conn_team_idx")
+}
+
+model CrmWebhookEndpoint {
+  id               String   @id @default(cuid())
+  teamId           String
+  targetUrl        String
+  signingSecretEnc String
+  eventsJson       String
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([teamId], map: "crm_wh_team_idx")
+}
+
+model CrmDeliveryAttempt {
+  id             String   @id @default(cuid())
+  teamId         String
+  endpointId     String
+  eventType      String
+  idempotencyKey String   @unique
+  payloadHash    String
+  status         String
+  httpStatus     Int?
+  attemptCount   Int      @default(1)
+  lastError      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([teamId, eventType], map: "crm_deliv_team_evt_idx")
+  @@index([endpointId], map: "crm_deliv_endpoint_idx")
+}
