@@ -1,0 +1,22 @@
+model ApiKeyGrant {
+  id              String    @id @default(cuid())
+  teamId          String    @map("team_id")
+  idempotencyKey  String    @map("idempotency_key")
+  keyPrefix       String    @map("key_prefix")
+  keyHash         String    @map("key_hash")
+  sdkLanguage     String    @default("typescript") @map("sdk_language")
+  contractVersion String    @default("v1.0.0") @map("contract_version")
+  scopesJson      Json      @map("scopes_json")
+  expiresAt       DateTime? @map("expires_at")
+  status          String    @default("ACTIVE")
+  version         Int       @default(1)
+  auditChecksum   String    @map("audit_checksum")
+  payloadJson     Json      @map("payload_json")
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f16_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_api_key_grants_f16")
+}
