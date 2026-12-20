@@ -1,0 +1,34 @@
+model AgencyPortalConfig {
+  id                 String   @id @default(cuid())
+  teamId             String   @unique(map: "agency_portal_cfg_team_id_uq")
+  agencyName         String
+  customDomain       String?  @unique(map: "agency_portal_cfg_domain_uq")
+  domainVerified     Boolean  @default(false)
+  verificationToken  String
+  hidePoweredBy      Boolean  @default(false)
+  logoUrl            String?
+  primaryColor       String   @default("#111827")
+  customSenderDomain String?
+  senderVerified     Boolean  @default(false)
+  version            Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([customDomain, domainVerified], map: "agency_portal_cfg_dom_ver_idx")
+}
+
+model AgencyClientWorkspace {
+  id            String   @id @default(cuid())
+  agencyTeamId  String
+  clientName    String
+  slug          String
+  brandColor    String?
+  customLogoUrl String?
+  active        Boolean  @default(true)
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([agencyTeamId, slug], map: "agency_ws_team_slug_uq")
+  @@index([agencyTeamId, active], map: "agency_ws_team_active_idx")
+}
