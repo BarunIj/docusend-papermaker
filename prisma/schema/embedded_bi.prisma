@@ -1,0 +1,21 @@
+model ReportSchedule {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  dashboardSlug   String   @map("dashboard_slug")
+  cronExpression  String   @default("0 9 * * 1") @map("cron_expression")
+  jwtTtlSeconds   Int      @default(300) @map("jwt_ttl_seconds")
+  embedTokenHash  String   @map("embed_token_hash")
+  renderP95Ms     Int      @default(120) @map("render_p95_ms")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f23_team_idempotency")
+  @@index([teamId, dashboardSlug])
+  @@map("docusend_papermaker_report_schedules_f23")
+}
