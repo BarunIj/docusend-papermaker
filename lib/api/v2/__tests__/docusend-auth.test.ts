@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { hashToken } from "@/lib/api/auth/token";
+import {
+  AuthGuardError,
+  requireTeamAuth,
+  type AuthDependencies,
+} from "../docusend-auth";
+
+function makeDeps(overrides: Partial<AuthDependencies> = {}): AuthDependencies {
+  return {
+    getSessionUserId: async () => "user_1",
+    findRestrictedToken: async () => null,
+    findUserTeamMembership: async (userId, teamId) => {
+      if (userId === "user_1" && teamId === "team_a") {
+        return { role: "ADMIN", status: "ACTIVE", blockedAt: null };
+      }
+      return null;
+    },
+    ...overrides,
+  };
+}
+
+test("requireTeamAuth succeeds for active NextAuth session member with allowed role", async () => {
+  const ctx = await requireTeamAuth({
+    request: new Request("https://app.docusend.test/api/v2/teams/team_a/items"),
+    teamId: "team_a",
+    allowedRoles: ["ADMIN", "MANAGER"],
+    deps: makeDeps(),
+  });
+  assert.deepEqual(ctx, {
+    userId: "user_1",
+    teamId: "team_a",
+    role: "ADMIN",
+    authMethod: "session",
+  });
+});
+
+test("requireTeamAuth rejects anonymous requests with 401 UNAUTHENTICATED", async () => {
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_a/items",
+        ),
+        teamId: "team_a",
+        deps: makeDeps({ getSessionUserId: async () => null }),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 401 &&
+      err.code === "UNAUTHENTICATED",
+  );
+});
+
+test("requireTeamAuth rejects spoofable identity headers with 403", async () => {
+  for (const header of [
+    "x-tenant-id",
+    "x-actor-roles",
+    "x-actor-permissions",
+    "x-actor-id",
+  ]) {
+    await assert.rejects(
+      () =>
+        requireTeamAuth({
+          request: new Request(
+            "https://app.docusend.test/api/v2/teams/team_a/items",
+            { headers: { [header]: "spoofed_value" } },
+          ),
+          teamId: "team_a",
+          deps: makeDeps(),
+        }),
+      (err: unknown) =>
+        err instanceof AuthGuardError &&
+        err.httpStatus === 403 &&
+        err.code === "SPOOFED_AUTH_HEADER_REJECTED",
+    );
+  }
+});
+
+test("requireTeamAuth rejects cross-tenant access and insufficient RBAC roles with 403", async () => {
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_b/items",
+        ),
+        teamId: "team_b",
+        deps: makeDeps(),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 403 &&
+      err.code === "TEAM_MEMBERSHIP_REQUIRED",
+  );
+
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_a/items",
+        ),
+        teamId: "team_a",
+        allowedRoles: ["ADMIN"],
+        deps: makeDeps({
+          findUserTeamMembership: async () => ({
+            role: "MEMBER",
+            status: "ACTIVE",
+            blockedAt: null,
+          }),
+        }),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 403 &&
+      err.code === "INSUFFICIENT_ROLE",
+  );
+});
+
+test("requireTeamAuth fails closed on empty allowedRoles, blocked members, and inactive members", async () => {
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_a/items",
+        ),
+        teamId: "team_a",
+        allowedRoles: [],
+        deps: makeDeps(),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 403 &&
+      err.code === "EMPTY_ALLOWED_ROLES",
+  );
+
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_a/items",
+        ),
+        teamId: "team_a",
+        deps: makeDeps({
+          findUserTeamMembership: async () => ({
+            role: "ADMIN",
+            status: "ACTIVE",
+            blockedAt: new Date("2026-01-01T00:00:00Z"),
+          }),
+        }),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 403 &&
+      err.code === "MEMBER_BLOCKED",
+  );
+});
+
+test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or cross-tenant tokens", async () => {
+  const rawToken = "ds_live_valid_token_12345";
+  const hashed = hashToken(rawToken);
+
+  const okCtx = await requireTeamAuth({
+    request: new Request(
+      "https://app.docusend.test/api/v2/teams/team_a/items",
+      {
+        headers: { authorization: `Bearer ${rawToken}` },
+      },
+    ),
+    teamId: "team_a",
+    deps: makeDeps({
+      getSessionUserId: async () => null,
+      findRestrictedToken: async (h) =>
+        h === hashed
+          ? {
+              teamId: "team_a",
+              userId: "user_1",
+              subjectType: "USER",
+              mode: "STANDARD",
+              expires: new Date(Date.now() + 60_000),
+            }
+          : null,
+    }),
+  });
+  assert.equal(okCtx.authMethod, "restricted_token");
+
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_b/items",
+          { headers: { authorization: `Bearer ${rawToken}` } },
+        ),
+        teamId: "team_b",
+        deps: makeDeps({
+          findRestrictedToken: async () => ({
+            teamId: "team_a",
+            userId: "user_1",
+            subjectType: "USER",
+            mode: "STANDARD",
+            expires: null,
+          }),
+        }),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 403 &&
+      err.code === "CROSS_TENANT_TOKEN",
+  );
+
+  await assert.rejects(
+    () =>
+      requireTeamAuth({
+        request: new Request(
+          "https://app.docusend.test/api/v2/teams/team_a/items",
+          { headers: { authorization: `Bearer ${rawToken}` } },
+        ),
+        teamId: "team_a",
+        deps: makeDeps({
+          findRestrictedToken: async () => ({
+            teamId: "team_a",
+            userId: "user_1",
+            subjectType: "USER",
+            mode: "STANDARD",
+            expires: new Date(Date.now() - 10_000),
+          }),
+        }),
+      }),
+    (err: unknown) =>
+      err instanceof AuthGuardError &&
+      err.httpStatus === 401 &&
+      err.code === "EXPIRED_TOKEN",
+  );
+});
