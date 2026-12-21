@@ -449,3 +449,53 @@ test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross
   assert.equal(replayBody.session.version, selectedBody.session.version);
   assert.equal(replayBody.idempotentReplay, true);
 });
+
+test("deal room rejects incomplete and inconsistent setup before writing", async () => {
+  const service = new DealRoomService(createTestRepo(), TEST_SECRET);
+  const pkg = {
+    id: "base",
+    name: "Base",
+    description: "Base package",
+    priceCents: 10000,
+    depositPercent: 50,
+    deliverables: ["Draft"],
+  };
+  const room = { slug: "sample-room", title: "Sample", packages: [pkg] };
+  const cases = [
+    [{ ...room, slug: "?" }, "INVALID_SLUG"],
+    [{ ...room, title: " " }, "INVALID_TITLE"],
+    [{ ...room, packages: [] }, "MISSING_PACKAGES"],
+    [{ ...room, packages: [pkg, pkg] }, "DUPLICATE_PACKAGE_ID"],
+    [
+      { ...room, packages: [{ ...pkg, priceCents: 0 }] },
+      "INVALID_PACKAGE_PRICE",
+    ],
+    [
+      { ...room, packages: [{ ...pkg, depositPercent: 101 }] },
+      "INVALID_DEPOSIT_PERCENT",
+    ],
+    [
+      { ...room, calComBookingUrl: "http://example.invalid" },
+      "INVALID_BOOKING_URL",
+    ],
+  ] as const;
+  for (const [input, code] of cases) {
+    await assert.rejects(
+      () => service.createDealRoom("team-a", input),
+      (error: unknown) =>
+        error instanceof DealRoomError &&
+        error.httpStatus === 400 &&
+        error.code === code,
+    );
+  }
+  assert.deepEqual(await service.listDealRooms("team-a"), []);
+  const created = await service.createDealRoom("team-a", room);
+  await assert.rejects(
+    () => service.createDealRoom("team-a", room),
+    (error: unknown) =>
+      error instanceof DealRoomError &&
+      error.httpStatus === 409 &&
+      error.code === "SLUG_CONFLICT",
+  );
+  assert.deepEqual(await service.listDealRooms("team-a"), [created]);
+});
