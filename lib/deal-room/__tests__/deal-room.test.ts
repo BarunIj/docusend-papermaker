@@ -391,7 +391,11 @@ test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross
   const viewRes = await handleAdvanceDealRoomStage(
     new Request("https://app.test/api/v2/deal-rooms/api-room-1/advance", {
       method: "POST",
-      body: JSON.stringify({ action: "VIEW", buyerEmail: "cfo@client.com" }),
+      body: JSON.stringify({
+        action: "VIEW",
+        buyerEmail: "cfo@client.com",
+        buyerName: "Client CFO",
+      }),
     }),
     "api-room-1",
     { service },
@@ -399,4 +403,49 @@ test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross
   assert.equal(viewRes.status, 200);
   const viewJson = (await viewRes.json()) as { buyerToken: string };
   assert.ok(viewJson.buyerToken);
+
+  const url = "https://app.test/api/v2/deal-rooms/api-room-1/advance";
+  const advance = (body: string, authorization?: string) =>
+    handleAdvanceDealRoomStage(
+      new Request(url, {
+        method: "POST",
+        body,
+        headers: authorization ? { authorization } : undefined,
+      }),
+      "api-room-1",
+      { service },
+    );
+
+  const malformed = await advance("{");
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).code, "INVALID_JSON");
+
+  const selection = {
+    targetStage: "SELECTED",
+    packageId: "p1",
+    expectedVersion: 1,
+    idempotencyKey: "api-select-1",
+  };
+  const unauthenticated = await advance(JSON.stringify(selection));
+  assert.equal(unauthenticated.status, 401);
+  assert.equal((await unauthenticated.json()).code, "BUYER_TOKEN_REQUIRED");
+
+  const selected = await advance(
+    JSON.stringify(selection),
+    "Bearer " + viewJson.buyerToken,
+  );
+  assert.equal(selected.status, 200);
+  assert.equal(selected.headers.get("cache-control"), "no-store");
+  const selectedBody = await selected.json();
+  assert.equal(selectedBody.session.stage, "SELECTED");
+  assert.equal(selectedBody.session.quotedAmountCents, 75000);
+  assert.equal(selectedBody.idempotentReplay, false);
+
+  const replay = await advance(
+    JSON.stringify({ ...selection, buyerToken: viewJson.buyerToken }),
+  );
+  assert.equal(replay.status, 200);
+  const replayBody = await replay.json();
+  assert.equal(replayBody.session.version, selectedBody.session.version);
+  assert.equal(replayBody.idempotentReplay, true);
 });
