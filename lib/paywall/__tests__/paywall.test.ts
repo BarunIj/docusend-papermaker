@@ -27,6 +27,7 @@ import {
 import { InMemoryPaywallRepository } from "@/lib/paywall/paywall-repository";
 import {
   PaywallService,
+  PaywallServiceError,
   computePlatformFeeCents,
 } from "@/lib/paywall/paywall-service";
 
@@ -668,4 +669,70 @@ test("6. Checkout handler validates missing linkId and malformed JSON cleanly", 
     { service },
   );
   assert.equal(badJsonRes.status, 400);
+});
+
+test("paywall ownership and setup errors do not create a configuration or checkout", async () => {
+  const repo = new InMemoryPaywallRepository();
+  repo.seedLink({
+    id: "link-a",
+    teamId: "team-a",
+    documentId: "doc-a",
+    dataroomId: null,
+    name: "Fixture",
+    isArchived: false,
+    deletedAt: null,
+  });
+  const service = new PaywallService({
+    repository: repo,
+    fetchFn: async () => assert.fail("Unexpected provider call"),
+  });
+  const error = (status: number, code: string) => (e: unknown) =>
+    e instanceof PaywallServiceError &&
+    e.httpStatus === status &&
+    e.code === code;
+  await assert.rejects(
+    () => service.getOwnerLinkPaywall("team-a", "missing"),
+    error(404, "LINK_NOT_FOUND"),
+  );
+  await assert.rejects(
+    () => service.getOwnerLinkPaywall("team-b", "link-a"),
+    error(403, "CROSS_TEAM_LINK_FORBIDDEN"),
+  );
+  await assert.rejects(
+    () => service.upsertOwnerLinkPaywall("team-b", "link-a", {}),
+    error(403, "CROSS_TEAM_LINK_FORBIDDEN"),
+  );
+  await assert.rejects(
+    () =>
+      service.upsertOwnerLinkPaywall("team-a", "link-a", { priceCents: -1 }),
+    error(400, "INVALID_PAYWALL_CONFIG"),
+  );
+  await assert.rejects(
+    () =>
+      service.upsertOwnerLinkPaywall("team-a", "link-a", { priceCents: 1000 }),
+    error(400, "MISSING_STRIPE_CONNECT_ACCOUNT"),
+  );
+  await assert.rejects(
+    () =>
+      service.upsertOwnerLinkPaywall("team-a", "link-a", {
+        priceCents: 1000,
+        provider: "LEMON_SQUEEZY",
+      }),
+    error(400, "MISSING_EXTERNAL_PRODUCT_ID"),
+  );
+  await assert.rejects(
+    () => service.disableOwnerLinkPaywall("team-b", "link-a"),
+    error(403, "CROSS_TEAM_LINK_FORBIDDEN"),
+  );
+  await assert.rejects(
+    () => service.disableOwnerLinkPaywall("team-a", "link-a"),
+    error(404, "PAYWALL_CONFIG_NOT_FOUND"),
+  );
+  await assert.rejects(
+    () =>
+      service.startCheckoutOrUnlock({ linkId: "link-a", buyerEmail: "bad" }),
+    error(400, "INVALID_CHECKOUT_INPUT"),
+  );
+  assert.equal(repo.configs.size, 0);
+  assert.equal(repo.purchases.size, 0);
 });
