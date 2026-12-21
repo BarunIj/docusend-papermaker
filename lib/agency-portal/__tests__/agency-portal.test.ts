@@ -472,6 +472,19 @@ describe("AgencyPortalService", () => {
     assert.equal(verified.config.domainVerified, true);
     assert.equal(verified.config.version, 2);
 
+    const repeated = await service.verifyCustomDomain("team_alpha", [
+      created.verificationToken,
+    ]);
+    assert.equal(repeated.verified, true);
+    assert.equal(repeated.config.version, verified.config.version);
+    await assert.rejects(
+      () => service.verifyCustomDomain("team_other", []),
+      (error: unknown) =>
+        error instanceof AgencyPortalError &&
+        error.httpStatus === 404 &&
+        error.code === "PORTAL_CONFIG_NOT_FOUND",
+    );
+
     await assert.rejects(
       () =>
         service.upsertPortalConfig("team_alpha", {
