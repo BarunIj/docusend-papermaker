@@ -4,6 +4,7 @@ import {
   POST as startCheckout,
 } from "@/app/api/v2/paywall/checkout/route";
 import * as ownerPaywall from "@/app/api/v2/paywall/links/[linkId]/route";
+import { POST as acceptPaywallEvent } from "@/app/api/v2/paywall/webhooks/[provider]/route";
 import * as agencyPortal from "@/app/api/v2/teams/[teamId]/agency-portal/route";
 import * as agencyWorkspaces from "@/app/api/v2/teams/[teamId]/agency-portal/workspaces/route";
 import { GET as readUsage } from "@/app/api/v2/teams/[teamId]/billing/usage/route";
@@ -117,4 +118,21 @@ test("agency and CRM adapters reject a blank team before repository access", asy
       method + " " + path,
     );
   }
+});
+
+test("paywall webhook route rejects unsupported providers before opening a database connection", async () => {
+  const request = new Request(origin + "/api/v2/paywall/webhooks/unsupported", {
+    method: "POST",
+    body: "{}",
+  });
+  const response = await acceptPaywallEvent(request, {
+    params: Promise.resolve({ provider: "unsupported" }),
+  });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(
+    (await response.json()).error.code,
+    "UNSUPPORTED_WEBHOOK_PROVIDER",
+  );
+  assert.equal(request.bodyUsed, false);
 });

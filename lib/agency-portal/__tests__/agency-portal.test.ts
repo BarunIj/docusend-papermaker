@@ -623,6 +623,31 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
     );
     assert.equal(memberPutRes.status, 403);
 
+    for (const body of [
+      "{",
+      "null",
+      "[]",
+      '{"action":"verify-domain","dnsRecords":42}',
+    ]) {
+      const response = await handlePutAgencyPortal(
+        new Request(
+          "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal",
+          {
+            method: "PUT",
+            headers: {
+              authorization: "Bearer token-admin-alpha",
+              "content-type": "application/json",
+            },
+            body,
+          },
+        ),
+        "team_alpha",
+        { repository, requireTeamAuthFn },
+      );
+      assert.equal(response.status, 400, body);
+      assert.equal((await response.json()).error.code, "INVALID_INPUT");
+    }
+
     const adminPutReq = new Request(
       "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal",
       {

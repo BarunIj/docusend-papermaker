@@ -31,6 +31,22 @@ export class PaywallServiceError extends Error {
   }
 }
 
+export function normalizePaywallWebhookProvider(provider: string) {
+  const normalized = provider.toLowerCase();
+  if (
+    normalized === "stripe" ||
+    normalized === "lemon_squeezy" ||
+    normalized === "gumroad"
+  ) {
+    return normalized;
+  }
+  throw new PaywallServiceError(
+    400,
+    "UNSUPPORTED_WEBHOOK_PROVIDER",
+    `Unsupported paywall webhook provider: ${provider}`,
+  );
+}
+
 export const CreateCheckoutInputSchema = z.object({
   linkId: z.string().trim().min(1),
   buyerEmail: z
@@ -623,7 +639,7 @@ export class PaywallService {
     eventId: string;
     action: string;
   }> {
-    const normalized = providerParam.toLowerCase();
+    const normalized = normalizePaywallWebhookProvider(providerParam);
     let provider: PaywallProvider;
     if (normalized === "stripe") {
       provider = "STRIPE_CONNECT";
@@ -654,7 +670,7 @@ export class PaywallService {
           "Lemon Squeezy webhook signature verification failed",
         );
       }
-    } else if (normalized === "gumroad") {
+    } else {
       provider = "GUMROAD";
       const sig = verifyHmacSha256WebhookSignature(
         rawBody,
@@ -668,12 +684,6 @@ export class PaywallService {
           "Gumroad webhook signature verification failed",
         );
       }
-    } else {
-      throw new PaywallServiceError(
-        400,
-        "UNSUPPORTED_WEBHOOK_PROVIDER",
-        `Unsupported paywall webhook provider: ${providerParam}`,
-      );
     }
 
     let payload: Record<string, unknown>;
