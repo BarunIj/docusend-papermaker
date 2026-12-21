@@ -3,7 +3,12 @@ import {
   GET as checkCheckoutAccess,
   POST as startCheckout,
 } from "@/app/api/v2/paywall/checkout/route";
+import * as ownerPaywall from "@/app/api/v2/paywall/links/[linkId]/route";
+import * as agencyPortal from "@/app/api/v2/teams/[teamId]/agency-portal/route";
+import * as agencyWorkspaces from "@/app/api/v2/teams/[teamId]/agency-portal/workspaces/route";
 import { GET as readUsage } from "@/app/api/v2/teams/[teamId]/billing/usage/route";
+import * as crmConnections from "@/app/api/v2/teams/[teamId]/crm-sync/connections/route";
+import * as crmWebhooks from "@/app/api/v2/teams/[teamId]/crm-sync/webhooks/route";
 import {
   POST as createTeamDealRoom,
   GET as listTeamDealRooms,
@@ -70,5 +75,46 @@ test("usage and first-link routes require a nonblank team ID", async () => {
   for (const response of [usage, firstLink]) {
     assert.equal(response.status, 400);
     assert.equal((await response.json()).error.code, "MISSING_TEAM_ID");
+  }
+});
+
+test("owner paywall routes reject a blank link before looking it up", async () => {
+  const url = origin + "/api/v2/paywall/links/%20";
+  const context = { params: Promise.resolve({ linkId: " " }) };
+  for (const method of ["GET", "PUT", "DELETE"] as const) {
+    const response = await ownerPaywall[method](
+      new Request(url, { method }),
+      context,
+    );
+    assert.equal(response.status, 400, method);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).error.code, "MISSING_LINK_ID");
+  }
+});
+
+test("agency and CRM adapters reject a blank team before repository access", async () => {
+  const routes = [
+    ["agency-portal", "GET", agencyPortal.GET],
+    ["agency-portal", "PUT", agencyPortal.PUT],
+    ["agency-portal/workspaces", "GET", agencyWorkspaces.GET],
+    ["agency-portal/workspaces", "POST", agencyWorkspaces.POST],
+    ["crm-sync/connections", "GET", crmConnections.GET],
+    ["crm-sync/connections", "POST", crmConnections.POST],
+    ["crm-sync/connections", "DELETE", crmConnections.DELETE],
+    ["crm-sync/webhooks", "GET", crmWebhooks.GET],
+    ["crm-sync/webhooks", "POST", crmWebhooks.POST],
+  ] as const;
+  for (const [path, method, handler] of routes) {
+    const response = await handler(
+      new Request(origin + "/api/v2/teams/%20/" + path, { method }),
+      { params: Promise.resolve({ teamId: " " }) },
+    );
+    assert.equal(response.status, 400, method + " " + path);
+    const body = await response.json();
+    assert.equal(
+      body.code ?? body.error?.code,
+      "MISSING_TEAM_ID",
+      method + " " + path,
+    );
   }
 });
