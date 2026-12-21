@@ -687,6 +687,48 @@ describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoin
     );
     assert.equal(crossTenantRes.status, 403);
 
+    const invalidBodies = [
+      ["{", "INVALID_JSON_BODY"],
+      ["null", "INVALID_REQUEST_BODY"],
+      ["[]", "INVALID_REQUEST_BODY"],
+      ["42", "INVALID_REQUEST_BODY"],
+      [
+        JSON.stringify({
+          documentTitle: "Invalid size",
+          fileSizeBytes: "4096",
+        }),
+        "INVALID_FILE_SIZE",
+      ],
+      [
+        JSON.stringify({
+          documentTitle: "Oversized deck",
+          fileName: "deck.pdf",
+          fileSizeBytes: MAX_FIRST_LINK_FILE_SIZE_BYTES + 1,
+          idempotencyKey: "oversized-upload",
+        }),
+        "FILE_TOO_LARGE",
+      ],
+    ] as const;
+    for (const [body, code] of invalidBodies) {
+      const response = await handleCreateFirstLink(
+        new Request(
+          "https://app.test/api/v2/teams/team_a/onboarding/first-link",
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer valid_team_a_token",
+            },
+            body,
+          },
+        ),
+        "team_a",
+        { requireAuth: mockAuth as never, service },
+      );
+      assert.equal(response.status, 400, code);
+      assert.equal((await response.json()).error.code, code);
+    }
+
     // 201 authorized team member
     const okRes = await handleCreateFirstLink(
       new Request(

@@ -714,6 +714,44 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
     };
     assert.equal(wsJson.workspace.slug, "vertex-labs");
 
+    const createWorkspace = (body: string) =>
+      handlePostAgencyWorkspace(
+        new Request(
+          "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal/workspaces",
+          {
+            method: "POST",
+            headers: {
+              authorization: "Bearer token-admin-alpha",
+              "content-type": "application/json",
+            },
+            body,
+          },
+        ),
+        "team_alpha",
+        { repository, requireTeamAuthFn },
+      );
+
+    for (const body of ["{", "null", "[]", "42"]) {
+      const response = await createWorkspace(body);
+      assert.equal(response.status, 400, body);
+      assert.equal((await response.json()).error.code, "INVALID_INPUT");
+    }
+
+    const duplicate = await createWorkspace(
+      JSON.stringify({
+        clientName: "Duplicate Vertex",
+        slug: "vertex-labs",
+        brandColor: null,
+        customLogoUrl: null,
+        active: false,
+      }),
+    );
+    assert.equal(duplicate.status, 409);
+    assert.equal(
+      (await duplicate.json()).error.code,
+      "WORKSPACE_SLUG_CONFLICT",
+    );
+
     const listWsReq = new Request(
       "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal/workspaces",
       {
