@@ -82,7 +82,10 @@ interface PrismaLikeClient {
 }
 
 export class PrismaAgencyPortalRepository implements AgencyPortalRepository {
+  constructor(private readonly client?: PrismaLikeClient) {}
+
   private async getPrisma(): Promise<PrismaLikeClient> {
+    if (this.client) return this.client;
     const { default: prisma } = await import("@/lib/prisma");
     return prisma as unknown as PrismaLikeClient;
   }
