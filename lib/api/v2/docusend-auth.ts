@@ -47,6 +47,48 @@ const SPOOFABLE_AUTH_HEADERS = [
   "x-actor-id",
 ];
 
+export async function resolveSessionUserId(
+  user: { id?: string; email?: string | null } | undefined,
+  findUserByEmail: (email: string) => Promise<{ id: string } | null>,
+): Promise<string | null> {
+  if (user?.id) {
+    return user.id;
+  }
+  if (user?.email) {
+    const dbUser = await findUserByEmail(user.email);
+    return dbUser?.id ?? null;
+  }
+  return null;
+}
+
+export function sessionEmailLookup(email: string) {
+  return { where: { email }, select: { id: true } } as const;
+}
+
+export function restrictedTokenLookup(hashedToken: string) {
+  return {
+    where: { hashedKey: hashedToken },
+    select: {
+      teamId: true,
+      userId: true,
+      subjectType: true,
+      mode: true,
+      expires: true,
+    },
+  } as const;
+}
+
+export function teamMembershipLookup(userId: string, teamId: string) {
+  return {
+    where: { userId_teamId: { userId, teamId } },
+    select: {
+      role: true,
+      status: true,
+      blockedAt: true,
+    },
+  } as const;
+}
+
 const DEFAULT_AUTH_DEPS: AuthDependencies = {
   async getSessionUserId(): Promise<string | null> {
     const [{ getServerSession }, { authOptions }, { default: prisma }] =
@@ -59,45 +101,21 @@ const DEFAULT_AUTH_DEPS: AuthDependencies = {
     const user = session?.user as
       | { id?: string; email?: string | null }
       | undefined;
-    if (user?.id) {
-      return user.id;
-    }
-    if (user?.email) {
-      const dbUser = await prisma.user.findUnique({
-        where: { email: user.email },
-        select: { id: true },
-      });
-      return dbUser?.id ?? null;
-    }
-    return null;
+    return resolveSessionUserId(user, (email) =>
+      prisma.user.findUnique(sessionEmailLookup(email)),
+    );
   },
 
   async findRestrictedToken(hashedToken: string) {
     const { default: prisma } = await import("@/lib/prisma");
-    const token = await prisma.restrictedToken.findUnique({
-      where: { hashedKey: hashedToken },
-      select: {
-        teamId: true,
-        userId: true,
-        subjectType: true,
-        mode: true,
-        expires: true,
-      },
-    });
-    return token;
+    return prisma.restrictedToken.findUnique(
+      restrictedTokenLookup(hashedToken),
+    );
   },
 
   async findUserTeamMembership(userId: string, teamId: string) {
     const { default: prisma } = await import("@/lib/prisma");
-    const membership = await prisma.userTeam.findUnique({
-      where: { userId_teamId: { userId, teamId } },
-      select: {
-        role: true,
-        status: true,
-        blockedAt: true,
-      },
-    });
-    return membership;
+    return prisma.userTeam.findUnique(teamMembershipLookup(userId, teamId));
   },
 };
 
