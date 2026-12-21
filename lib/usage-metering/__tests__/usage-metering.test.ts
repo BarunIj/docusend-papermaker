@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
 
 import { handleBillingWebhook } from "../../../app/api/v2/billing/webhooks/[provider]/handlers";
+import { POST as postBillingWebhook } from "../../../app/api/v2/billing/webhooks/[provider]/route";
 import { handleGetBillingUsage } from "../../../app/api/v2/teams/[teamId]/billing/usage/handlers";
 import { handleCreateFirstLink } from "../../../app/api/v2/teams/[teamId]/onboarding/first-link/handlers";
 import { computeHmacSha256Hex } from "../billing-webhooks";
@@ -766,6 +767,27 @@ describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoin
     };
     assert.equal(summary.teamId, "team_a");
     assert.equal(summary.planTier, "FREE");
+  });
+
+  it("rejects an unsupported provider through the billing webhook route", async () => {
+    const provider = "unsupported";
+    const response = await postBillingWebhook(
+      new Request("https://app.test/api/v2/billing/webhooks/unsupported", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+      { params: Promise.resolve({ provider }) },
+    );
+
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), {
+      error: {
+        code: "UNSUPPORTED_BILLING_PROVIDER",
+        message: "Unsupported billing provider: unsupported",
+      },
+    });
   });
 
   it("handles public billing webhook POST with HMAC verification and 401 on tampered payload", async () => {

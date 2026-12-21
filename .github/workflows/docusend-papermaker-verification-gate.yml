@@ -81,6 +81,11 @@ jobs:
         run: npm ci
 
       - name: Validate Prisma schema
+        env:
+          # Schema validation does not connect to a database.
+          POSTGRES_PRISMA_URL: postgresql://localhost:5432/docusend_validation
+          POSTGRES_PRISMA_URL_NON_POOLING: postgresql://localhost:5432/docusend_validation
+          POSTGRES_PRISMA_SHADOW_URL: postgresql://localhost:5432/docusend_validation_shadow
         run: npx prisma validate
 
       - name: Run foundation & auth guard verification tests
