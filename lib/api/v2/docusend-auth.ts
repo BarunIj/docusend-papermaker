@@ -1,4 +1,5 @@
 import { hashToken } from "@/lib/api/auth/token";
+import { normalizeTokenScopes } from "@/lib/oauth/scopes";
 
 export type TeamMemberRole = "ADMIN" | "MANAGER" | "MEMBER";
 
@@ -28,6 +29,7 @@ export interface AuthDependencies {
     userId: string;
     subjectType: string;
     mode: string;
+    scopes: string | null;
     expires: Date | null;
   } | null>;
   findUserTeamMembership: (
@@ -73,6 +75,7 @@ export function restrictedTokenLookup(hashedToken: string) {
       userId: true,
       subjectType: true,
       mode: true,
+      scopes: true,
       expires: true,
     },
   } as const;
@@ -170,8 +173,7 @@ export async function requireTeamAuth(
   }
 
   for (const forbiddenHeader of SPOOFABLE_AUTH_HEADERS) {
-    const headerValue = request.headers.get(forbiddenHeader);
-    if (headerValue !== null && headerValue.trim() !== "") {
+    if (request.headers.has(forbiddenHeader)) {
       throw new AuthGuardError(
         403,
         "SPOOFED_AUTH_HEADER_REJECTED",
@@ -192,6 +194,13 @@ export async function requireTeamAuth(
   let authMethod: "session" | "restricted_token" = "session";
 
   const bearer = extractBearerToken(request);
+  if (!bearer && request.headers.has("authorization")) {
+    throw new AuthGuardError(
+      401,
+      "INVALID_TOKEN",
+      "A bearer token is required.",
+    );
+  }
   if (bearer) {
     const hashed = hashToken(bearer);
     const tokenRecord = await deps.findRestrictedToken(hashed);
@@ -214,6 +223,23 @@ export async function requireTeamAuth(
         403,
         "CROSS_TENANT_TOKEN",
         "Forbidden: token is not scoped to the requested team.",
+      );
+    }
+    // These management operations span several resources. Granular link or
+    // document scopes alone do not grant access to billing or team settings.
+    const scopes = normalizeTokenScopes(tokenRecord.scopes);
+    if (
+      tokenRecord.mode !== "live" ||
+      tokenRecord.subjectType !== "user" ||
+      !(
+        scopes?.includes("apis.all") ||
+        (request.method === "GET" && scopes?.includes("apis.read"))
+      )
+    ) {
+      throw new AuthGuardError(
+        403,
+        "INSUFFICIENT_TOKEN_SCOPE",
+        "This credential cannot access the requested operation.",
       );
     }
     userId = tokenRecord.userId;

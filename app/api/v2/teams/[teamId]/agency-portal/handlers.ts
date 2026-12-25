@@ -161,17 +161,17 @@ export async function handlePutAgencyPortal(
     const service = resolveService(deps);
 
     if (body.action === "verify-domain") {
-      if (!Array.isArray(body.dnsRecords)) {
-        throw new AgencyPortalError(
+      if ("dnsRecords" in body)
+        return jsonResponse(
+          {
+            error: {
+              code: "SERVER_DNS_REQUIRED",
+              message: "DNS records are resolved by the server.",
+            },
+          },
           400,
-          "INVALID_INPUT",
-          "dnsRecords must be an array of strings.",
         );
-      }
-      const dnsRecords = body.dnsRecords.filter(
-        (entry): entry is string => typeof entry === "string",
-      );
-      const result = await service.verifyCustomDomain(teamId, dnsRecords);
+      const result = await service.verifyCustomDomain(teamId);
       return jsonResponse(result, result.verified ? 200 : 422);
     }
 

@@ -23,6 +23,8 @@ export function DealRoomViewer({
   const [selectedPackageId, setSelectedPackageId] = useState<string>(
     room.packages[0]?.id ?? "",
   );
+  const [email, setEmail] = useState("");
+  const [sessionToken, setSessionToken] = useState(buyerToken);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,13 +37,31 @@ export function DealRoomViewer({
     setBusy(true);
     setError(null);
     try {
+      let token = sessionToken;
+      if (!token) {
+        const view = await fetch(
+          `/api/v2/deal-rooms/${encodeURIComponent(room.slug)}/advance`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "VIEW", buyerEmail: email }),
+          },
+        );
+        const body = await view.json();
+        if (!view.ok || !body.buyerToken) {
+          setError(body.error || "Unable to start a session.");
+          return;
+        }
+        token = body.buyerToken;
+        setSessionToken(token);
+      }
       const res = await fetch(
         `/api/v2/deal-rooms/${encodeURIComponent(room.slug)}/advance`,
         {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            ...(buyerToken ? { authorization: `Bearer ${buyerToken}` } : {}),
+            authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             targetStage,
@@ -143,16 +163,34 @@ export function DealRoomViewer({
       )}
 
       <footer className="mt-6 flex items-center justify-end gap-3">
+        {!sessionToken && (
+          <label>
+            Buyer email{" "}
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+        )}
+        {stage === "SELECTED" && (
+          <p role="status">
+            Quote confirmed. Waiting for a verified signature.
+          </p>
+        )}
         {stage === "VIEWED" && (
           <button
             type="button"
-            disabled={busy || !selectedPackageId}
+            disabled={
+              busy || !selectedPackageId || (!sessionToken && !email.trim())
+            }
             onClick={() =>
               submitTransition("SELECTED", { packageId: selectedPackageId })
             }
             className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            {busy ? "Locking quote..." : "Confirm Package & Continue to Sign"}
+            {busy ? "Locking quote..." : "Confirm package"}
           </button>
         )}
         {stage === "BOOKED" && (

@@ -63,6 +63,7 @@ export interface UsageSummary {
 }
 
 export interface FirstLinkOnboardingInput {
+  documentId?: string;
   documentTitle: string;
   fileName?: string;
   fileSizeBytes: number;

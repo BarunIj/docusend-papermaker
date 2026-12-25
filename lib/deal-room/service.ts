@@ -57,6 +57,17 @@ export class DealRoomService {
     teamId: string,
     input: CreateDealRoomInput,
   ): Promise<DealRoomRecord> {
+    if (
+      !input ||
+      typeof input.slug !== "string" ||
+      typeof input.title !== "string" ||
+      (input.currency !== undefined && !/^[A-Za-z]{3}$/.test(input.currency))
+    )
+      throw new DealRoomError(
+        400,
+        "INVALID_ROOM",
+        "Provide a slug, title and a valid currency.",
+      );
     const cleanSlug = input.slug.trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(cleanSlug)) {
       throw new DealRoomError(
@@ -81,7 +92,12 @@ export class DealRoomService {
     }
     const seenIds = new Set<string>();
     for (const pkg of input.packages) {
-      if (!pkg.id || seenIds.has(pkg.id)) {
+      if (
+        !pkg ||
+        typeof pkg.id !== "string" ||
+        !pkg.id.trim() ||
+        seenIds.has(pkg.id)
+      ) {
         throw new DealRoomError(
           400,
           "DUPLICATE_PACKAGE_ID",
@@ -89,14 +105,22 @@ export class DealRoomService {
         );
       }
       seenIds.add(pkg.id);
-      if (!Number.isInteger(pkg.priceCents) || pkg.priceCents <= 0) {
+      if (
+        !Number.isInteger(pkg.priceCents) ||
+        pkg.priceCents <= 0 ||
+        pkg.priceCents > 100_000_000
+      ) {
         throw new DealRoomError(
           400,
           "INVALID_PACKAGE_PRICE",
           `Package "${pkg.id}" must have a positive integer priceCents.`,
         );
       }
-      if (pkg.depositPercent < 1 || pkg.depositPercent > 100) {
+      if (
+        !Number.isInteger(pkg.depositPercent) ||
+        pkg.depositPercent < 1 ||
+        pkg.depositPercent > 100
+      ) {
         throw new DealRoomError(
           400,
           "INVALID_DEPOSIT_PERCENT",
@@ -143,6 +167,33 @@ export class DealRoomService {
     buyerEmail: string,
     buyerName?: string | null,
   ): Promise<{ session: DealRoomSessionRecord; buyerToken: string }> {
+    return this.atomic((s) => s.startView(slug, buyerEmail, buyerName));
+  }
+
+  private async atomic<T>(
+    operation: (service: DealRoomService) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await (this.repo.transaction
+        ? this.repo.transaction((repo) =>
+            operation(new DealRoomService(repo, this.signingSecret)),
+          )
+        : operation(this));
+    } catch (error) {
+      if ((error as { code?: string })?.code === "P2002")
+        throw new DealRoomError(
+          409,
+          "VERSION_CONFLICT",
+          "This request conflicts with an existing record.",
+        );
+      throw error;
+    }
+  }
+  private async startView(
+    slug: string,
+    buyerEmail: string,
+    buyerName?: string | null,
+  ) {
     const room = await this.repo.findDealRoomBySlug(slug);
     if (!room || !room.active) {
       throw new DealRoomError(
@@ -161,7 +212,13 @@ export class DealRoomService {
     }
 
     let session = await this.repo.findSession(room.id, cleanEmail);
-    if (!session) {
+    if (session)
+      throw new DealRoomError(
+        409,
+        "SESSION_EXISTS",
+        "Resume the existing session using its signed token.",
+      );
+    {
       session = await this.repo.upsertSession({
         dealRoomId: room.id,
         teamId: room.teamId,
@@ -210,6 +267,9 @@ export class DealRoomService {
     session: DealRoomSessionRecord;
     idempotentReplay: boolean;
   }> {
+    return this.atomic((s) => s.transition(input));
+  }
+  private async transition(input: AdvanceStageInput) {
     if (!input.idempotencyKey || !input.idempotencyKey.trim()) {
       throw new DealRoomError(
         400,
@@ -258,10 +318,27 @@ export class DealRoomService {
       );
     }
 
-    const existingEvent = await this.repo.findStageEventByKey(
-      input.idempotencyKey,
-    );
+    const eventKey = JSON.stringify([session.id, input.idempotencyKey]);
+    const existingEvent = await this.repo.findStageEventByKey(eventKey);
     if (existingEvent) {
+      if (
+        existingEvent.sessionId !== session.id ||
+        existingEvent.toStage !== input.targetStage ||
+        (input.targetStage === "SELECTED" &&
+          session.selectedPackageId !== input.packageId) ||
+        (input.targetStage === "SIGNED" &&
+          session.signatureEnvelopeId !== input.signatureEnvelopeId) ||
+        (input.targetStage === "PAID" &&
+          (session.paymentIntentId !== input.paymentIntentId ||
+            session.quotedAmountCents !== input.paidAmountCents)) ||
+        (input.targetStage === "BOOKED" &&
+          session.bookingId !== input.bookingId)
+      )
+        throw new DealRoomError(
+          409,
+          "KEY_CONFLICT",
+          "An idempotency key cannot be reused with different data.",
+        );
       return { session, idempotentReplay: true };
     }
 
@@ -350,7 +427,7 @@ export class DealRoomService {
       teamId: room.teamId,
       fromStage: session.stage,
       toStage: input.targetStage,
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: eventKey,
       metadataJson: JSON.stringify({
         packageId: updated.selectedPackageId,
         signatureEnvelopeId: updated.signatureEnvelopeId,

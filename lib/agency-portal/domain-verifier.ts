@@ -4,8 +4,18 @@ import { AgencyPortalError } from "./types";
 
 export const DNS_TXT_RECORD_PREFIX = "docusend-agency-verify=";
 
-const DEFAULT_VERIFICATION_SECRET =
-  "docusend-agency-portal-verification-secret-v1";
+function verificationKey() {
+  const key =
+    process.env.AGENCY_PORTAL_VERIFICATION_SECRET ||
+    process.env.NEXTAUTH_SECRET;
+  if (!key)
+    throw new AgencyPortalError(
+      503,
+      "MISSING_SECRET",
+      "Configure agency domain verification.",
+    );
+  return key;
+}
 
 const RESERVED_TLDS = new Set<string>([
   "local",
@@ -146,11 +156,7 @@ export function createDnsVerificationToken(
   }
 
   const normalizedHostname = validateHostname(hostname);
-  const hmacKey =
-    secret && secret.length > 0
-      ? secret
-      : process.env.AGENCY_PORTAL_VERIFICATION_SECRET ||
-        DEFAULT_VERIFICATION_SECRET;
+  const hmacKey = secret && secret.length > 0 ? secret : verificationKey();
 
   const digest = createHmac("sha256", hmacKey)
     .update(`v1:${cleanTeamId}:${normalizedHostname}`)
@@ -160,7 +166,7 @@ export function createDnsVerificationToken(
 }
 
 /**
- * Generates a deterministic placeholder verification token before a custom domain is configured.
+ * Generates a team-specific pending verification token before a custom domain is configured.
  */
 export function createPendingVerificationToken(
   teamId: string,
@@ -175,11 +181,7 @@ export function createPendingVerificationToken(
     );
   }
 
-  const hmacKey =
-    secret && secret.length > 0
-      ? secret
-      : process.env.AGENCY_PORTAL_VERIFICATION_SECRET ||
-        DEFAULT_VERIFICATION_SECRET;
+  const hmacKey = secret && secret.length > 0 ? secret : verificationKey();
 
   const digest = createHmac("sha256", hmacKey)
     .update(`v1:${cleanTeamId}:pending-custom-domain`)

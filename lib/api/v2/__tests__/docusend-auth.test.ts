@@ -182,8 +182,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           ? {
               teamId: "team_a",
               userId: "user_1",
-              subjectType: "USER",
-              mode: "STANDARD",
+              subjectType: "user",
+              mode: "live",
+              scopes: "apis.all",
               expires: new Date(Date.now() + 60_000),
             }
           : null,
@@ -203,8 +204,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           findRestrictedToken: async () => ({
             teamId: "team_a",
             userId: "user_1",
-            subjectType: "USER",
-            mode: "STANDARD",
+            subjectType: "user",
+            mode: "live",
+            scopes: "apis.all",
             expires: null,
           }),
         }),
@@ -227,8 +229,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           findRestrictedToken: async () => ({
             teamId: "team_a",
             userId: "user_1",
-            subjectType: "USER",
-            mode: "STANDARD",
+            subjectType: "user",
+            mode: "live",
+            scopes: "apis.all",
             expires: new Date(Date.now() - 10_000),
           }),
         }),
@@ -323,6 +326,7 @@ test("auth database lookups use the hashed key and combined user-and-team select
       userId: true,
       subjectType: true,
       mode: true,
+      scopes: true,
       expires: true,
     },
   });

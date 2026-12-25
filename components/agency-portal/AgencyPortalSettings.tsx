@@ -165,6 +165,35 @@ export function AgencyPortalSettings({
     }
   };
 
+  async function verifyDomain() {
+    setSaving(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const result = await fetch(
+        `/api/v2/teams/${encodeURIComponent(teamId)}/agency-portal`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "verify-domain" }),
+        },
+      );
+      const data = await result.json();
+      if (!result.ok || !data.verified)
+        throw new Error(
+          data.error?.message ?? "TXT record not found. Check DNS and retry.",
+        );
+      hydrateForm(data.config);
+      setSuccessMessage("Domain verified.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Domain verification failed.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <section
@@ -353,7 +382,16 @@ export function AgencyPortalSettings({
               </span>
             </p>
             <p className="mt-1 break-all font-mono">
-              TXT Value: {config.verificationToken}
+              TXT Value:{" "}
+              <span className="break-all">{config.verificationToken}</span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void verifyDomain()}
+                className="ml-2 underline"
+              >
+                Check DNS
+              </button>
             </p>
           </div>
         ) : null}

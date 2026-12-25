@@ -113,6 +113,8 @@ class InMemoryUsageMeteringRepository implements UsageMeteringRepository {
     return {
       quota: { ...(allDeduplicated ? quota : stored) },
       events: resultEvents,
+      linkId:
+        "lnk_" + resultEvents.find((event) => event.metric === "links")!.id,
       deduplicated: allDeduplicated,
     };
   }
@@ -620,7 +622,7 @@ describe("UsageMeteringService - Billing Webhooks (Razorpay, Lemon Squeezy, Padd
 
 describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoint", () => {
   const sessions = {
-    valid_team_a_token: { userId: "user_a", teamId: "team_a", role: "OWNER" },
+    valid_team_a_token: { userId: "user_a", teamId: "team_a", role: "ADMIN" },
     valid_team_b_token: { userId: "user_b", teamId: "team_b", role: "MEMBER" },
   };
 

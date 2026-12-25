@@ -7,6 +7,9 @@ import {
 } from "./types";
 
 export interface DealRoomRepository {
+  transaction?<T>(
+    operation: (repo: DealRoomRepository) => Promise<T>,
+  ): Promise<T>;
   createDealRoom(input: {
     teamId: string;
     slug: string;
@@ -86,6 +89,14 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     return this.client ?? (await import("@/lib/prisma")).default;
   }
 
+  async transaction<T>(
+    operation: (repo: DealRoomRepository) => Promise<T>,
+  ): Promise<T> {
+    const { default: prisma } = await import("@/lib/prisma");
+    return prisma.$transaction((tx) =>
+      operation(new PrismaDealRoomRepository(tx)),
+    );
+  }
   async createDealRoom(input: {
     teamId: string;
     slug: string;

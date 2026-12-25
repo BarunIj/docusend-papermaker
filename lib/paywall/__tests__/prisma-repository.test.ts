@@ -61,6 +61,7 @@ test("paywall persistence queries keep ownership, payment state, and event recei
             id: true,
             teamId: true,
             documentId: true,
+            document: { select: { type: true } },
             dataroomId: true,
             name: true,
             isArchived: true,

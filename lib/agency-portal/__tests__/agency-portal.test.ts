@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
@@ -597,7 +598,14 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
     assert.equal(spoofedRes.status, 403);
   });
 
-  it("returns 403 for cross-tenant access and MEMBER attempting PUT, and 200/201 for authorized ADMIN", async () => {
+  it("returns 403 for cross-tenant access and MEMBER attempting PUT, and 200/201 for authorized ADMIN", async (t) => {
+    const previous = process.env.AGENCY_PORTAL_VERIFICATION_SECRET;
+    process.env.AGENCY_PORTAL_VERIFICATION_SECRET = randomUUID();
+    t.after(() => {
+      if (previous === undefined)
+        delete process.env.AGENCY_PORTAL_VERIFICATION_SECRET;
+      else process.env.AGENCY_PORTAL_VERIFICATION_SECRET = previous;
+    });
     const repository = new InMemoryAgencyPortalRepository();
     const requireTeamAuthFn = createStrictRequireTeamAuth(sessions) as never;
 
@@ -658,7 +666,10 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
         { repository, requireTeamAuthFn },
       );
       assert.equal(response.status, 400, body);
-      assert.equal((await response.json()).error.code, "INVALID_INPUT");
+      assert.equal(
+        (await response.json()).error.code,
+        body.includes("dnsRecords") ? "SERVER_DNS_REQUIRED" : "INVALID_INPUT",
+      );
     }
 
     const adminPutReq = new Request(

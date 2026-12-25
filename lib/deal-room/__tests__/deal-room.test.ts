@@ -461,7 +461,9 @@ test("deal room rejects incomplete and inconsistent setup before writing", async
     deliverables: ["Draft"],
   };
   const room = { slug: "sample-room", title: "Sample", packages: [pkg] };
-  const cases = [
+  const cases: Array<
+    [Parameters<DealRoomService["createDealRoom"]>[1], string]
+  > = [
     [{ ...room, slug: "?" }, "INVALID_SLUG"],
     [{ ...room, title: " " }, "INVALID_TITLE"],
     [{ ...room, packages: [] }, "MISSING_PACKAGES"],
@@ -478,7 +480,7 @@ test("deal room rejects incomplete and inconsistent setup before writing", async
       { ...room, calComBookingUrl: "http://example.invalid" },
       "INVALID_BOOKING_URL",
     ],
-  ] as const;
+  ];
   for (const [input, code] of cases) {
     await assert.rejects(
       () => service.createDealRoom("team-a", input),
