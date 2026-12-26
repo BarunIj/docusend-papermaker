@@ -34,18 +34,21 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
     setError(null);
     setCreatedSlug(null);
     try {
-      const res = await fetch(`/api/v2/teams/${encodeURIComponent(teamId)}/deal-rooms`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title,
-          slug,
-          currency: "USD",
-          documensoTemplateId: documensoTemplateId || null,
-          calComBookingUrl: calComBookingUrl || null,
-          packages,
-        }),
-      });
+      const res = await fetch(
+        `/api/v2/teams/${encodeURIComponent(teamId)}/deal-rooms`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            title,
+            slug,
+            currency: "USD",
+            documensoTemplateId: documensoTemplateId || null,
+            calComBookingUrl: calComBookingUrl || null,
+            packages,
+          }),
+        },
+      );
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Unable to create deal room.");
@@ -70,7 +73,10 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
       </h2>
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
         <div>
-          <label htmlFor="dr-title" className="block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="dr-title"
+            className="block text-sm font-medium text-slate-700"
+          >
             Proposal Title
           </label>
           <input
@@ -84,7 +90,10 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
           />
         </div>
         <div>
-          <label htmlFor="dr-slug" className="block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="dr-slug"
+            className="block text-sm font-medium text-slate-700"
+          >
             Deal Room Slug
           </label>
           <input
@@ -99,7 +108,10 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="dr-documenso" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="dr-documenso"
+              className="block text-sm font-medium text-slate-700"
+            >
               Documenso Template ID
             </label>
             <input
@@ -112,7 +124,10 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
             />
           </div>
           <div>
-            <label htmlFor="dr-cal" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="dr-cal"
+              className="block text-sm font-medium text-slate-700"
+            >
               Cal.com Kickoff URL (HTTPS)
             </label>
             <input
@@ -166,12 +181,18 @@ export function DealRoomBuilder({ teamId, onCreated }: DealRoomBuilderProps) {
         </div>
 
         {error && (
-          <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
             {error}
           </p>
         )}
         {createdSlug && (
-          <p role="status" className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <p
+            role="status"
+            className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+          >
             Deal room created: <code>/deal-rooms/{createdSlug}</code>
           </p>
         )}

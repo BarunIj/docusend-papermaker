@@ -70,12 +70,16 @@ export interface CrmSyncRepository {
 interface PrismaCrmDelegate {
   crmConnection: {
     findMany(args: Record<string, unknown>): Promise<CrmConnectionRecord[]>;
-    findUnique(args: Record<string, unknown>): Promise<CrmConnectionRecord | null>;
+    findUnique(
+      args: Record<string, unknown>,
+    ): Promise<CrmConnectionRecord | null>;
     upsert(args: Record<string, unknown>): Promise<CrmConnectionRecord>;
     update(args: Record<string, unknown>): Promise<CrmConnectionRecord>;
   };
   crmWebhookEndpoint: {
-    findMany(args: Record<string, unknown>): Promise<CrmWebhookEndpointRecord[]>;
+    findMany(
+      args: Record<string, unknown>,
+    ): Promise<CrmWebhookEndpointRecord[]>;
     create(args: Record<string, unknown>): Promise<CrmWebhookEndpointRecord>;
   };
   crmDeliveryAttempt: {
@@ -83,7 +87,9 @@ interface PrismaCrmDelegate {
       args: Record<string, unknown>,
     ): Promise<CrmDeliveryAttemptRecord | null>;
     create(args: Record<string, unknown>): Promise<CrmDeliveryAttemptRecord>;
-    findMany(args: Record<string, unknown>): Promise<CrmDeliveryAttemptRecord[]>;
+    findMany(
+      args: Record<string, unknown>,
+    ): Promise<CrmDeliveryAttemptRecord[]>;
   };
 }
 
@@ -93,8 +99,14 @@ async function getPrismaClient(): Promise<PrismaCrmDelegate> {
 }
 
 export class PrismaCrmSyncRepository implements CrmSyncRepository {
+  constructor(private readonly client?: PrismaCrmDelegate) {}
+
+  private async getClient(): Promise<PrismaCrmDelegate> {
+    return this.client ?? getPrismaClient();
+  }
+
   async listConnections(teamId: string): Promise<CrmConnectionRecord[]> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmConnection.findMany({
       where: { teamId },
       orderBy: { createdAt: "desc" },
@@ -105,7 +117,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
     teamId: string,
     provider: CrmProvider,
   ): Promise<CrmConnectionRecord | null> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmConnection.findUnique({
       where: {
         teamId_provider: { teamId, provider },
@@ -116,7 +128,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
   async upsertConnection(
     data: UpsertCrmConnectionData,
   ): Promise<CrmConnectionRecord> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmConnection.upsert({
       where: {
         teamId_provider: {
@@ -149,7 +161,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
     teamId: string,
     provider: CrmProvider,
   ): Promise<CrmConnectionRecord | null> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     const existing = await prisma.crmConnection.findUnique({
       where: {
         teamId_provider: { teamId, provider },
@@ -174,7 +186,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
   async listWebhookEndpoints(
     teamId: string,
   ): Promise<CrmWebhookEndpointRecord[]> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmWebhookEndpoint.findMany({
       where: { teamId },
       orderBy: { createdAt: "desc" },
@@ -184,7 +196,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
   async createWebhookEndpoint(
     data: CreateWebhookEndpointData,
   ): Promise<CrmWebhookEndpointRecord> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmWebhookEndpoint.create({
       data: {
         teamId: data.teamId,
@@ -199,7 +211,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
   async findDeliveryByIdempotencyKey(
     idempotencyKey: string,
   ): Promise<CrmDeliveryAttemptRecord | null> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmDeliveryAttempt.findUnique({
       where: { idempotencyKey },
     });
@@ -208,7 +220,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
   async createDeliveryAttempt(
     data: CreateDeliveryAttemptData,
   ): Promise<CrmDeliveryAttemptRecord> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmDeliveryAttempt.create({
       data: {
         teamId: data.teamId,
@@ -228,7 +240,7 @@ export class PrismaCrmSyncRepository implements CrmSyncRepository {
     teamId: string,
     limit = 50,
   ): Promise<CrmDeliveryAttemptRecord[]> {
-    const prisma = await getPrismaClient();
+    const prisma = await this.getClient();
     return prisma.crmDeliveryAttempt.findMany({
       where: { teamId },
       orderBy: { createdAt: "desc" },

@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 const suite = /\.(?:spec|verify|test)\.[cm]?[jt]sx?$/;
 const executable = /\.(?:[cm]?[jt]sx?|prisma|sql|pipe|datasource)$/;
 const controls =
-  /^(?:\.github\/(?:workflows\/|actions\/|rulesets\/|CODEOWNERS$|scripts\/|security\/|pull_request_template\.md$)|\.npmrc$|\.semgrepignore$|\.prettierignore$|\.eslint|next\.config\.|tsconfig.*\.json$|AGENTS\.md$|CONTRIBUTING\.md$)/;
+  /^(?:\.github\/(?:workflows\/|actions\/|rulesets\/|CODEOWNERS$|scripts\/|security\/|pull_request_template\.md$)|\.npmrc$|\.semgrepignore$|\.prettierignore$|\.eslint|next\.config\.|tsconfig.*\.json$|scripts\/ci\/|ci\/|AGENTS\.md$|CONTRIBUTING\.md$)/;
 const suppressed =
   /\b(?:test|it|describe|suite|context)\s*(?:\.\s*(?:skip|only|todo)\s*\(|\[\s*["'](?:skip|only|todo)["']\s*\])|\b(?:skip|todo|only)\s*:\s*(?!false\b)\S|\b(?:xit|xdescribe|fit|fdescribe)\s*\(|\bprocess\.exit\s*\(/;
 const secret =
@@ -116,7 +116,7 @@ export function checkEvidence(body, sha, tests) {
     completed.length !== checklist.length ||
     lines.some((line) => /^- \[ \] /.test(line))
   )
-    errors.push("Complete the six required checklist items");
+    errors.push("Complete all required checklist items");
   for (const title of [
     "Scope",
     "Acceptance evidence",

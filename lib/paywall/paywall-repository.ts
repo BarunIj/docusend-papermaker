@@ -105,6 +105,7 @@ export interface PaywallWebhookEventRecord {
 }
 
 export interface LinkOwnershipInfo {
+  document?: { type: string | null } | null;
   id: string;
   teamId: string | null;
   documentId: string | null;
@@ -212,6 +213,7 @@ export class PrismaPaywallRepository implements PaywallRepository {
         id: true,
         teamId: true,
         documentId: true,
+        document: { select: { type: true } },
         dataroomId: true,
         name: true,
         isArchived: true,

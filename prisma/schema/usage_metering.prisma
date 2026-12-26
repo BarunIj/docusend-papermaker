@@ -1,4 +1,5 @@
 model TeamPlanQuota {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id              String   @id @default(cuid())
   teamId          String   @unique
   planTier        String   @default("FREE")
@@ -14,6 +15,7 @@ model TeamPlanQuota {
 }
 
 model UsageMeterEvent {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id             String   @id @default(cuid())
   teamId         String
   metric         String
@@ -26,6 +28,7 @@ model UsageMeterEvent {
 }
 
 model BillingWebhookReceipt {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id              String   @id @default(cuid())
   provider        String
   externalEventId String   @unique
