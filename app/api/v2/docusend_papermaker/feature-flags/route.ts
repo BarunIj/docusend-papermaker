@@ -1,24 +1,16 @@
-import {
-  handleDeleteFeatureFlags,
-  handleGetFeatureFlags,
-  handlePatchFeatureFlags,
-  handlePostFeatureFlags,
-} from "./handlers";
+import { read, write } from "@/lib/feature-flags/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleGetFeatureFlags(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handlePostFeatureFlags(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handlePatchFeatureFlags(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDeleteFeatureFlags(request);
-}
+const operation = workspaceEndpoint({
+  feature: "feature-flags",
+  read,
+  write,
+  readers: ["ADMIN", "MANAGER", "MEMBER"],
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

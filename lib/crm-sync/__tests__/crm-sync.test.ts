@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import {
   handleDeleteCrmConnection,
   handleGetCrmConnections,
@@ -23,11 +24,11 @@ import type {
 } from "../prisma-repository";
 import { CrmSyncService } from "../service";
 import {
-  CrmSyncError,
   type CrmConnectionRecord,
   type CrmDeliveryAttemptRecord,
   type CrmEventType,
   type CrmProvider,
+  CrmSyncError,
   type CrmWebhookEndpointRecord,
   type WebhookHttpRequest,
 } from "../types";
@@ -264,7 +265,11 @@ describe("CRM Sync Crypto (AES-256-GCM & HMAC-SHA256)", () => {
     const enc2 = encryptSecret(secret, TEST_MASTER_KEY);
 
     assert.notEqual(enc1, secret);
-    assert.notEqual(enc1, enc2, "Random 12-byte IV must produce unique ciphertexts");
+    assert.notEqual(
+      enc1,
+      enc2,
+      "Random 12-byte IV must produce unique ciphertexts",
+    );
     assert.equal(decryptSecret(enc1, TEST_MASTER_KEY), secret);
     assert.equal(decryptSecret(enc2, TEST_MASTER_KEY), secret);
   });
@@ -389,7 +394,10 @@ describe("CrmSyncService (Connections, Webhooks, SSRF, Dispatch & Idempotency)",
     assert.equal(revoked.status, "REVOKED");
     assert.equal(revoked.hasRefreshToken, false);
 
-    const storedAfterRevoke = await repo.findConnection("team_alpha", "HUBSPOT");
+    const storedAfterRevoke = await repo.findConnection(
+      "team_alpha",
+      "HUBSPOT",
+    );
     assert.ok(storedAfterRevoke);
     assert.equal(storedAfterRevoke.encryptedAccessToken, "");
     assert.equal(storedAfterRevoke.encryptedRefreshToken, null);

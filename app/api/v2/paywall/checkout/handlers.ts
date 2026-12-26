@@ -85,7 +85,32 @@ export async function handleStartPaywallCheckout(
     }
 
     const service = await resolveService(deps);
-    const result = await service.startCheckoutOrUnlock(body);
+    const origin = new URL(request.url).origin;
+    if (body && typeof body === "object") {
+      for (const key of ["successUrl", "cancelUrl"]) {
+        const value = (body as Record<string, unknown>)[key];
+        if (
+          value !== undefined &&
+          (typeof value !== "string" ||
+            !URL.canParse(value) ||
+            new URL(value).origin !== origin)
+        ) {
+          return Response.json(
+            {
+              error: {
+                code: "INVALID_REDIRECT",
+                message: "Return URLs must belong to this application.",
+              },
+            },
+            { status: 400 },
+          );
+        }
+      }
+    }
+    const result = await service.startCheckoutOrUnlock(
+      body,
+      request.headers.get("cookie"),
+    );
     const headers: Record<string, string> = {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",

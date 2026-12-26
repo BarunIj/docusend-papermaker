@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const MASTER_TRACKER_ISSUES = new Set([1, 10, 11, 15]);
+import { validateTestReport } from "../../.github/scripts/coverage.mjs";
+
+export { validateTestReport };
+
+const MASTER_TRACKER_ISSUES = new Set([1, 10, 11, 15, 20, 105, 106, 107]);
 
 const REQUIRED_PR_SECTIONS = [
   "## Scope",
@@ -37,13 +42,13 @@ const FORBIDDEN_SUPPRESSION_PATTERNS = [
 
 export function validatePrBody(bodyText) {
   const errors = [];
-  const text = String(bodyText || "");
+  const text = String(bodyText || "").replace(/<!--[\s\S]*?-->/g, "");
   if (!text.trim()) {
     return ["PR body is empty."];
   }
 
   for (const heading of REQUIRED_PR_SECTIONS) {
-    if (!text.includes(heading)) {
+    if (!text.split(/\r?\n/).includes(heading)) {
       errors.push(`Missing required PR section: ${heading}`);
     }
   }
@@ -61,7 +66,7 @@ export function validatePrBody(bodyText) {
   }
 
   const closingRegex =
-    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+    /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:(?:https:\/\/github\.com\/)?BarunIj\/docusend-papermaker(?:\/issues\/|#)|#)(\d+)\b/gi;
   let match;
   while ((match = closingRegex.exec(text)) !== null) {
     const issueNum = Number(match[1]);
@@ -72,7 +77,9 @@ export function validatePrBody(bodyText) {
     }
   }
 
-  if (!/\b(?:401|403|409|denied|unauthorized|forbidden|negative)\b/i.test(text)) {
+  if (
+    !/\b(?:401|403|409|denied|unauthorized|forbidden|negative)\b/i.test(text)
+  ) {
     errors.push(
       "PR body must document negative-path or denial proof (e.g., 401/403/409 or unauthorized/denied test evidence).",
     );
@@ -99,7 +106,8 @@ export function validateDiff(diffText) {
     const isGateSelf =
       currentFile === "scripts/ci/verify-pr-evidence.mjs" ||
       currentFile === "scripts/ci/verify-pr-evidence.test.ts" ||
-      currentFile.startsWith("docs/engineering/") || currentFile.endsWith(".md");
+      currentFile.startsWith("docs/engineering/") ||
+      currentFile.endsWith(".md");
     if (isGateSelf) {
       continue;
     }
@@ -145,43 +153,6 @@ export function validateDiff(diffText) {
         }
       }
     }
-  }
-
-  return errors;
-}
-
-export function validateTestReport(rawReport) {
-  const errors = [];
-  let parsed;
-  try {
-    parsed =
-      typeof rawReport === "string" ? JSON.parse(rawReport) : rawReport;
-  } catch (err) {
-    return [`Invalid JSON test report: ${err.message}`];
-  }
-
-  if (!parsed || typeof parsed !== "object") {
-    return ["Test report must be a JSON object."];
-  }
-
-  const total = Number(parsed.total ?? parsed.tests ?? 0);
-  const passed = Number(parsed.passed ?? parsed.pass ?? 0);
-  const failed = Number(parsed.failed ?? parsed.fail ?? 0);
-  const skipped = Number(parsed.skipped ?? parsed.skip ?? 0);
-
-  if (!Number.isFinite(total) || total <= 0) {
-    errors.push("Test report has 0 total tests (fail-closed).");
-  }
-  if (!Number.isFinite(failed) || failed > 0) {
-    errors.push(`Test report has ${failed} failing test(s).`);
-  }
-  if (!Number.isFinite(skipped) || skipped > 0) {
-    errors.push(`Test report has ${skipped} skipped test(s).`);
-  }
-  if (Number.isFinite(total) && Number.isFinite(passed) && passed < total) {
-    errors.push(
-      `Test report passed count (${passed}) is less than total (${total}).`,
-    );
   }
 
   return errors;
@@ -238,8 +209,7 @@ function main() {
 
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) ===
-    path.resolve(new URL(import.meta.url).pathname)
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   main();
 }

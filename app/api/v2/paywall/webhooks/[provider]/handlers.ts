@@ -2,7 +2,10 @@ import {
   PaywallRepository,
   PrismaPaywallRepository,
 } from "@/lib/paywall/paywall-repository";
-import { PaywallService } from "@/lib/paywall/paywall-service";
+import {
+  PaywallService,
+  normalizePaywallWebhookProvider,
+} from "@/lib/paywall/paywall-service";
 
 import { mapPaywallError } from "../../links/[linkId]/handlers";
 
@@ -22,7 +25,9 @@ export async function handlePaywallWebhook(
 ): Promise<Response> {
   try {
     const resolved = await ctx.params;
-    const provider = (resolved?.provider || "").trim();
+    const provider = normalizePaywallWebhookProvider(
+      (resolved?.provider || "").trim(),
+    );
     const rawBody = await request.text();
     const service =
       deps?.service ??

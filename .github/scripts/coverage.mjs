@@ -3,15 +3,33 @@ import { execFileSync } from "node:child_process";
 // Count registered cases as well as skip events. Conditional registration can
 // silently remove cases without a skip event, even with a successful process.
 export const requiredCases = {
+  "lib/usage-metering/__tests__/prisma-repository.test.ts": 2,
+  "lib/usage-metering/__tests__/billing-payload.test.ts": 4,
+  "lib/paywall/__tests__/prisma-repository.test.ts": 1,
+  "lib/deal-room/__tests__/prisma-repository.test.ts": 1,
+  "lib/crm-sync/__tests__/prisma-repository.test.ts": 1,
+  "lib/api/v2/__tests__/foundation-routes.test.ts": 7,
+  "lib/agency-portal/__tests__/prisma-repository.test.ts": 2,
+  ".github/scripts/foundation-postgres.test.cjs": 8,
+  ".github/scripts/required-jobs.test.mjs": 2,
+  "lib/agency-portal/__tests__/agency-portal.test.ts": 9,
+  "lib/api/v2/__tests__/docusend-auth.test.ts": 10,
+  "lib/api/v2/__tests__/docusend-env.test.ts": 5,
+  "lib/crm-sync/__tests__/crm-sync.test.ts": 11,
+  "lib/deal-room/__tests__/deal-room.test.ts": 5,
+  "lib/paywall/__tests__/paywall.test.ts": 7,
+  "lib/usage-metering/__tests__/usage-metering.test.ts": 14,
+  "scripts/ci/verify-pr-evidence.test.ts": 9,
   ".github/scripts/bidder-postgres.test.cjs": 1,
   ".github/scripts/buyer-engagement.test.cjs": 1,
   ".github/scripts/buyer-reading-route.test.cjs": 1,
   ".github/scripts/clickhouse.test.mjs": 1,
   ".github/scripts/diligence.test.cjs": 1,
   ".github/scripts/nda-pages.test.cjs": 1,
+  ".github/scripts/nda-session.test.cjs": 1,
   ".github/scripts/policy.test.mjs": 3,
   ".github/scripts/portable.test.mjs": 2,
-  ".github/scripts/public.browser.test.cjs": 5,
+  ".github/scripts/public.browser.test.cjs": 8,
   ".github/scripts/quality.test.mjs": 6,
   ".github/scripts/readiness-postgres.test.cjs": 1,
   ".github/scripts/readiness.test.cjs": 1,
@@ -48,6 +66,56 @@ export function checkInventory(paths) {
 // Per-module floors prevent an unrelated well-covered helper masking a
 // critical module that is no longer exercised. Order is lines, branches, functions.
 export const critical = {
+  "app/api/v2/billing/webhooks/[provider]/handlers.ts": [80, 65, 75],
+  "app/api/v2/billing/webhooks/[provider]/route.ts": [80, 65, 75],
+  "app/api/v2/deal-rooms/[slug]/advance/handlers.ts": [80, 65, 75],
+  "app/api/v2/deal-rooms/[slug]/advance/route.ts": [80, 65, 75],
+  "app/api/v2/paywall/checkout/handlers.ts": [80, 65, 75],
+  "app/api/v2/paywall/checkout/route.ts": [80, 65, 75],
+  "app/api/v2/paywall/links/[linkId]/handlers.ts": [80, 65, 75],
+  "app/api/v2/paywall/links/[linkId]/route.ts": [80, 65, 75],
+  "app/api/v2/paywall/webhooks/[provider]/handlers.ts": [80, 65, 75],
+  "app/api/v2/paywall/webhooks/[provider]/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/agency-portal/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/agency-portal/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/agency-portal/workspaces/handlers.ts": [
+    80, 65, 75,
+  ],
+  "app/api/v2/teams/[teamId]/agency-portal/workspaces/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/billing/usage/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/billing/usage/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/crm-sync/connections/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/crm-sync/connections/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/crm-sync/webhooks/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/crm-sync/webhooks/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/deal-rooms/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/deal-rooms/route.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/onboarding/first-link/handlers.ts": [80, 65, 75],
+  "app/api/v2/teams/[teamId]/onboarding/first-link/route.ts": [80, 65, 75],
+  "lib/agency-portal/crypto.ts": [80, 65, 75],
+  "lib/agency-portal/domain-verifier.ts": [80, 65, 75],
+  "lib/agency-portal/prisma-repository.ts": [80, 65, 75],
+  "lib/agency-portal/service.ts": [80, 65, 75],
+  "lib/agency-portal/types.ts": [80, 65, 75],
+  "lib/api/v2/docusend-auth.ts": [80, 65, 75],
+  "lib/api/v2/docusend-env.ts": [80, 65, 75],
+  "lib/crm-sync/crypto.ts": [80, 65, 75],
+  "lib/crm-sync/prisma-repository.ts": [80, 65, 75],
+  "lib/crm-sync/service.ts": [80, 65, 75],
+  "lib/crm-sync/types.ts": [80, 65, 75],
+  "lib/deal-room/crypto.ts": [80, 65, 75],
+  "lib/deal-room/prisma-repository.ts": [80, 65, 75],
+  "lib/deal-room/service.ts": [80, 65, 75],
+  "lib/deal-room/types.ts": [80, 65, 75],
+  "lib/paywall/paywall-crypto.ts": [80, 65, 75],
+  "lib/paywall/paywall-repository.ts": [80, 65, 75],
+  "lib/paywall/paywall-service.ts": [80, 65, 75],
+  "lib/usage-metering/billing-webhooks.ts": [80, 65, 75],
+  "lib/usage-metering/crypto.ts": [80, 65, 75],
+  "lib/usage-metering/plan-limits.ts": [80, 65, 75],
+  "lib/usage-metering/prisma-repository.ts": [80, 65, 75],
+  "lib/usage-metering/service.ts": [80, 65, 75],
+  "lib/usage-metering/types.ts": [80, 65, 75],
   "lib/api/views/consume-viewer-otp.ts": [100, 90, 100],
   "lib/utils/forensic-watermark.ts": [100, 90, 100],
   "lib/signing/clickwrap-integrity.ts": [95, 80, 95],
@@ -133,4 +201,63 @@ export function checkRun(report, paths, targets = {}) {
       );
     }
   }
+}
+
+// Validate externally supplied reports as well as the native per-suite Node evidence.
+export function validateTestReport(rawReport) {
+  const errors = [];
+  let parsed;
+  try {
+    parsed = typeof rawReport === "string" ? JSON.parse(rawReport) : rawReport;
+  } catch (err) {
+    return [`Invalid JSON test report: ${err.message}`];
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return ["Test report must be a JSON object."];
+  }
+
+  const native = "files" in parsed;
+  if (
+    native &&
+    (!Array.isArray(parsed.cases) ||
+      parsed.cases.length ||
+      !parsed.files ||
+      typeof parsed.files !== "object" ||
+      Array.isArray(parsed.files) ||
+      !Object.keys(parsed.files).length)
+  ) {
+    return ["Missing suites or incomplete cases in test evidence."];
+  }
+  for (const [name, row] of Object.entries(
+    native ? parsed.files : { "test report": parsed },
+  )) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      errors.push("Invalid counts for " + name);
+      continue;
+    }
+    const total = native ? row.tests : (row.total ?? row.tests);
+    const passed = native ? row.passed : (row.passed ?? row.pass);
+    if (
+      !Number.isSafeInteger(total) ||
+      total <= 0 ||
+      passed !== total ||
+      (native &&
+        (row.failed !== 0 ||
+          row.skipped !== 0 ||
+          row.cancelled !== 0 ||
+          row.todo !== 0)) ||
+      (!native &&
+        ((row.failed ?? row.fail) !== 0 || (row.skipped ?? row.skip) !== 0)) ||
+      ["failed", "fail", "skipped", "skip", "cancelled", "todo"].some(
+        (k) => k in row && row[k] !== 0,
+      ) ||
+      ["pass", "passed", "total", "tests"].some(
+        (k) => k in row && row[k] !== total,
+      )
+    ) {
+      errors.push("Invalid, missing or incomplete test counts for " + name);
+    }
+  }
+  return errors;
 }
