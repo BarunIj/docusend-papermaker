@@ -64,19 +64,28 @@ export interface AgencyPortalRepository {
 
 interface PrismaLikeClient {
   agencyPortalConfig: {
-    findUnique(args: Record<string, unknown>): Promise<AgencyPortalConfigRecord | null>;
+    findUnique(
+      args: Record<string, unknown>,
+    ): Promise<AgencyPortalConfigRecord | null>;
     create(args: Record<string, unknown>): Promise<AgencyPortalConfigRecord>;
     updateMany(args: Record<string, unknown>): Promise<{ count: number }>;
   };
   agencyClientWorkspace: {
-    findMany(args: Record<string, unknown>): Promise<AgencyClientWorkspaceRecord[]>;
-    findUnique(args: Record<string, unknown>): Promise<AgencyClientWorkspaceRecord | null>;
+    findMany(
+      args: Record<string, unknown>,
+    ): Promise<AgencyClientWorkspaceRecord[]>;
+    findUnique(
+      args: Record<string, unknown>,
+    ): Promise<AgencyClientWorkspaceRecord | null>;
     create(args: Record<string, unknown>): Promise<AgencyClientWorkspaceRecord>;
   };
 }
 
 export class PrismaAgencyPortalRepository implements AgencyPortalRepository {
+  constructor(private readonly client?: PrismaLikeClient) {}
+
   private async getPrisma(): Promise<PrismaLikeClient> {
+    if (this.client) return this.client;
     const { default: prisma } = await import("@/lib/prisma");
     return prisma as unknown as PrismaLikeClient;
   }

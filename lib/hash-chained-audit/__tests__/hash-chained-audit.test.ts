@@ -1,34 +1,36 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
-import {
-  EnvConfigError,
-  TenantSlidingWindowCircuitBreaker,
-  TenantTokenBucketRateLimiter,
-} from "@/lib/api/v2/docusend-env";
 import {
   handleDelete,
   handleGet,
   handlePatch,
   handlePost,
 } from "@/app/api/v2/docusend_papermaker/hash-chained-audit/handlers";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
 import {
-  computeAuditChecksum,
-  computeEntryHash,
-  computeMerkleRoot,
+  EnvConfigError,
+  TenantSlidingWindowCircuitBreaker,
+  TenantTokenBucketRateLimiter,
+} from "@/lib/api/v2/docusend-env";
+
+import {
+  type CreateAuditEntryRepoData,
   GENESIS_PREVIOUS_HASH,
   HASH_CHAINED_AUDIT_EVENT_TYPE,
   HASH_CHAINED_AUDIT_FEATURE_ID,
+  type HashChainedAuditEntryRecord,
   HashChainedAuditError,
+  type HashChainedAuditRepository,
   HashChainedAuditService,
+  type ListHashChainedAuditInput,
+  type UpdateAuditEntryStatusRepoData,
+  computeAuditChecksum,
+  computeEntryHash,
+  computeMerkleRoot,
   resolveAuditSigningSecret,
   verifyAuditChecksum,
   verifyHashChain,
-  type CreateAuditEntryRepoData,
-  type HashChainedAuditEntryRecord,
-  type HashChainedAuditRepository,
-  type ListHashChainedAuditInput,
-  type UpdateAuditEntryStatusRepoData,
 } from "../index";
 
 const TEST_SECRET = "test-signing-secret-r35-f58-minimum-32-chars";
@@ -283,7 +285,7 @@ describe("R35-F58 Hash-Chained Audit Trail & Court Export", () => {
     const service = new HashChainedAuditService({
       repository: repo,
       circuitBreaker: new TenantSlidingWindowCircuitBreaker(5, 30_000, 15_000),
-      rateLimiter: new TenantTokenBucketRateLimiter(10, 0),
+      rateLimiter: new TenantTokenBucketRateLimiter(10, 0.001),
       signingSecret: TEST_SECRET,
       now: () => currentTime,
     });
@@ -359,7 +361,7 @@ describe("R35-F58 Hash-Chained Audit Trail & Court Export", () => {
     // Rate limiting returns 429
     const rlService = new HashChainedAuditService({
       repository: new InMemoryHashChainedAuditRepository(),
-      rateLimiter: new TenantTokenBucketRateLimiter(1, 0),
+      rateLimiter: new TenantTokenBucketRateLimiter(1, 0.001),
       signingSecret: TEST_SECRET,
       now: () => currentTime,
     });

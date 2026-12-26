@@ -69,7 +69,15 @@ export function mapPaywallError(err: unknown): Response {
 
 async function resolveLinkId(ctx: LinkRouteContext): Promise<string> {
   const resolved = await ctx.params;
-  return (resolved?.linkId || "").trim();
+  const linkId = (resolved?.linkId || "").trim();
+  if (!linkId) {
+    throw new PaywallServiceError(
+      400,
+      "MISSING_LINK_ID",
+      "A nonblank link ID is required.",
+    );
+  }
+  return linkId;
 }
 
 export async function handleGetLinkPaywall(

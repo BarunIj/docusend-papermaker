@@ -26,6 +26,7 @@ import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import { notifyDocumentView } from "@/lib/integrations/slack/events";
 import { getNotionViewerData } from "@/lib/notion/get-viewer-data";
+import { canViewPaidDocument } from "@/lib/paywall/paywall-service";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { parseSheet } from "@/lib/sheet";
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
       select: {
         id: true,
         name: true,
+        paywall: { select: { enabled: true } },
         documentId: true,
         emailProtected: true,
         enableNotification: true,
@@ -245,6 +247,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { message: "Unauthorized access." },
         { status: 403 },
+      );
+    }
+
+    if (
+      link.paywall?.enabled &&
+      !(await canViewPaidDocument(link.id, request.headers.get("cookie")))
+    ) {
+      return NextResponse.json(
+        { message: "Payment required." },
+        { status: 402 },
       );
     }
 

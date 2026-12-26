@@ -1,4 +1,5 @@
 model HashChainedAuditEntry {
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
   id                  String   @id @default(cuid())
   teamId              String   @map("team_id")
   idempotencyKey      String   @map("idempotency_key")
@@ -15,6 +16,8 @@ model HashChainedAuditEntry {
   updatedAt           DateTime @updatedAt @map("updated_at")
 
   @@unique([teamId, idempotencyKey], map: "uq_f58_team_idempotency")
+  sequence Int?
   @@index([teamId, dataroomId])
+  @@unique([teamId,sequence],map:"uq_f58_team_sequence")
   @@map("docusend_papermaker_hash_chained_audit_f58")
 }

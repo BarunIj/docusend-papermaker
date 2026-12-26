@@ -1,15 +1,18 @@
-import { HashChainedAuditPanel } from "@/components/hash-chained-audit/HashChainedAuditPanel";
+import Panel from "@/components/hash-chained-audit/HashChainedAuditPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature58Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F58</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Immutable Hash-Chained Audit Trail & Court Export</h1>
-      </header>
-      <HashChainedAuditPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Audit history"
+      path="/docusend/r35-f58-hash-chained-audit"
+    >
+      {({ teamId, userId }) => <Panel teamId={teamId} userId={userId} />}
+    </WorkspacePage>
   );
 }

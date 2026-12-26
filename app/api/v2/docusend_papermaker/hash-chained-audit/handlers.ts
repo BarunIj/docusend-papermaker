@@ -1,4 +1,5 @@
 import { ZodError } from "zod";
+
 import {
   type AuthDependencies,
   AuthGuardError,
@@ -12,8 +13,8 @@ import {
   updateHashChainedAuditStatusSchema,
 } from "@/lib/hash-chained-audit/schema";
 import {
-  defaultHashChainedAuditService,
   type HashChainedAuditService,
+  defaultHashChainedAuditService,
 } from "@/lib/hash-chained-audit/service";
 import { HashChainedAuditError } from "@/lib/hash-chained-audit/types";
 
