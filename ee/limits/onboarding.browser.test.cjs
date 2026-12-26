@@ -162,7 +162,10 @@ test("first PDF, capacity denial and hosted Agency upgrade in Chrome", async (t)
     });
     page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(origin + "/welcome");
+    const entry = await page.goto(origin + "/welcome");
+    assert.equal(entry.status(), 200);
+    assert.match(entry.headers()["cache-control"], /no-store/);
+    assert.equal(await page.evaluate(() => window.__NEXT_DATA__.gssp), true);
     await page.getByText(/Drop a PDF or click to choose/).waitFor();
     const input = page.locator("input[type=file]").first();
     const chooser = page.waitForEvent("filechooser");
