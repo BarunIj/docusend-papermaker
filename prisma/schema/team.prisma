@@ -46,6 +46,7 @@ model Team {
 
   links     Link[]
   views     View[]
+  hashchainedauditRecords HashChainedAuditEntry[]
   workflows Workflow[]
 
   // request list (task system)
