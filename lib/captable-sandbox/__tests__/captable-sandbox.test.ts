@@ -1,10 +1,13 @@
+import { createCapTableSandboxHandlers } from "@/app/api/v2/docusend_papermaker/captable-sandbox/handlers";
 import assert from "node:assert/strict";
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
 import {
   EnvConfigError,
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
+
 import {
   CapTableSandboxError,
   CapTableSandboxService,
@@ -14,7 +17,6 @@ import {
   computeGoldenCellParityHash,
   verifyGoldenCellParity,
 } from "../index";
-import { createCapTableSandboxHandlers } from "@/app/api/v2/docusend_papermaker/captable-sandbox/handlers";
 
 const TEST_SECRET = "test-captable-sandbox-secret-0123456789abcdef";
 
@@ -33,8 +35,9 @@ function makeAuthDeps(overrides?: {
         ? {
             teamId: overrides.tokenTeamId,
             userId: "token-user-1",
-            subjectType: "USER",
-            mode: "READ_WRITE",
+            subjectType: "user",
+            mode: "live",
+            scopes: "apis.all",
             expires: new Date(Date.now() + 60_000),
           }
         : null,

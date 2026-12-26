@@ -76,6 +76,8 @@ export function createSseProgressResponse(
   frames: SseProgressFrame[],
   status = 200,
 ): Response {
+  if (frames.some((frame) => !frame.event || /[\r\n]/.test(frame.event)))
+    throw new TypeError("Invalid SSE event name");
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -161,10 +163,18 @@ export class TenantTokenBucketRateLimiter {
     cost = 1,
     nowMs = Date.now(),
   ): { allowed: boolean; remaining: number; retryAfterSec: number } {
+    if (
+      !Number.isFinite(cost) ||
+      cost <= 0 ||
+      cost > this.capacity ||
+      !(this.refillPerSecond > 0)
+    )
+      throw new RangeError("Invalid token bucket parameters");
     const existing = this.buckets.get(teamId) ?? {
       tokens: this.capacity,
       lastRefillMs: nowMs,
     };
+    nowMs = Math.max(existing.lastRefillMs, nowMs);
     const elapsedSec = Math.max(0, (nowMs - existing.lastRefillMs) / 1000);
     const refilled = Math.min(
       this.capacity,

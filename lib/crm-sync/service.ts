@@ -5,19 +5,17 @@ import {
   signWebhookPayload,
 } from "./crypto";
 import {
-  PrismaCrmSyncRepository,
   type CrmSyncRepository,
+  PrismaCrmSyncRepository,
 } from "./prisma-repository";
 import {
-  CrmSyncError,
-  isCrmEventType,
-  isCrmProvider,
   type ConnectProviderInput,
   type CrmConnectionPublic,
   type CrmConnectionRecord,
   type CrmEventType,
   type CrmFieldMapping,
   type CrmProvider,
+  CrmSyncError,
   type CrmSyncEventInput,
   type CrmWebhookEndpointPublic,
   type CrmWebhookEndpointRecord,
@@ -28,6 +26,8 @@ import {
   type WebhookHttpRequest,
   type WebhookHttpResponse,
   type WebhookHttpTransport,
+  isCrmEventType,
+  isCrmProvider,
 } from "./types";
 
 const ALLOWED_PROVIDER_SCOPES: Record<CrmProvider, ReadonlySet<string>> = {
@@ -53,7 +53,11 @@ const ALLOWED_PROVIDER_SCOPES: Record<CrmProvider, ReadonlySet<string>> = {
   ]),
 };
 
-const FORBIDDEN_MAPPING_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const FORBIDDEN_MAPPING_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
 
 async function defaultHttpTransport(
   req: WebhookHttpRequest,
@@ -223,9 +227,7 @@ function validateScopes(provider: CrmProvider, scopes: string[]): string[] {
   return normalized;
 }
 
-function validateFieldMapping(
-  fieldMapping?: CrmFieldMapping,
-): CrmFieldMapping {
+function validateFieldMapping(fieldMapping?: CrmFieldMapping): CrmFieldMapping {
   if (fieldMapping === undefined) {
     return {};
   }
@@ -273,7 +275,11 @@ function validateFieldMapping(
 function parseFieldMappingJson(raw: string): CrmFieldMapping {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
       const result: CrmFieldMapping = {};
       for (const [key, val] of Object.entries(parsed)) {
         if (!FORBIDDEN_MAPPING_KEYS.has(key) && typeof val === "string") {
@@ -517,7 +523,10 @@ export class CrmSyncService {
   ): Promise<DispatchEventResult> {
     assertTeamId(teamId);
 
-    if (typeof event.eventId !== "string" || event.eventId.trim().length === 0) {
+    if (
+      typeof event.eventId !== "string" ||
+      event.eventId.trim().length === 0
+    ) {
       throw new CrmSyncError(400, "INVALID_EVENT_ID", "eventId is required.");
     }
 
@@ -562,14 +571,16 @@ export class CrmSyncService {
     };
 
     const hubspotObjectType: "deal" | "contact" | "engagement" =
-      event.eventType === "payment.completed" || event.eventType === "nda.signed"
+      event.eventType === "payment.completed" ||
+      event.eventType === "nda.signed"
         ? "deal"
         : event.eventType === "lead.hot"
           ? "contact"
           : "engagement";
 
     const pipedriveEntity: "deal" | "person" | "activity" =
-      event.eventType === "payment.completed" || event.eventType === "nda.signed"
+      event.eventType === "payment.completed" ||
+      event.eventType === "nda.signed"
         ? "deal"
         : event.eventType === "lead.hot"
           ? "person"
@@ -639,7 +650,8 @@ export class CrmSyncService {
     const payloadHash = computePayloadHash(payloadJson);
 
     const subscribedEndpoints = endpoints.filter(
-      (ep) => ep.active && parseEventsJson(ep.eventsJson).includes(event.eventType),
+      (ep) =>
+        ep.active && parseEventsJson(ep.eventsJson).includes(event.eventType),
     );
 
     const outcomes: WebhookDispatchOutcome[] = [];
@@ -698,7 +710,9 @@ export class CrmSyncService {
         status = "FAILED";
         httpStatus = null;
         lastError =
-          err instanceof Error ? err.message : "Unknown webhook transport error";
+          err instanceof Error
+            ? err.message
+            : "Unknown webhook transport error";
       }
 
       await this.repository.createDeliveryAttempt({

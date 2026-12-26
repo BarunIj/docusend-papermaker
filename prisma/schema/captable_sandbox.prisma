@@ -1,4 +1,5 @@
 model CapTableSandboxModel {
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
   id                    String   @id @default(cuid())
   teamId                String
   dataroomId            String
@@ -19,8 +20,10 @@ model CapTableSandboxModel {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+  ownerId String?
   usageEvents CapTableSandboxUsageEvent[]
 
+  @@unique([id, teamId])
   @@unique([teamId, idempotencyKey])
   @@index([teamId, status])
   @@index([teamId, dataroomId])
@@ -38,8 +41,9 @@ model CapTableSandboxUsageEvent {
   metadataJson   Json     @default("{}")
   createdAt      DateTime @default(now())
 
-  model CapTableSandboxModel? @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  model CapTableSandboxModel? @relation(fields: [modelId, teamId], references: [id, teamId], onDelete: Cascade)
 
   @@unique([teamId, idempotencyKey])
+  @@index([teamId, modelId, createdAt])
   @@index([teamId, createdAt])
 }

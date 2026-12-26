@@ -1,3 +1,5 @@
+import { resolveTxt } from "node:dns/promises";
+
 import {
   createDnsVerificationToken,
   createPendingVerificationToken,
@@ -196,10 +198,7 @@ export class AgencyPortalService {
     }
 
     if (existing === null) {
-      if (
-        input.expectedVersion !== undefined &&
-        input.expectedVersion !== 0
-      ) {
+      if (input.expectedVersion !== undefined && input.expectedVersion !== 0) {
         throw new AgencyPortalError(
           409,
           "VERSION_CONFLICT",
@@ -312,7 +311,7 @@ export class AgencyPortalService {
 
   public async verifyCustomDomain(
     teamId: string,
-    dnsRecords: readonly string[],
+    dnsRecords?: readonly string[],
   ): Promise<VerifyCustomDomainResult> {
     const cleanTeamId = assertNonEmptyTeamId(teamId);
     const existing = await this.repository.findConfigByTeamId(cleanTeamId);
@@ -333,6 +332,26 @@ export class AgencyPortalService {
       );
     }
 
+    if (!dnsRecords) {
+      try {
+        dnsRecords = (await resolveTxt(existing.customDomain)).map((chunks) =>
+          chunks.join(""),
+        );
+      } catch (error) {
+        if (
+          !["ENODATA", "ENOTFOUND"].includes(
+            (error as NodeJS.ErrnoException).code ?? "",
+          )
+        ) {
+          throw new AgencyPortalError(
+            503,
+            "DNS_UNAVAILABLE",
+            "DNS lookup failed. Please retry.",
+          );
+        }
+        dnsRecords = [];
+      }
+    }
     const isVerified = verifyDnsTxtRecord(
       existing.verificationToken,
       dnsRecords,

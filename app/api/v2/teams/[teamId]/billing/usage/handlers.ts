@@ -47,7 +47,7 @@ export async function handleGetBillingUsage(
     await authFn({
       request,
       teamId,
-      allowedRoles: ["OWNER", "ADMIN", "MEMBER"],
+      allowedRoles: ["MANAGER", "ADMIN", "MEMBER"],
       deps: deps?.authDeps,
     });
 

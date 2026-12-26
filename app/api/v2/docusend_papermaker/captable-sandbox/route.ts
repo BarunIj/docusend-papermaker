@@ -1,10 +1,15 @@
-import { createCapTableSandboxHandlers } from "./handlers";
+import { read, write } from "@/lib/captable-sandbox/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-const handlers = createCapTableSandboxHandlers();
-
-export const GET = handlers.GET;
-export const POST = handlers.POST;
-export const PATCH = handlers.PATCH;
-export const DELETE = handlers.DELETE;
+const operation = workspaceEndpoint({
+  feature: "captable-sandbox",
+  read,
+  write,
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describe, it } from "node:test";
+
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
+
 import { handleBillingWebhook } from "../../../app/api/v2/billing/webhooks/[provider]/handlers";
+import { POST as postBillingWebhook } from "../../../app/api/v2/billing/webhooks/[provider]/route";
 import { handleGetBillingUsage } from "../../../app/api/v2/teams/[teamId]/billing/usage/handlers";
 import { handleCreateFirstLink } from "../../../app/api/v2/teams/[teamId]/onboarding/first-link/handlers";
 import { computeHmacSha256Hex } from "../billing-webhooks";
@@ -110,6 +113,8 @@ class InMemoryUsageMeteringRepository implements UsageMeteringRepository {
     return {
       quota: { ...(allDeduplicated ? quota : stored) },
       events: resultEvents,
+      linkId:
+        "lnk_" + resultEvents.find((event) => event.metric === "links")!.id,
       deduplicated: allDeduplicated,
     };
   }
@@ -617,7 +622,7 @@ describe("UsageMeteringService - Billing Webhooks (Razorpay, Lemon Squeezy, Padd
 
 describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoint", () => {
   const sessions = {
-    valid_team_a_token: { userId: "user_a", teamId: "team_a", role: "OWNER" },
+    valid_team_a_token: { userId: "user_a", teamId: "team_a", role: "ADMIN" },
     valid_team_b_token: { userId: "user_b", teamId: "team_b", role: "MEMBER" },
   };
 
@@ -683,6 +688,48 @@ describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoin
       { requireAuth: mockAuth as never, service },
     );
     assert.equal(crossTenantRes.status, 403);
+
+    const invalidBodies = [
+      ["{", "INVALID_JSON_BODY"],
+      ["null", "INVALID_REQUEST_BODY"],
+      ["[]", "INVALID_REQUEST_BODY"],
+      ["42", "INVALID_REQUEST_BODY"],
+      [
+        JSON.stringify({
+          documentTitle: "Invalid size",
+          fileSizeBytes: "4096",
+        }),
+        "INVALID_FILE_SIZE",
+      ],
+      [
+        JSON.stringify({
+          documentTitle: "Oversized deck",
+          fileName: "deck.pdf",
+          fileSizeBytes: MAX_FIRST_LINK_FILE_SIZE_BYTES + 1,
+          idempotencyKey: "oversized-upload",
+        }),
+        "FILE_TOO_LARGE",
+      ],
+    ] as const;
+    for (const [body, code] of invalidBodies) {
+      const response = await handleCreateFirstLink(
+        new Request(
+          "https://app.test/api/v2/teams/team_a/onboarding/first-link",
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer valid_team_a_token",
+            },
+            body,
+          },
+        ),
+        "team_a",
+        { requireAuth: mockAuth as never, service },
+      );
+      assert.equal(response.status, 400, code);
+      assert.equal((await response.json()).error.code, code);
+    }
 
     // 201 authorized team member
     const okRes = await handleCreateFirstLink(
@@ -764,6 +811,27 @@ describe("API Route Handlers - Auth Isolation, Spoofed Headers & Webhook Endpoin
     };
     assert.equal(summary.teamId, "team_a");
     assert.equal(summary.planTier, "FREE");
+  });
+
+  it("rejects an unsupported provider through the billing webhook route", async () => {
+    const provider = "unsupported";
+    const response = await postBillingWebhook(
+      new Request("https://app.test/api/v2/billing/webhooks/unsupported", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+      { params: Promise.resolve({ provider }) },
+    );
+
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), {
+      error: {
+        code: "UNSUPPORTED_BILLING_PROVIDER",
+        message: "Unsupported billing provider: unsupported",
+      },
+    });
   });
 
   it("handles public billing webhook POST with HMAC verification and 401 on tampered payload", async () => {

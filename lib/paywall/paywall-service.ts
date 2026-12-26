@@ -15,9 +15,23 @@ import {
   PaywallProvider,
   PaywallPurchaseRecord,
   PaywallRepository,
+  PrismaPaywallRepository,
   UpsertPaywallConfigInput,
   UpsertPaywallConfigInputSchema,
 } from "@/lib/paywall/paywall-repository";
+
+// Check the live purchase before delivering protected bytes.
+export async function canViewPaidDocument(
+  linkId: string,
+  cookie: string | null,
+) {
+  const { default: prisma } = await import("@/lib/prisma");
+  const service = new PaywallService({
+    repository: new PrismaPaywallRepository(prisma),
+  });
+  const result = await service.checkViewerEntitlement(linkId, cookie);
+  return result.hasAccess && result.requiresPayment;
+}
 
 export class PaywallServiceError extends Error {
   public readonly httpStatus: number;
@@ -29,6 +43,22 @@ export class PaywallServiceError extends Error {
     this.httpStatus = httpStatus;
     this.code = code;
   }
+}
+
+export function normalizePaywallWebhookProvider(provider: string) {
+  const normalized = provider.toLowerCase();
+  if (
+    normalized === "stripe" ||
+    normalized === "lemon_squeezy" ||
+    normalized === "gumroad"
+  ) {
+    return normalized;
+  }
+  throw new PaywallServiceError(
+    400,
+    "UNSUPPORTED_WEBHOOK_PROVIDER",
+    `Unsupported paywall webhook provider: ${provider}`,
+  );
 }
 
 export const CreateCheckoutInputSchema = z.object({
@@ -169,6 +199,30 @@ export class PaywallService {
     const input: UpsertPaywallConfigInput = parsed.data;
     if (
       input.enabled &&
+      (!link.documentId ||
+        link.dataroomId ||
+        link.isArchived ||
+        (link.document && link.document.type !== "pdf"))
+    ) {
+      throw new PaywallServiceError(
+        400,
+        "UNSUPPORTED_LINK",
+        "Only active PDF document links support payments.",
+      );
+    }
+    if (
+      input.enabled &&
+      (input.provider === "LEMON_SQUEEZY" ||
+        input.billingInterval !== "ONE_TIME")
+    ) {
+      throw new PaywallServiceError(
+        400,
+        "UNAVAILABLE_CHECKOUT",
+        "Choose one-time Stripe or Gumroad checkout.",
+      );
+    }
+    if (
+      input.enabled &&
       input.provider === "STRIPE_CONNECT" &&
       !input.stripeConnectAccountId
     ) {
@@ -219,7 +273,10 @@ export class PaywallService {
     return disabled;
   }
 
-  async startCheckoutOrUnlock(rawInput: unknown): Promise<{
+  async startCheckoutOrUnlock(
+    rawInput: unknown,
+    cookieHeader?: string | null,
+  ): Promise<{
     mode: "checkout_redirect" | "unlocked";
     checkoutUrl?: string;
     purchaseId: string;
@@ -245,13 +302,25 @@ export class PaywallService {
       );
     }
 
-    // If buyer already holds a valid, non-revoked PAID purchase, re-issue signed cookie
+    // An email address alone cannot establish purchase ownership.
+    const cookie = extractCookieValue(cookieHeader, PAYWALL_COOKIE_NAME);
+    const claims =
+      cookie &&
+      verifyViewerEntitlementToken(
+        cookie,
+        input.linkId,
+        this.nowFn(),
+        this.signingSecret,
+      );
     const existingPaid = await this.repo.findActivePurchaseForBuyer(
       input.linkId,
       input.buyerEmail,
     );
     if (
       existingPaid &&
+      claims &&
+      claims.purchaseId === existingPaid.id &&
+      claims.buyerEmail === input.buyerEmail &&
       (!existingPaid.expiresAt ||
         existingPaid.expiresAt.getTime() > this.nowFn())
     ) {
@@ -422,6 +491,8 @@ export class PaywallService {
     });
 
     return {
+      // The cookie is only a receipt. Access requires a PAID row on each request.
+      setCookieHeader: this.issueAccessCookie(purchase).setCookieHeader,
       mode: "checkout_redirect",
       checkoutUrl: session.url,
       purchaseId: purchase.id,
@@ -513,7 +584,14 @@ export class PaywallService {
         expiresAt: null,
         revokedAt: null,
       });
-    } else if (purchase.status !== "PAID" || purchase.revokedAt) {
+    } else if (
+      purchase.linkId !== config.linkId ||
+      purchase.teamId !== config.teamId ||
+      purchase.buyerEmail !== buyerEmail.toLowerCase() ||
+      purchase.licenseKeyHash !== sha256Hex(licenseKey) ||
+      purchase.status !== "PAID" ||
+      purchase.revokedAt
+    ) {
       throw new PaywallServiceError(
         403,
         "PURCHASE_REVOKED",
@@ -594,6 +672,9 @@ export class PaywallService {
     if (
       !purchase ||
       purchase.linkId !== linkId ||
+      purchase.teamId !== config.teamId ||
+      purchase.buyerEmail !== claims.buyerEmail ||
+      purchase.paywallConfigId !== config.id ||
       purchase.status !== "PAID" ||
       purchase.revokedAt !== null ||
       (purchase.expiresAt && purchase.expiresAt.getTime() <= this.nowFn())
@@ -623,7 +704,7 @@ export class PaywallService {
     eventId: string;
     action: string;
   }> {
-    const normalized = providerParam.toLowerCase();
+    const normalized = normalizePaywallWebhookProvider(providerParam);
     let provider: PaywallProvider;
     if (normalized === "stripe") {
       provider = "STRIPE_CONNECT";
@@ -654,7 +735,7 @@ export class PaywallService {
           "Lemon Squeezy webhook signature verification failed",
         );
       }
-    } else if (normalized === "gumroad") {
+    } else {
       provider = "GUMROAD";
       const sig = verifyHmacSha256WebhookSignature(
         rawBody,
@@ -668,12 +749,6 @@ export class PaywallService {
           "Gumroad webhook signature verification failed",
         );
       }
-    } else {
-      throw new PaywallServiceError(
-        400,
-        "UNSUPPORTED_WEBHOOK_PROVIDER",
-        `Unsupported paywall webhook provider: ${providerParam}`,
-      );
     }
 
     let payload: Record<string, unknown>;
@@ -709,6 +784,15 @@ export class PaywallService {
     // Strict idempotency check for duplicate callbacks
     const existingEvent = await this.repo.findWebhookEvent(externalEventId);
     if (existingEvent) {
+      if (
+        existingEvent.provider !== provider ||
+        existingEvent.payloadHash !== sha256Hex(rawBody)
+      )
+        throw new PaywallServiceError(
+          409,
+          "EVENT_CONFLICT",
+          "Conflicting event identifier.",
+        );
       return {
         processed: false,
         duplicate: true,
@@ -724,6 +808,7 @@ export class PaywallService {
     let action = "NOOP";
     if (
       eventType === "checkout.session.completed" ||
+      eventType === "checkout.session.async_payment_succeeded" ||
       eventType === "order_created"
     ) {
       const checkoutId = String(dataObj.id || "").trim();
@@ -733,6 +818,20 @@ export class PaywallService {
       const purchase = checkoutId
         ? await this.repo.findPurchaseByCheckoutId(checkoutId)
         : null;
+      if (
+        purchase &&
+        (purchase.provider !== provider ||
+          (provider === "STRIPE_CONNECT" &&
+            (dataObj.payment_status !== "paid" ||
+              dataObj.amount_total !== purchase.amountCents ||
+              String(dataObj.currency).toUpperCase() !== purchase.currency)))
+      ) {
+        throw new PaywallServiceError(
+          400,
+          "PAYMENT_MISMATCH",
+          "Payment does not match the pending checkout.",
+        );
+      }
       if (purchase && purchase.status === "PENDING") {
         await this.repo.updatePurchaseStatus(purchase.id, {
           status: "PAID",
@@ -762,7 +861,7 @@ export class PaywallService {
           ? await this.repo.findPurchaseByCheckoutId(checkoutId)
           : null);
 
-      if (purchase) {
+      if (purchase && purchase.provider === provider) {
         const nextStatus =
           eventType === "customer.subscription.deleted"
             ? "REVOKED"

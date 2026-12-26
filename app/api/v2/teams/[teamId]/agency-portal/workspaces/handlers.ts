@@ -1,10 +1,10 @@
-import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
 import type { AgencyPortalRepository } from "@/lib/agency-portal/prisma-repository";
 import { AgencyPortalService } from "@/lib/agency-portal/service";
 import {
   AgencyPortalError,
   type CreateClientWorkspaceInput,
 } from "@/lib/agency-portal/types";
+import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
 
 export interface AgencyWorkspacesHandlerDeps {
   service?: AgencyPortalService;
@@ -82,14 +82,17 @@ function handleError(error: unknown): Response {
     {
       error: {
         code: "INTERNAL_SERVER_ERROR",
-        message: "An unexpected error occurred while processing agency workspaces.",
+        message:
+          "An unexpected error occurred while processing agency workspaces.",
       },
     },
     500,
   );
 }
 
-function resolveService(deps: AgencyWorkspacesHandlerDeps): AgencyPortalService {
+function resolveService(
+  deps: AgencyWorkspacesHandlerDeps,
+): AgencyPortalService {
   if (deps.service) {
     return deps.service;
   }
@@ -144,7 +147,11 @@ export async function handlePostAgencyWorkspace(
       );
     }
 
-    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload)
+    ) {
       throw new AgencyPortalError(
         400,
         "INVALID_INPUT",

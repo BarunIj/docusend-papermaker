@@ -1,12 +1,12 @@
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "@/lib/api/v2/docusend-auth";
 import { PrismaDealRoomRepository } from "@/lib/deal-room/prisma-repository";
 import {
-  DealRoomService,
   type CreateDealRoomInput,
+  DealRoomService,
 } from "@/lib/deal-room/service";
 import { DealRoomError } from "@/lib/deal-room/types";
 

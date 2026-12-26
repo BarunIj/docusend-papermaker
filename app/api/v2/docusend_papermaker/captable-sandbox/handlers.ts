@@ -1,8 +1,9 @@
 import { z } from "zod";
+
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "@/lib/api/v2/docusend-auth";
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
 import {

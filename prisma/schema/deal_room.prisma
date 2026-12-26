@@ -1,4 +1,6 @@
 model DealRoom {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sessions DealRoomSession[]
   id                  String   @id @default(cuid())
   teamId              String
   slug                String   @unique
@@ -17,6 +19,8 @@ model DealRoom {
 }
 
 model DealRoomSession {
+  stageEvents DealRoomStageEvent[]
+  room DealRoom @relation(fields: [dealRoomId], references: [id], onDelete: Cascade)
   id                  String    @id @default(cuid())
   dealRoomId          String
   teamId              String
@@ -40,6 +44,7 @@ model DealRoomSession {
 }
 
 model DealRoomStageEvent {
+  session DealRoomSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   id             String   @id @default(cuid())
   sessionId      String
   teamId         String
