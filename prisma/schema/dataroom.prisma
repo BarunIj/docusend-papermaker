@@ -377,6 +377,8 @@ model ViewerGroupMembership {
 }
 
 model ViewerGroupAccessControls {
+  dualReleaseId String?
+  @@index([dualReleaseId])
   id      String      @id @default(cuid())
   groupId String
   group   ViewerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)

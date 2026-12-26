@@ -50,6 +50,7 @@ model Team {
 
   // request list (task system)
   taskLists TaskList[]
+  dualcustodyreleaseRecords DualCustodyRelease[]
   tasks     Task[]
 
   plan           String    @default("free")
