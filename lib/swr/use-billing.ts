@@ -12,6 +12,7 @@ export type BasePlan =
   | "starter"
   | "pro"
   | "trial"
+  | "agency"
   | "business"
   | "datarooms"
   | "datarooms-plus"
@@ -32,6 +33,14 @@ type PlanResponse = {
   cancelledAt: Date | null;
   trialEndsAt: Date | null;
   isCustomer: boolean;
+  canManageBilling: boolean;
+  razorpayEnabled: boolean;
+  razorpay: {
+    tier: string;
+    status: string;
+    cancelAtEnd: boolean;
+    refunded: boolean;
+  } | null;
   subscriptionCycle: "monthly" | "yearly" | null;
   discount: SubscriptionDiscount | null;
 };
@@ -94,6 +103,9 @@ export function usePlan({
     isTrial: !!parsedPlan.trial,
     isOldAccount: parsedPlan.old,
     isCustomer: plan?.isCustomer,
+    canManageBilling: plan?.canManageBilling,
+    razorpayEnabled: plan?.razorpayEnabled,
+    razorpay: plan?.razorpay,
     isAnnualPlan: plan?.subscriptionCycle === "yearly",
     startsAt: plan?.startsAt,
     endsAt: plan?.endsAt,
@@ -108,7 +120,7 @@ export function usePlan({
     isFree: parsedPlan.plan === "free",
     isStarter: parsedPlan.plan === "starter",
     isPro: parsedPlan.plan === "pro",
-    isBusiness: parsedPlan.plan === "business",
+    isBusiness: parsedPlan.plan === "business" || parsedPlan.plan === "agency",
     isDatarooms:
       parsedPlan.plan === "datarooms" ||
       parsedPlan.plan === "datarooms-plus" ||

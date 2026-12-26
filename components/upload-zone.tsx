@@ -296,9 +296,9 @@ export default function UploadZone({
   // than reaching across scopes.
   const filesInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
-  const hasDocumentLimit = limits?.documents != null && limits.documents > 0;
+  const hasDocumentLimit = limits?.documents != null && Number.isFinite(limits.documents);
   const remainingDocuments = hasDocumentLimit
-    ? limits.documents - (limits?.usage?.documents ?? 0)
+    ? Math.max(0, (limits?.documents ?? 0) - (limits?.usage?.documents ?? 0))
     : Infinity;
 
   // Fetch team settings with proper revalidation - ensures settings stay fresh across tabs

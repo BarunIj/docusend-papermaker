@@ -23,7 +23,7 @@ DocuSend PaperMaker is a standalone fork of Papermark for secure document sharin
 - [NextAuth.js](https://next-auth.js.org/) – Authentication
 - [Tinybird](https://tinybird.co) – Analytics
 - [Resend](https://resend.com) – Email
-- [Stripe](https://stripe.com) – Payments
+- [Stripe](https://stripe.com) and optional [Razorpay](https://razorpay.com) subscriptions
 - [Vercel](https://vercel.com/) – Hosting
 
 ## Getting Started
@@ -179,6 +179,62 @@ Run `npm run verify:nda` for the certificate and request-link tests. To test
 permissions and upload finalization, point the Prisma URLs at a migrated
 local PostgreSQL database ending in `_test` and run `npm run verify:nda:db`.
 This test uses fixture storage and authentication.
+
+## First link and workspace usage
+
+Sign in and open `/welcome`. Drop a PDF or choose it from your device. The
+app validates the PDF and creates the document and email-gated link together.
+Copy the link, then open **View analytics** to manage access and see visits.
+The 30-second target assumes a small PDF and a working storage connection.
+The other formats and data room setup flows are still available.
+
+Set both `NEXT_PRIVATE_UPLOAD_BUCKET` and `NEXT_PRIVATE_ARCHIVE_BUCKET`.
+Allow S3 browser PUT requests from the app origin. Configure
+Trigger.dev for page conversion and Tinybird for view analytics. Apply the
+Prisma migrations before serving traffic. The migration installs the write
+checks, so creating tables alone with `prisma db push` is insufficient.
+
+**Settings → Billing** shows live workspace counts. **Compare plans** opens
+`/settings/billing/upgrade`.
+
+| Standard plan | Documents |     Links | Seats | Data rooms | Domains |
+| ------------- | --------: | --------: | ----: | ---------: | ------: |
+| Free          |        50 |        50 |     1 |          0 |       0 |
+| Pro           |       300 | Unlimited |     1 |          0 |       0 |
+| Agency        | Unlimited | Unlimited |     3 |        100 |       5 |
+
+Agency uses the existing Business entitlements. Explicit team overrides take
+precedence. Zero blocks creation and JSON null means unlimited. Missing values
+inherit the tier. Pending, unexpired invitations reserve seats. Soft-deleted
+links release capacity. Existing content stays accessible after a downgrade.
+New writes, including concurrent requests and nested link creation, must fit
+the destination workspace. Keep the database policy and `ee/limits/constants.ts`
+in sync when changing tiers.
+
+### Optional Razorpay checkout
+
+1. Create separate monthly Pro and Agency plans in Razorpay test mode. Set
+   `RAZORPAY_PRO_PLAN_ID` and `RAZORPAY_AGENCY_PLAN_ID` to their IDs and
+   supply the corresponding server-only key ID and secret from `.env.example`.
+2. Register `https://your-app.example/api/webhooks/razorpay` for all subscription
+   events and `refund.processed`. Set `RAZORPAY_WEBHOOK_SECRET` to the signing secret configured there.
+   Leave the five Razorpay variables empty to disable checkout.
+3. As an administrator on a Free workspace, choose a plan. Review the price
+   and renewal terms in the hosted checkout. Checkouts expire after 30 minutes.
+   Subscriptions run for up to 120 monthly cycles. Return to **Compare plans**
+   to refresh status or cancel renewal at the end of the current cycle.
+
+The server verifies the signed webhook and retrieves the subscription from
+Razorpay before granting paid access. Opening the checkout or visiting a
+success URL cannot upgrade a team. Existing Stripe subscriptions stay on
+Stripe. A verified full refund removes access for the refunded billing
+period. Partial refunds preserve access. Set `NEXT_PUBLIC_SUPPORT_EMAIL` for assisted plan changes.
+
+To verify limits and billing locally, follow the disposable PostgreSQL
+setup in [CONTRIBUTING.md](CONTRIBUTING.md). After migrations, run
+`node --import tsx --test --test-concurrency=1 ee/limits/workspace.verify.ts ee/limits/workspace-api.test.cjs`.
+The tests simulate Razorpay without making live charges. The complete
+`npm run verify:ci -- origin/main` run includes the first-link browser test.
 
 ## Deployment configuration
 

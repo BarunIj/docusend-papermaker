@@ -213,7 +213,14 @@ export function UpgradePlanModal({
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const teamInfo = useTeam();
   const teamId = teamInfo?.currentTeam?.id;
-  const { plan: teamPlan, isCustomer, isOldAccount, isTrial } = usePlan();
+  const {
+    plan: teamPlan,
+    isCustomer,
+    isOldAccount,
+    isTrial,
+    razorpayEnabled,
+    razorpay,
+  } = usePlan();
   const analytics = useAnalytics();
   const [dataRoomsPlanSelection, setDataRoomsPlanSelection] = useState<
     "base" | "plus" | "premium"
@@ -731,6 +738,16 @@ export function UpgradePlanModal({
                         loading={selectedPlan === planOption}
                         disabled={selectedPlan !== null}
                         onClick={() => {
+                          if (
+                            razorpay ||
+                            (razorpayEnabled &&
+                              teamPlan === "free" &&
+                              (planOption === PlanEnum.Pro ||
+                                planOption === PlanEnum.Business))
+                          ) {
+                            void router.push("/settings/billing/upgrade");
+                            return;
+                          }
                           const priceId = getPriceIdFromPlan({
                             planName: displayPlanName,
                             period,

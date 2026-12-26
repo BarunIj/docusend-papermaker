@@ -20,7 +20,7 @@ test("page analytics, buyer readings and lead alerts share the same authorized r
   const db = new PrismaClient();
   globalThis.prisma = db;
   const team = await db.team.create({
-    data: { name: "Buyer test " + randomUUID() },
+    data: { name: "Buyer test " + randomUUID(), limits: { datarooms: 1 } },
   });
   const teamId = team.id;
   t.after(async () => {
