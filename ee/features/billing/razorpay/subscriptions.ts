@@ -136,6 +136,7 @@ export async function checkout(teamId: string, tier: Tier) {
   return prisma.$transaction(
     async (tx) => {
       // Serialize competing admin clicks and resume the same pending checkout.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(${teamId}))::text`;
       await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
       const team = await tx.team.findUniqueOrThrow({
         where: { id: teamId },
@@ -144,9 +145,15 @@ export async function checkout(teamId: string, tier: Tier) {
           subscriptionId: true,
           pauseStartsAt: true,
           razorpaySubscription: true,
+          planQuota: true,
         },
       });
-      if (team.subscriptionId || team.plan !== "free" || team.pauseStartsAt)
+      if (
+        team.subscriptionId ||
+        team.plan !== "free" ||
+        team.pauseStartsAt ||
+        (team.planQuota && team.planQuota.planTier !== "FREE")
+      )
         throw new BillingConflict(
           "Only a free workspace without an existing subscription can start checkout.",
         );
@@ -218,6 +225,7 @@ export async function syncSubscription(
 ) {
   return prisma.$transaction(
     async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(${teamId}))::text`;
       await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
       const team = await tx.team.findUnique({
         where: { id: teamId },
@@ -225,6 +233,7 @@ export async function syncSubscription(
           plan: true,
           subscriptionId: true,
           razorpaySubscription: true,
+          planQuota: true,
         },
       });
       const row = team?.razorpaySubscription;
@@ -280,7 +289,36 @@ export async function syncSubscription(
         (team.plan !== "free" && (team.plan !== plan || !row.paidThrough))
       )
         return;
+      // Keep buyer purchases separate. Only the owner of a metered subscription
+      // may revoke it. Never reset usage on renewal or duplicate delivery.
+      const quota = team.planQuota;
+      if (
+        quota &&
+        quota.planTier !== "FREE" &&
+        (quota.billingProvider !== "RAZORPAY" ||
+          quota.externalSubId !== row.subscriptionId)
+      )
+        throw new BillingConflict(
+          "Another provider owns the current metered subscription.",
+        );
       if (paid) {
+        const planTier = row.tier === "agency" ? "AGENCY" : "PRO";
+        const entitlement = {
+          planTier,
+          billingProvider: "RAZORPAY",
+          externalSubId: row.subscriptionId,
+        };
+        if (
+          !quota ||
+          quota.planTier !== planTier ||
+          quota.externalSubId !== row.subscriptionId ||
+          quota.billingProvider !== "RAZORPAY"
+        )
+          await tx.teamPlanQuota.upsert({
+            where: { teamId },
+            create: { teamId, ...entitlement },
+            update: { ...entitlement, version: { increment: 1 } },
+          });
         await tx.team.update({
           where: { id: teamId },
           data: {
@@ -302,6 +340,19 @@ export async function syncSubscription(
           state.status === "paused" ||
           row.paidThrough <= now)
       ) {
+        await tx.teamPlanQuota.updateMany({
+          where: {
+            teamId,
+            billingProvider: "RAZORPAY",
+            externalSubId: row.subscriptionId,
+          },
+          data: {
+            planTier: "FREE",
+            billingProvider: null,
+            externalSubId: null,
+            version: { increment: 1 },
+          },
+        });
         await tx.team.update({
           where: { id: teamId },
           data: {

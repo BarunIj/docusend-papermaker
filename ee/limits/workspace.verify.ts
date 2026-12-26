@@ -261,6 +261,17 @@ test("Razorpay resumes a single checkout and only grants a verified paid plan", 
     RAZORPAY_PRO_PLAN_ID: "plan_pro",
     RAZORPAY_AGENCY_PLAN_ID: "plan_agency",
   });
+  const { handleBillingWebhook } =
+    await import("@/app/api/v2/billing/webhooks/[provider]/handlers");
+  const secondary = await handleBillingWebhook(
+    new Request("http://localhost/api/v2/billing/webhooks/razorpay", {
+      method: "POST",
+      body: "{}",
+    }),
+    "razorpay",
+  );
+  assert.equal(secondary.status, 409);
+  assert.equal((await secondary.json()).error.code, "USE_WORKSPACE_RECEIVER");
   const { id: teamId } = await prisma.team.create({
     data: { name: "billing test" },
   });
@@ -355,13 +366,23 @@ test("Razorpay resumes a single checkout and only grants a verified paid plan", 
     assert.equal((await notify()).status, 503);
     assert.equal((await current()).plan, "free");
     state.plan_id = "plan_agency";
+    const metering = () =>
+      prisma.teamPlanQuota.findUniqueOrThrow({ where: { teamId } });
+    await prisma.teamPlanQuota.create({ data: { teamId, linksUsed: 3 } });
     assert.equal((await notify()).status, 204);
+    const upgraded = await metering();
+    assert.equal(upgraded.planTier, "AGENCY");
+    assert.equal(upgraded.externalSubId, state.id);
+    assert.equal(upgraded.linksUsed, 3);
     assert.equal((await notify()).status, 204);
     assert.equal((await current()).plan, "business");
+    assert.equal((await metering()).version, upgraded.version);
     assert.equal((await refund()).status, 204);
     assert.equal((await current()).plan, "business");
     refunded = 100;
     assert.equal((await refund()).status, 204);
+    assert.equal((await metering()).planTier, "FREE");
+    assert.equal((await metering()).linksUsed, 3);
     assert.equal((await current()).plan, "free");
     assert.equal((await notify()).status, 204);
     assert.equal((await current()).plan, "free");
@@ -369,6 +390,7 @@ test("Razorpay resumes a single checkout and only grants a verified paid plan", 
     state.current_end += 86400;
     state.paid_count = 2;
     assert.equal((await notify()).status, 204);
+    assert.equal((await metering()).planTier, "AGENCY");
     assert.equal((await refund()).status, 204);
     assert.equal((await current()).plan, "business");
     await syncSubscription(teamId, undefined, true);

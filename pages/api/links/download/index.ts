@@ -11,6 +11,7 @@ import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
+import { canViewPaidDocument } from "@/lib/paywall/paywall-service";
 import prisma from "@/lib/prisma";
 import { scheduleHotLeadCheck } from "@/lib/tracking/schedule-hot-lead";
 import {
@@ -48,6 +49,8 @@ export default async function handle(
           viewerEmail: true,
           link: {
             select: {
+              id: true,
+              paywall: { select: { enabled: true } },
               linkType: true,
               emailAuthenticated: true,
               allowDownload: true,
@@ -88,6 +91,12 @@ export default async function handle(
         return res.status(404).json({ error: "Error downloading" });
       }
 
+      if (
+        view.link.paywall?.enabled &&
+        !(await canViewPaidDocument(view.link.id, req.headers.cookie ?? null))
+      ) {
+        return res.status(402).json({ error: "Payment required." });
+      }
       if (view.link.linkType === LinkType.DATAROOM_LINK) {
         const session = await verifyDataroomSessionInPagesRouter(
           req,
