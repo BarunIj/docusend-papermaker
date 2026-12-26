@@ -2,6 +2,20 @@ import Link from "next/link";
 
 import React from "react";
 
+// Each shipped console registers next to its page. Webpack puts only these
+// static descriptors in the server bundle. The client cannot supply a URL.
+declare const require: {
+  context: (
+    folder: string,
+    recursive: boolean,
+    pattern: RegExp,
+  ) => {
+    (name: string): { title: string; description: string };
+    keys(): string[];
+  };
+};
+const catalog = require.context(".", true, /^\.\/[a-z0-9-]+\/tool\.json$/);
+
 interface BatchHubEntry {
   batch: number;
   href: string;
@@ -43,6 +57,24 @@ export default function DocuSendPlatformHubPage() {
         aria-label="DocuSend Batch Consoles"
         className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
       >
+        {catalog
+          .keys()
+          .sort()
+          .map((name) => {
+            const item = catalog(name);
+            return (
+              <Link
+                key={name}
+                href={"/docusend/" + name.split("/")[1]}
+                className="rounded-lg border border-slate-200 p-5 hover:border-slate-900"
+              >
+                <h2 className="font-semibold">{item.title}</h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  {item.description}
+                </p>
+              </Link>
+            );
+          })}
         {BATCHES.map((entry) => (
           <Link
             key={entry.batch}

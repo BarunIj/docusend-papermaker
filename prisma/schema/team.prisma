@@ -1,4 +1,6 @@
 model Team {
+  operationReceipts WorkspaceReceipt[]
+  operationWindows WorkspaceWindow[]
   crmDeliveries CrmDeliveryAttempt[]
   crmEndpoints CrmWebhookEndpoint[]
   crmConnections CrmConnection[]
