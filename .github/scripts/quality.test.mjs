@@ -204,6 +204,8 @@ test("removing a suite or failing to register the two PDF recovery cases cannot 
     cases: [],
     files: { [browser]: { tests: count, passed: count } },
   });
-  checkRun(cases(5), [browser]);
+  checkRun(cases(8), [browser]);
+  assert.throws(() => checkRun(cases(7), [browser]), /incomplete test results/);
+  assert.throws(() => checkRun(cases(5), [browser]), /incomplete test results/);
   assert.throws(() => checkRun(cases(3), [browser]), /incomplete test results/);
 });
