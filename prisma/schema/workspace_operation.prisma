@@ -1,0 +1,26 @@
+// Only non-sensitive acknowledgement values belong here. Replays never restore
+// object access. Clients fetch current data through the normal read boundary.
+model WorkspaceReceipt {
+  teamId    String
+  feature   String
+  key       String
+  actorId   String
+  digest    String
+  target    String
+  revision  Int
+  createdAt DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, feature, key])
+  @@index([teamId, feature, createdAt])
+}
+
+model WorkspaceWindow {
+  teamId  String
+  feature String
+  start   DateTime @default(now())
+  count   Int
+  team    Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, feature])
+}

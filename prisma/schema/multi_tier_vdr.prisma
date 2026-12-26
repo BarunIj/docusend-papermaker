@@ -13,6 +13,9 @@ enum VdrRoomStatus {
 model VdrTierRoom {
   id              String                 @id @default(cuid())
   teamId          String
+  // Historical rows without a verified binding are quarantined.
+  dataroomId      String?
+  dataroom        Dataroom? @relation(fields: [teamId, dataroomId], references: [teamId, id], onDelete: Cascade, onUpdate: Restrict)
   idempotencyKey  String
   name            String
   tierLevel       VdrTierLevel           @default(TIER_1)
@@ -26,6 +29,8 @@ model VdrTierRoom {
   updatedAt       DateTime               @updatedAt
   deltas          VdrTierDeltaSnapshot[]
 
+  @@unique([teamId, id])
+  @@unique([teamId, dataroomId])
   @@unique([teamId, idempotencyKey])
   @@index([teamId, status])
   @@map("docusend_papermaker_core_f03_state_f03")
@@ -41,8 +46,16 @@ model VdrTierDeltaSnapshot {
   compacted       Boolean     @default(false)
   auditChecksum   String
   createdAt       DateTime    @default(now())
-  room            VdrTierRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  room            VdrTierRoom @relation(fields: [teamId, roomId], references: [teamId, id], onDelete: Cascade, onUpdate: Restrict)
 
-  @@index([teamId, roomId, lamportClock])
+  @@unique([teamId, roomId, lamportClock])
   @@map("docusend_papermaker_f03_delta_snapshots")
+}
+
+model VdrSyncCircuit {
+  teamId    String @id
+  team      Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  startedAt DateTime @default(now())
+  failures  Int @default(1)
+  retryAt   DateTime?
 }

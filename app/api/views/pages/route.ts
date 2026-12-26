@@ -9,6 +9,7 @@ import { verifyLinkSession } from "@/lib/auth/link-session";
 import { verifyPreviewSession } from "@/lib/auth/preview-auth";
 import { getFile } from "@/lib/files/get-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
+import { canViewPaidDocument } from "@/lib/paywall/paywall-service";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { checkLinkClickwrapAccess } from "@/lib/signing/clickwrap-access";
@@ -155,7 +156,12 @@ export async function POST(request: NextRequest) {
           dataroomId: true,
           dataroomViewId: true,
           isArchived: true,
-          link: { select: { enableAgreement: true } },
+          link: {
+            select: {
+              enableAgreement: true,
+              paywall: { select: { enabled: true } },
+            },
+          },
           linkId: true,
           viewedAt: true,
           viewerId: true,
@@ -247,6 +253,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (
+      view.link?.paywall?.enabled &&
+      (!view.linkId ||
+        !(await canViewPaidDocument(
+          view.linkId,
+          request.headers.get("cookie"),
+        )))
+    ) {
+      return NextResponse.json(
+        { message: "Payment required." },
+        { status: 402 },
+      );
+    }
     return await fetchAndReturnPages(documentVersionId, pageNumbers);
   } catch (error) {
     log({

@@ -165,6 +165,35 @@ export function AgencyPortalSettings({
     }
   };
 
+  async function verifyDomain() {
+    setSaving(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const result = await fetch(
+        `/api/v2/teams/${encodeURIComponent(teamId)}/agency-portal`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "verify-domain" }),
+        },
+      );
+      const data = await result.json();
+      if (!result.ok || !data.verified)
+        throw new Error(
+          data.error?.message ?? "TXT record not found. Check DNS and retry.",
+        );
+      hydrateForm(data.config);
+      setSuccessMessage("Domain verified.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Domain verification failed.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <section
@@ -189,7 +218,8 @@ export function AgencyPortalSettings({
           White-Label Agency Portal
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          Configure custom branding, domain verification, and client portal defaults.
+          Configure custom branding, domain verification, and client portal
+          defaults.
         </p>
       </header>
 
@@ -224,7 +254,8 @@ export function AgencyPortalSettings({
           role="status"
           className="mb-4 rounded-md border border-dashed border-gray-300 bg-gray-50 p-3 text-sm text-gray-700"
         >
-          No agency portal configuration has been created yet. Complete the form below to enable white-label portal mode.
+          No agency portal configuration has been created yet. Complete the form
+          below to enable white-label portal mode.
         </div>
       ) : null}
 
@@ -346,10 +377,21 @@ export function AgencyPortalSettings({
           <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
             <p className="font-medium text-gray-900">
               DNS Verification Status:{" "}
-              <span>{config.domainVerified ? "Verified" : "Pending TXT record"}</span>
+              <span>
+                {config.domainVerified ? "Verified" : "Pending TXT record"}
+              </span>
             </p>
             <p className="mt-1 break-all font-mono">
-              TXT Value: {config.verificationToken}
+              TXT Value:{" "}
+              <span className="break-all">{config.verificationToken}</span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void verifyDomain()}
+                className="ml-2 underline"
+              >
+                Check DNS
+              </button>
             </p>
           </div>
         ) : null}

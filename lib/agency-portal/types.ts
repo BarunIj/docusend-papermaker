@@ -1,6 +1,8 @@
 export type AgencyPortalRole = "OWNER" | "ADMIN" | "MANAGER" | "MEMBER";
 
 export type AgencyPortalErrorCode =
+  | "MISSING_SECRET"
+  | "DNS_UNAVAILABLE"
   | "INVALID_INPUT"
   | "INVALID_HOSTNAME"
   | "INVALID_COLOR"

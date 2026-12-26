@@ -4,19 +4,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { getServerSession } from "next-auth";
 
-import { authOptions } from "@/lib/auth/auth-options";
-import prisma from "@/lib/prisma";
-import { CustomUser } from "@/lib/types";
-
+import {
+  canAccessDataroom,
+  getAllowedDataroomIds,
+} from "@/lib/api/rbac/entitlements";
 import {
   type PermissionAction,
   getPermissionsByRole,
   isDataroomScopedRole,
 } from "@/lib/api/rbac/permissions";
-import {
-  canAccessDataroom,
-  getAllowedDataroomIds,
-} from "@/lib/api/rbac/entitlements";
+import { authOptions } from "@/lib/auth/auth-options";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
+import prisma from "@/lib/prisma";
+import { CustomUser } from "@/lib/types";
 
 /**
  * Unified session-based `withTeam` wrapper for internal (NextAuth) routes.
@@ -195,13 +195,18 @@ async function resolveSessionTeam({
     };
   }
 
-  // Per-room entitlement (only computed/enforced for the scoped role).
+  // A tier can narrow the rights of any role, including a scoped member.
   let allowedDataroomIds: string[] = [];
   let dataroomId: string | undefined;
 
-  if (scoped) {
-    allowedDataroomIds = await getAllowedDataroomIds(userId, teamId);
-
+  // Scoped assignments include the tier in the same tenant-filtered lookup.
+  if (scoped)
+    allowedDataroomIds = await getAllowedDataroomIds(
+      userId,
+      teamId,
+      req.method,
+    );
+  if (opts.dataroomParam || opts.resolveDataroomId) {
     let resolved: string | null | undefined;
     if (opts.resolveDataroomId) {
       resolved = await opts.resolveDataroomId({ params, req });
@@ -218,7 +223,10 @@ async function resolveSessionTeam({
 
     if (resolved) {
       dataroomId = resolved;
-      if (!canAccessDataroom(role, allowedDataroomIds, resolved)) {
+      if (
+        !canAccessDataroom(role, allowedDataroomIds, resolved) ||
+        (!scoped && !(await canOpenRoom(teamId, resolved, role, req.method)))
+      ) {
         return {
           status: 403,
           message: "You do not have access to this data room.",
@@ -327,4 +335,15 @@ export function withTeamApi(
 
     await handler({ ...result, req, res });
   };
+}
+
+// Some legacy Pages handlers resolve the resource themselves. Run the same
+// session, assignment and tier check before their existing feature checks.
+export function withTieredRoom(
+  handler: (req: NextApiRequest, res: NextApiResponse) => unknown,
+) {
+  return withTeamApi(({ req, res }) => handler(req, res), {
+    dataroomParam: "id",
+    requiredPermissions: ["datarooms.read"],
+  });
 }

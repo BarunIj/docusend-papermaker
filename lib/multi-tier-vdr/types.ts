@@ -1,3 +1,5 @@
+import { OperationError } from "@/lib/workspace-operations/endpoint";
+
 export type VdrTierLevel = "TIER_1" | "TIER_2" | "TIER_3";
 
 export type VdrRoomStatus = "ACTIVE" | "FROZEN" | "ARCHIVED";
@@ -6,17 +8,13 @@ export type VdrVectorClock = Record<string, number>;
 
 export type VdrJsonObject = Record<string, unknown>;
 
-export const VALID_VDR_TIER_LEVELS: readonly VdrTierLevel[] = [
-  "TIER_1",
-  "TIER_2",
-  "TIER_3",
-];
+export const VALID_VDR_TIER_LEVELS = ["TIER_1", "TIER_2", "TIER_3"] as const;
 
-export const VALID_VDR_ROOM_STATUSES: readonly VdrRoomStatus[] = [
+export const VALID_VDR_ROOM_STATUSES = [
   "ACTIVE",
   "FROZEN",
   "ARCHIVED",
-];
+] as const;
 
 export interface DegradedFallbackEnvelope {
   code: "OWN03_PROVIDER_UNAVAILABLE";
@@ -28,9 +26,8 @@ export interface DegradedFallbackEnvelope {
   message: string;
 }
 
-export class VdrError extends Error {
+export class VdrError extends OperationError {
   public readonly httpStatus: number;
-  public readonly code: string;
   public readonly degradedFallback?: DegradedFallbackEnvelope;
 
   constructor(
@@ -39,15 +36,16 @@ export class VdrError extends Error {
     message: string,
     degradedFallback?: DegradedFallbackEnvelope,
   ) {
-    super(message);
+    super(httpStatus, code);
+    this.message = message;
     this.name = "VdrError";
     this.httpStatus = httpStatus;
-    this.code = code;
     this.degradedFallback = degradedFallback;
   }
 }
 
 export interface VdrRoomRecord {
+  dataroomId: string;
   id: string;
   teamId: string;
   idempotencyKey: string;
@@ -76,6 +74,7 @@ export interface VdrDeltaSnapshotRecord {
 }
 
 export interface CreateVdrRoomInput {
+  dataroomId: string;
   teamId: string;
   idempotencyKey: string;
   name: string;

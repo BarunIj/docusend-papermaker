@@ -1,14 +1,9 @@
 import { randomUUID } from "node:crypto";
+
 import { resolveSigningSecret } from "../api/v2/docusend-env";
 import { computeVdrChecksum, verifyVdrChecksum } from "./crypto";
+import { type MultiTierVdrRepository } from "./repository";
 import {
-  PrismaMultiTierVdrRepository,
-  type MultiTierVdrRepository,
-} from "./repository";
-import {
-  VALID_VDR_ROOM_STATUSES,
-  VALID_VDR_TIER_LEVELS,
-  VdrError,
   type AppendVdrDeltaInput,
   type AppendVdrDeltaResult,
   type CompactVdrDeltasInput,
@@ -20,7 +15,10 @@ import {
   type DeleteVdrRoomResult,
   type ListVdrRoomsInput,
   type UpdateVdrRoomInput,
+  VALID_VDR_ROOM_STATUSES,
+  VALID_VDR_TIER_LEVELS,
   type VdrDeltaSnapshotRecord,
+  VdrError,
   type VdrJsonObject,
   type VdrRoomRecord,
   type VdrRoomStatus,
@@ -29,11 +27,12 @@ import {
 } from "./types";
 
 export interface MultiTierVdrServiceOptions {
-  repository?: MultiTierVdrRepository;
+  repository: MultiTierVdrRepository;
   auditSecret?: string;
 }
 
 function buildRoomChecksumPayload(fields: {
+  dataroomId: string;
   teamId: string;
   idempotencyKey: string;
   name: string;
@@ -45,6 +44,7 @@ function buildRoomChecksumPayload(fields: {
   createdByUserId: string;
 }): Record<string, unknown> {
   return {
+    dataroomId: fields.dataroomId,
     teamId: fields.teamId,
     idempotencyKey: fields.idempotencyKey,
     name: fields.name,
@@ -89,6 +89,11 @@ function mergeVectorClocks(
   if (incrementNodeId) {
     merged[incrementNodeId] = (merged[incrementNodeId] ?? 0) + 1;
   }
+  if (
+    Object.keys(merged).length > 128 ||
+    Object.values(merged).some((n) => n > 2_000_000_000)
+  )
+    throw new VdrError(409, "CLOCK_LIMIT", "Vector limit reached.");
   return merged;
 }
 
@@ -98,6 +103,8 @@ function mergePayloadObjects(
 ): VdrJsonObject {
   const next: VdrJsonObject = structuredClone(base);
   for (const key of Object.keys(delta).sort()) {
+    if (["constructor", "prototype", "__proto__"].includes(key))
+      throw new VdrError(400, "INVALID_INPUT", "Invalid field.");
     const incomingVal = delta[key];
     const currentVal = next[key];
     if (
@@ -116,6 +123,8 @@ function mergePayloadObjects(
       next[key] = structuredClone(incomingVal);
     }
   }
+  if (Buffer.byteLength(JSON.stringify(next)) > 16_384)
+    throw new VdrError(413, "SNAPSHOT_TOO_LARGE", "Snapshot too large.");
   return next;
 }
 
@@ -153,15 +162,10 @@ export class MultiTierVdrService {
   private readonly auditSecret: string;
   private readonly degradedTenants = new Set<string>();
 
-  constructor(options?: MultiTierVdrServiceOptions) {
-    this.repository = options?.repository ?? new PrismaMultiTierVdrRepository();
+  constructor(options: MultiTierVdrServiceOptions) {
+    this.repository = options.repository;
     this.auditSecret =
-      options?.auditSecret ??
-      resolveSigningSecret([
-        "VDR_AUDIT_HMAC_SECRET",
-        "DOCUSEND_SIGNING_SECRET",
-        "NEXTAUTH_SECRET",
-      ]);
+      options.auditSecret ?? resolveSigningSecret(["VDR_AUDIT_HMAC_SECRET"]);
   }
 
   public setTenantDegradedMode(teamId: string, degraded: boolean): void {
@@ -253,6 +257,7 @@ export class MultiTierVdrService {
     );
     const name = assertNonEmpty(input.name, "name");
     const tierLevel = assertTierLevel(input.tierLevel);
+    const dataroomId = assertNonEmpty(input.dataroomId, "dataroomId");
     const createdByUserId = assertNonEmpty(
       input.createdByUserId,
       "createdByUserId",
@@ -267,6 +272,19 @@ export class MultiTierVdrService {
     );
     if (existing) {
       this.assertRoomIntegrity(existing);
+      if (
+        existing.createdByUserId !== createdByUserId ||
+        existing.dataroomId !== dataroomId ||
+        existing.name !== name ||
+        existing.tierLevel !== tierLevel ||
+        computeVdrChecksum(existing.payloadJson, this.auditSecret) !==
+          computeVdrChecksum(payloadJson, this.auditSecret)
+      )
+        throw new VdrError(
+          409,
+          "KEY_REUSED",
+          "Use a new key for different content.",
+        );
       return {
         room: existing,
         idempotentReplay: true,
@@ -279,6 +297,7 @@ export class MultiTierVdrService {
     const status: VdrRoomStatus = "ACTIVE";
     const auditChecksum = computeVdrChecksum(
       buildRoomChecksumPayload({
+        dataroomId,
         teamId,
         idempotencyKey,
         name,
@@ -293,6 +312,7 @@ export class MultiTierVdrService {
     );
 
     const created = await this.repository.createRoom({
+      dataroomId,
       teamId,
       idempotencyKey,
       name,
@@ -431,6 +451,7 @@ export class MultiTierVdrService {
     const nextVersion = existing.version + 1;
     const nextChecksum = computeVdrChecksum(
       buildRoomChecksumPayload({
+        dataroomId: existing.dataroomId,
         teamId: existing.teamId,
         idempotencyKey: existing.idempotencyKey,
         name: nextName,
@@ -444,30 +465,16 @@ export class MultiTierVdrService {
       this.auditSecret,
     );
 
-    const updated = await this.repository.updateRoomWithVersionCheck({
-      teamId,
-      roomId,
-      expectedVersion: input.expectedVersion,
-      name: nextName,
-      tierLevel: nextTierLevel,
-      status: nextStatus,
-      lamportClock: nextLamportClock,
-      nextVersion,
-      auditChecksum: nextChecksum,
-      payloadJson: nextPayloadJson,
-    });
-
-    if (!updated) {
-      throw new VdrError(
-        409,
-        "VERSION_CONFLICT",
-        `Optimistic lock conflict while updating room "${roomId}" at version ${input.expectedVersion}.`,
-      );
-    }
-
     const existingDeltas = await this.repository.listDeltas(teamId, roomId, {
       includeCompacted: false,
     });
+    if (existingDeltas.length >= 128)
+      throw new VdrError(
+        409,
+        "COMPACTION_REQUIRED",
+        "Compact room history before writing.",
+      );
+    for (const entry of existingDeltas) this.assertDeltaIntegrity(entry);
     const latestVectorClock =
       existingDeltas.length > 0
         ? existingDeltas[existingDeltas.length - 1].vectorClockJson
@@ -495,6 +502,27 @@ export class MultiTierVdrService {
       }),
       this.auditSecret,
     );
+
+    const updated = await this.repository.updateRoomWithVersionCheck({
+      teamId,
+      roomId,
+      expectedVersion: input.expectedVersion,
+      name: nextName,
+      tierLevel: nextTierLevel,
+      status: nextStatus,
+      lamportClock: nextLamportClock,
+      nextVersion,
+      auditChecksum: nextChecksum,
+      payloadJson: nextPayloadJson,
+    });
+
+    if (!updated) {
+      throw new VdrError(
+        409,
+        "VERSION_CONFLICT",
+        `Optimistic lock conflict while updating room "${roomId}" at version ${input.expectedVersion}.`,
+      );
+    }
 
     await this.repository.appendDelta({
       teamId,
@@ -539,6 +567,12 @@ export class MultiTierVdrService {
     const existingDeltas = await this.repository.listDeltas(teamId, roomId, {
       includeCompacted: false,
     });
+    if (existingDeltas.length >= 128)
+      throw new VdrError(
+        409,
+        "COMPACTION_REQUIRED",
+        "Compact room history before writing.",
+      );
     let latestVectorClock: VdrVectorClock = {};
     for (const d of existingDeltas) {
       this.assertDeltaIntegrity(d);
@@ -567,6 +601,7 @@ export class MultiTierVdrService {
     const nextVersion = existing.version + 1;
     const nextRoomChecksum = computeVdrChecksum(
       buildRoomChecksumPayload({
+        dataroomId: existing.dataroomId,
         teamId: existing.teamId,
         idempotencyKey: existing.idempotencyKey,
         name: existing.name,
@@ -681,13 +716,14 @@ export class MultiTierVdrService {
     const uncompacted = await this.repository.listDeltas(teamId, roomId, {
       includeCompacted: false,
     });
-    let mergedPayload: VdrJsonObject = structuredClone(existing.payloadJson);
+    const mergedPayload: VdrJsonObject = structuredClone(existing.payloadJson);
     let mergedVectorClock: VdrVectorClock = {};
     let maxClock = existing.lamportClock;
 
     for (const delta of uncompacted) {
       this.assertDeltaIntegrity(delta);
-      mergedPayload = mergePayloadObjects(mergedPayload, delta.deltaJson);
+      // The authenticated head already incorporates every committed delta.
+      // Reapplying metadata deltas here used to leak status into user payloads.
       mergedVectorClock = mergeVectorClocks(
         mergedVectorClock,
         delta.vectorClockJson,
@@ -708,6 +744,7 @@ export class MultiTierVdrService {
 
     const roomAuditChecksum = computeVdrChecksum(
       buildRoomChecksumPayload({
+        dataroomId: existing.dataroomId,
         teamId: existing.teamId,
         idempotencyKey: existing.idempotencyKey,
         name: existing.name,
@@ -763,6 +800,7 @@ export class MultiTierVdrService {
     const roomId = assertNonEmpty(input.roomId, "roomId");
     this.assertTenantOperational(teamId, "deleteRoom");
 
+    await this.getRoom(teamId, roomId);
     const result = await this.repository.deleteRoomCascade(teamId, roomId);
     if (!result.deleted) {
       throw new VdrError(

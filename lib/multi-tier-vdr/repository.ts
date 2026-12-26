@@ -1,4 +1,10 @@
+import type { Prisma, VdrTierDeltaSnapshot, VdrTierRoom } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+
+import type { Workspace } from "@/lib/workspace-operations/endpoint";
+import { OperationError } from "@/lib/workspace-operations/endpoint";
+
+import { clearance } from "./access";
 import {
   type VdrDeltaSnapshotRecord,
   type VdrJsonObject,
@@ -9,6 +15,7 @@ import {
 } from "./types";
 
 export interface CreateVdrRoomRepoInput {
+  dataroomId: string;
   teamId: string;
   idempotencyKey: string;
   name: string;
@@ -88,305 +95,171 @@ export interface MultiTierVdrRepository {
   ): Promise<{ deleted: boolean; purgedDeltaCount: number }>;
 }
 
-function asJsonObject(value: unknown): VdrJsonObject {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return { ...(value as VdrJsonObject) };
-  }
-  return {};
-}
-
-function asVectorClock(value: unknown): VdrVectorClock {
-  const out: VdrVectorClock = {};
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof v === "number" && Number.isFinite(v)) {
-        out[k] = v;
-      }
-    }
-  }
-  return out;
-}
-
-function mapRoom(row: Record<string, unknown>): VdrRoomRecord {
+function room(row: VdrTierRoom): VdrRoomRecord {
+  if (!row.dataroomId) throw new OperationError(409, "UNBOUND_ROOM");
   return {
-    id: String(row.id),
-    teamId: String(row.teamId),
-    idempotencyKey: String(row.idempotencyKey),
-    name: String(row.name),
-    tierLevel: String(row.tierLevel) as VdrTierLevel,
-    status: String(row.status) as VdrRoomStatus,
-    lamportClock: Number(row.lamportClock),
-    version: Number(row.version),
-    auditChecksum: String(row.auditChecksum),
-    payloadJson: asJsonObject(row.payloadJson),
-    createdByUserId: String(row.createdByUserId),
-    createdAt:
-      row.createdAt instanceof Date
-        ? row.createdAt
-        : new Date(String(row.createdAt)),
-    updatedAt:
-      row.updatedAt instanceof Date
-        ? row.updatedAt
-        : new Date(String(row.updatedAt)),
+    ...row,
+    dataroomId: row.dataroomId,
+    payloadJson: row.payloadJson as VdrJsonObject,
   };
 }
 
-function mapDelta(row: Record<string, unknown>): VdrDeltaSnapshotRecord {
+function delta(row: VdrTierDeltaSnapshot): VdrDeltaSnapshotRecord {
   return {
-    id: String(row.id),
-    teamId: String(row.teamId),
-    roomId: String(row.roomId),
-    lamportClock: Number(row.lamportClock),
-    vectorClockJson: asVectorClock(row.vectorClockJson),
-    deltaJson: asJsonObject(row.deltaJson),
-    compacted: Boolean(row.compacted),
-    auditChecksum: String(row.auditChecksum),
-    createdAt:
-      row.createdAt instanceof Date
-        ? row.createdAt
-        : new Date(String(row.createdAt)),
+    ...row,
+    deltaJson: row.deltaJson as VdrJsonObject,
+    vectorClockJson: row.vectorClockJson as VdrVectorClock,
   };
 }
 
-interface PrismaVdrClient {
-  vdrTierRoom: {
-    findUnique(
-      args: Record<string, unknown>,
-    ): Promise<Record<string, unknown> | null>;
-    findFirst(
-      args: Record<string, unknown>,
-    ): Promise<Record<string, unknown> | null>;
-    findMany(args: Record<string, unknown>): Promise<Record<string, unknown>[]>;
-    create(args: Record<string, unknown>): Promise<Record<string, unknown>>;
-    updateMany(args: Record<string, unknown>): Promise<{ count: number }>;
-    deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
-  };
-  vdrTierDeltaSnapshot: {
-    create(args: Record<string, unknown>): Promise<Record<string, unknown>>;
-    findMany(args: Record<string, unknown>): Promise<Record<string, unknown>[]>;
-    updateMany(args: Record<string, unknown>): Promise<{ count: number }>;
-    deleteMany(args: Record<string, unknown>): Promise<{ count: number }>;
-  };
-  $transaction<T>(fn: (tx: PrismaVdrClient) => Promise<T>): Promise<T>;
-}
-
+// The caller owns one workspace transaction. Never fetch a second client here.
 export class PrismaMultiTierVdrRepository implements MultiTierVdrRepository {
-  private async getClient(): Promise<PrismaVdrClient> {
-    const mod = await import("@/lib/prisma");
-    return mod.default as unknown as PrismaVdrClient;
+  private readonly tx: Prisma.TransactionClient;
+  constructor(private readonly ctx: Workspace) {
+    this.tx = ctx.tx;
   }
 
-  async findByIdempotencyKey(
-    teamId: string,
-    idempotencyKey: string,
-  ): Promise<VdrRoomRecord | null> {
-    const prisma = await this.getClient();
-    const row = await prisma.vdrTierRoom.findUnique({
-      where: {
-        teamId_idempotencyKey: { teamId, idempotencyKey },
-      },
-    });
-    return row ? mapRoom(row) : null;
+  private scope(teamId: string): Prisma.VdrTierRoomWhereInput {
+    const { role } = this.ctx;
+    if (teamId !== this.ctx.teamId)
+      throw new OperationError(403, "TEAM_MISMATCH");
+    return {
+      teamId,
+      dataroom: { is: { teamId, isFrozen: false } },
+      tierLevel: { in: clearance(role) },
+      ...(role === "ADMIN" ? {} : { status: { not: "ARCHIVED" } }),
+    };
   }
 
-  async createRoom(input: CreateVdrRoomRepoInput): Promise<VdrRoomRecord> {
-    const prisma = await this.getClient();
-    const row = await prisma.vdrTierRoom.create({
-      data: {
-        teamId: input.teamId,
-        idempotencyKey: input.idempotencyKey,
-        name: input.name,
-        tierLevel: input.tierLevel,
-        status: input.status,
-        lamportClock: input.lamportClock,
-        version: input.version,
-        auditChecksum: input.auditChecksum,
-        payloadJson: input.payloadJson,
-        createdByUserId: input.createdByUserId,
-      },
+  async findByIdempotencyKey(teamId: string, idempotencyKey: string) {
+    const row = await this.tx.vdrTierRoom.findFirst({
+      where: { ...this.scope(teamId), idempotencyKey },
     });
-    return mapRoom(row);
+    return row ? room(row) : null;
   }
 
-  async getRoom(teamId: string, roomId: string): Promise<VdrRoomRecord | null> {
-    const prisma = await this.getClient();
-    const row = await prisma.vdrTierRoom.findFirst({
-      where: { id: roomId, teamId },
+  async createRoom(data: CreateVdrRoomRepoInput) {
+    return room(
+      await this.tx.vdrTierRoom.create({
+        data: {
+          ...data,
+          payloadJson: data.payloadJson as Prisma.InputJsonObject,
+        },
+      }),
+    );
+  }
+
+  async getRoom(teamId: string, id: string) {
+    const row = await this.tx.vdrTierRoom.findFirst({
+      where: { ...this.scope(teamId), id },
     });
-    return row ? mapRoom(row) : null;
+    return row ? room(row) : null;
   }
 
   async listRooms(
     teamId: string,
-    filter?: { status?: VdrRoomStatus; tierLevel?: VdrTierLevel },
-  ): Promise<VdrRoomRecord[]> {
-    const prisma = await this.getClient();
-    const where: Record<string, unknown> = { teamId };
-    if (filter?.status) {
-      where.status = filter.status;
-    }
-    if (filter?.tierLevel) {
-      where.tierLevel = filter.tierLevel;
-    }
-    const rows = await prisma.vdrTierRoom.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }],
+    filter: { status?: VdrRoomStatus; tierLevel?: VdrTierLevel } = {},
+  ) {
+    const rows = await this.tx.vdrTierRoom.findMany({
+      where: { AND: [this.scope(teamId), filter] },
+      take: 100,
+      orderBy: { id: "asc" },
     });
-    return rows.map(mapRoom);
+    return rows.map(room);
   }
 
-  async updateRoomWithVersionCheck(
-    input: UpdateVdrRoomRepoInput,
-  ): Promise<VdrRoomRecord | null> {
-    const prisma = await this.getClient();
-    const result = await prisma.vdrTierRoom.updateMany({
-      where: {
-        id: input.roomId,
-        teamId: input.teamId,
-        version: input.expectedVersion,
-      },
-      data: {
-        name: input.name,
-        tierLevel: input.tierLevel,
-        status: input.status,
-        lamportClock: input.lamportClock,
-        version: input.nextVersion,
-        auditChecksum: input.auditChecksum,
-        payloadJson: input.payloadJson,
-      },
-    });
-    if (result.count === 0) {
-      return null;
-    }
-    return this.getRoom(input.teamId, input.roomId);
+  async updateRoomWithVersionCheck(p: UpdateVdrRoomRepoInput) {
+    const {
+      roomId,
+      expectedVersion,
+      teamId,
+      nextVersion,
+      payloadJson,
+      ...values
+    } = p;
+    return room(
+      await this.tx.vdrTierRoom.update({
+        where: { ...this.scope(teamId), id: roomId, version: expectedVersion },
+        data: {
+          ...values,
+          version: nextVersion,
+          payloadJson: payloadJson as Prisma.InputJsonObject,
+        },
+      }),
+    );
   }
 
-  async appendDelta(
-    input: AppendVdrDeltaRepoInput,
-  ): Promise<VdrDeltaSnapshotRecord> {
-    const prisma = await this.getClient();
-    const row = await prisma.vdrTierDeltaSnapshot.create({
-      data: {
-        teamId: input.teamId,
-        roomId: input.roomId,
-        lamportClock: input.lamportClock,
-        vectorClockJson: input.vectorClockJson,
-        deltaJson: input.deltaJson,
-        compacted: input.compacted,
-        auditChecksum: input.auditChecksum,
-      },
-    });
-    return mapDelta(row);
+  async appendDelta(data: AppendVdrDeltaRepoInput) {
+    return delta(
+      await this.tx.vdrTierDeltaSnapshot.create({
+        data: { ...data, deltaJson: data.deltaJson as Prisma.InputJsonObject },
+      }),
+    );
   }
 
   async listDeltas(
     teamId: string,
     roomId: string,
     options?: { includeCompacted?: boolean },
-  ): Promise<VdrDeltaSnapshotRecord[]> {
-    const prisma = await this.getClient();
-    const where: Record<string, unknown> = { teamId, roomId };
-    if (!options?.includeCompacted) {
-      where.compacted = false;
-    }
-    const rows = await prisma.vdrTierDeltaSnapshot.findMany({
-      where,
-      orderBy: [{ lamportClock: "asc" }, { id: "asc" }],
+  ) {
+    // Read the newest bounded window, then restore causal order. A compacted
+    // window starts with a full snapshot. Older clients can refetch the head.
+    const rows = await this.tx.vdrTierDeltaSnapshot.findMany({
+      where: {
+        teamId,
+        roomId,
+        room: this.scope(teamId),
+        ...(options?.includeCompacted ? {} : { compacted: false }),
+      },
+      orderBy: { lamportClock: "desc" },
+      take: 129,
     });
-    return rows.map(mapDelta);
+    return rows.reverse().map(delta);
   }
 
-  async compactDeltas(input: CompactVdrDeltasRepoInput): Promise<{
-    room: VdrRoomRecord;
-    compactedCount: number;
-    snapshot: VdrDeltaSnapshotRecord;
-  } | null> {
-    const prisma = await this.getClient();
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.vdrTierRoom.updateMany({
-        where: {
-          id: input.roomId,
-          teamId: input.teamId,
-          version: input.expectedVersion,
-        },
-        data: {
-          lamportClock: input.nextLamportClock,
-          version: input.nextVersion,
-          auditChecksum: input.roomAuditChecksum,
-          payloadJson: input.mergedPayloadJson,
-        },
-      });
-      if (updated.count === 0) {
-        return null;
-      }
-
-      let compactedCount = 0;
-      if (input.deltaIdsToCompact.length > 0) {
-        const markResult = await tx.vdrTierDeltaSnapshot.updateMany({
-          where: {
-            teamId: input.teamId,
-            roomId: input.roomId,
-            id: { in: input.deltaIdsToCompact },
-            compacted: false,
-          },
-          data: { compacted: true },
-        });
-        compactedCount = markResult.count;
-      }
-
-      const snapshotRow = await tx.vdrTierDeltaSnapshot.create({
-        data: {
-          teamId: input.teamId,
-          roomId: input.roomId,
-          lamportClock: input.nextLamportClock,
-          vectorClockJson: input.mergedVectorClockJson,
-          deltaJson: input.mergedPayloadJson,
-          compacted: false,
-          auditChecksum: input.snapshotAuditChecksum,
-        },
-      });
-
-      const roomRow = await tx.vdrTierRoom.findFirst({
-        where: { id: input.roomId, teamId: input.teamId },
-      });
-      if (!roomRow) {
-        return null;
-      }
-
-      return {
-        room: mapRoom(roomRow),
-        compactedCount,
-        snapshot: mapDelta(snapshotRow),
-      };
+  async compactDeltas(p: CompactVdrDeltasRepoInput) {
+    const { roomId, teamId } = p;
+    const updated = await this.tx.vdrTierRoom.update({
+      where: { ...this.scope(teamId), id: roomId, version: p.expectedVersion },
+      data: {
+        version: p.nextVersion,
+        lamportClock: p.nextLamportClock,
+        auditChecksum: p.roomAuditChecksum,
+        payloadJson: p.mergedPayloadJson as Prisma.InputJsonObject,
+      },
     });
+    const { count } = await this.tx.vdrTierDeltaSnapshot.updateMany({
+      where: {
+        teamId,
+        roomId,
+        id: { in: p.deltaIdsToCompact },
+        compacted: false,
+        lamportClock: { lt: p.nextLamportClock },
+      },
+      data: { compacted: true },
+    });
+    if (count !== p.deltaIdsToCompact.length)
+      throw new OperationError(409, "HISTORY_CHANGED");
+    const snapshot = await this.appendDelta({
+      teamId,
+      roomId,
+      lamportClock: p.nextLamportClock,
+      vectorClockJson: p.mergedVectorClockJson,
+      deltaJson: p.mergedPayloadJson,
+      compacted: false,
+      auditChecksum: p.snapshotAuditChecksum,
+    });
+    return { room: room(updated), compactedCount: count, snapshot };
   }
 
-  async deleteRoomCascade(
-    teamId: string,
-    roomId: string,
-  ): Promise<{ deleted: boolean; purgedDeltaCount: number }> {
-    const prisma = await this.getClient();
-    return prisma.$transaction(async (tx) => {
-      const existing = await tx.vdrTierRoom.findFirst({
-        where: { id: roomId, teamId },
-      });
-      if (!existing) {
-        return { deleted: false, purgedDeltaCount: 0 };
-      }
-      const deltaResult = await tx.vdrTierDeltaSnapshot.deleteMany({
-        where: { teamId, roomId },
-      });
-      const roomResult = await tx.vdrTierRoom.deleteMany({
-        where: { id: roomId, teamId },
-      });
-      return {
-        deleted: roomResult.count > 0,
-        purgedDeltaCount: deltaResult.count,
-      };
+  async deleteRoomCascade(teamId: string, roomId: string) {
+    const row = await this.tx.vdrTierRoom.delete({
+      where: { ...this.scope(teamId), id: roomId },
+      select: { _count: { select: { deltas: true } } },
     });
+    return { deleted: true, purgedDeltaCount: row._count.deltas };
   }
 }
-
 export class InMemoryMultiTierVdrRepository implements MultiTierVdrRepository {
   private readonly rooms = new Map<string, VdrRoomRecord>();
   private readonly deltas = new Map<string, VdrDeltaSnapshotRecord[]>();
@@ -435,6 +308,7 @@ export class InMemoryMultiTierVdrRepository implements MultiTierVdrRepository {
     const now = new Date();
     const record: VdrRoomRecord = {
       id: `vdr_${randomUUID()}`,
+      dataroomId: input.dataroomId,
       teamId: input.teamId,
       idempotencyKey: input.idempotencyKey,
       name: input.name,

@@ -13,7 +13,7 @@ function canonicalizeValue(value: unknown): unknown {
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     const sortedKeys = Object.keys(record).sort();
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = Object.create(null);
     for (const key of sortedKeys) {
       const entry = record[key];
       if (entry !== undefined) {

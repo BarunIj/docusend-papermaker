@@ -1,15 +1,19 @@
 import { MultiTierVdrPanel } from "@/components/multi-tier-vdr/MultiTierVdrPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature03Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F03</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Multi-Tier Virtual Data Rooms (VDR)</h1>
-      </header>
-      <MultiTierVdrPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Room access tiers"
+      path="/docusend/r35-f03-multi-tier-vdr"
+      roles={["ADMIN", "MANAGER", "MEMBER"]}
+    >
+      {({ teamId, role }) => <MultiTierVdrPanel teamId={teamId} role={role} />}
+    </WorkspacePage>
   );
 }

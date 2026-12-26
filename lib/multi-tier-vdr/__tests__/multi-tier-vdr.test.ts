@@ -1,21 +1,17 @@
-import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+import * as route from "../../../app/api/v2/docusend_papermaker/multi-tier-virtual-data-rooms-vdr/route";
+import { EnvConfigError } from "../../api/v2/docusend-env";
 import {
-  computeVdrChecksum,
   InMemoryMultiTierVdrRepository,
   MultiTierVdrService,
   VdrError,
+  computeVdrChecksum,
   verifyVdrChecksum,
 } from "../index";
-import {
-  handleDelete,
-  handleGet,
-  handlePatch,
-  handlePost,
-  type VdrHandlerDeps,
-} from "../../../app/api/v2/docusend_papermaker/multi-tier-virtual-data-rooms-vdr/handlers";
-import { type AuthDependencies } from "../../api/v2/docusend-auth";
-import { EnvConfigError } from "../../api/v2/docusend-env";
+
+const { fixture } = require("../../../tests/workspace/fixtures.cjs");
 
 const TEST_SECRET = "test-hmac-sha256-secret-key-f03-32bytes";
 const BASE_URL =
@@ -28,27 +24,6 @@ function createTestHarness() {
     auditSecret: TEST_SECRET,
   });
   return { repository, service };
-}
-
-function createAuthDeps(options: {
-  sessionUserId: string | null;
-  memberships?: Record<
-    string,
-    { role: string; status: string; blockedAt: Date | null }
-  >;
-}): Partial<AuthDependencies> {
-  const memberships = options.memberships ?? {};
-  return {
-    async getSessionUserId() {
-      return options.sessionUserId;
-    },
-    async findRestrictedToken() {
-      return null;
-    },
-    async findUserTeamMembership(userId: string, teamId: string) {
-      return memberships[`${userId}:${teamId}`] ?? null;
-    },
-  };
 }
 
 describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
@@ -82,6 +57,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { service } = createTestHarness();
 
     const first = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-room-001",
       name: "Series A Data Room",
@@ -97,17 +73,30 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     assert.match(first.room.auditChecksum, /^[0-9a-f]{64}$/);
 
     const replay = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-room-001",
       name: "Series A Data Room",
       tierLevel: "TIER_2",
-      payload: { watermark: true },
+      payload: { watermark: true, regions: ["us-east", "eu-west"] },
       createdByUserId: "user-admin-1",
     });
 
     assert.equal(replay.idempotentReplay, true);
     assert.equal(replay.room.id, first.room.id);
 
+    await assert.rejects(
+      service.createRoom({
+        dataroomId: "test-parent",
+        teamId: "team-alpha",
+        idempotencyKey: "idem-room-001",
+        name: "Series A Data Room",
+        tierLevel: "TIER_2",
+        payload: { watermark: true },
+        createdByUserId: "user-admin-1",
+      }),
+      { code: "KEY_REUSED" },
+    );
     const listed = await service.listRooms({ teamId: "team-alpha" });
     assert.equal(listed.length, 1);
   });
@@ -134,6 +123,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { repository, service } = createTestHarness();
 
     const { room } = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-tamper-1",
       name: "Confidential Vault",
@@ -161,6 +151,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { service } = createTestHarness();
 
     const { room } = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-delta-1",
       name: "M&A Room",
@@ -219,6 +210,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { service } = createTestHarness();
 
     const { room } = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-lock-1",
       name: "Lock Test Room",
@@ -264,6 +256,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     await assert.rejects(
       () =>
         service.createRoom({
+          dataroomId: "test-parent",
           teamId: "team-a",
           idempotencyKey: "idem-deg-a",
           name: "Blocked Tenant A Room",
@@ -284,6 +277,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     );
 
     const tenantB = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-b",
       idempotencyKey: "idem-ok-b",
       name: "Healthy Tenant B Room",
@@ -298,6 +292,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { service } = createTestHarness();
 
     const { room } = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-iso-1",
       name: "Alpha Only",
@@ -335,6 +330,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     const { service } = createTestHarness();
 
     const { room } = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-del-1",
       name: "Ephemeral Room",
@@ -369,6 +365,7 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     );
 
     const recreated = await service.createRoom({
+      dataroomId: "test-parent",
       teamId: "team-alpha",
       idempotencyKey: "idem-del-1",
       name: "Fresh Room",
@@ -386,212 +383,132 @@ describe("R35-F03 Multi-Tier Virtual Data Rooms (VDR)", () => {
     assert.equal(freshDeltas.length, 1);
   });
 
-  it("supports authorized API POST (201), GET (200), PATCH (200), and DELETE (200) with Cache-Control: no-store", async () => {
-    const { service } = createTestHarness();
-    const deps: VdrHandlerDeps = {
-      service,
-      authDeps: createAuthDeps({
-        sessionUserId: "admin-1",
-        memberships: {
-          "admin-1:team-alpha": {
-            role: "ADMIN",
-            status: "ACTIVE",
-            blockedAt: null,
-          },
+  it("supports authorized API POST (201), GET (200), PATCH (200), and DELETE (200) with Cache-Control: no-store", async (t) => {
+    const { req, room } = await fixture(t);
+    const { id: dataroomId } = await room();
+    const createRes = await route.POST(
+      req(
+        {
+          dataroomId,
+          name: "Boardroom VDR",
+          tierLevel: "TIER_3",
+          payload: { encrypted: true },
         },
-      }),
-    };
-
-    const createReq = new Request(`${BASE_URL}?teamId=team-alpha`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": "api-idem-1",
-      },
-      body: JSON.stringify({
-        name: "Boardroom VDR",
-        tierLevel: "TIER_3",
-        payload: { encrypted: true },
-      }),
-    });
-    const createRes = await handlePost(createReq, deps);
+        "api-idem-1",
+      ),
+    );
     assert.equal(createRes.status, 201);
     assert.equal(createRes.headers.get("cache-control"), "no-store");
-    const createJson = (await createRes.json()) as {
-      room: { id: string; version: number };
-    };
-    assert.equal(createJson.room.version, 1);
-
-    const getRes = await handleGet(
-      new Request(
-        `${BASE_URL}?teamId=team-alpha&roomId=${encodeURIComponent(createJson.room.id)}`,
-      ),
-      deps,
-    );
+    const { target, revision } = await createRes.json();
+    assert.equal(revision, 1);
+    const get = () =>
+      route.GET(
+        req(undefined, undefined, undefined, "GET", "&roomId=" + target),
+      );
+    const getRes = await get();
     assert.equal(getRes.status, 200);
     assert.equal(getRes.headers.get("cache-control"), "no-store");
-
-    const patchRes = await handlePatch(
-      new Request(`${BASE_URL}?teamId=team-alpha`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roomId: createJson.room.id,
-          expectedVersion: 1,
-          status: "FROZEN",
-        }),
-      }),
-      deps,
+    const createJson = await getRes.json();
+    assert.equal(createJson.room.version, 1);
+    assert.equal(createJson.room.dataroomId, dataroomId);
+    assert.equal(createJson.room.payloadJson.encrypted, true);
+    const patchRes = await route.PATCH(
+      req(
+        { roomId: target, expectedVersion: 1, status: "FROZEN" },
+        undefined,
+        undefined,
+        "PATCH",
+      ),
     );
     assert.equal(patchRes.status, 200);
-    const patchJson = (await patchRes.json()) as {
-      room: { version: number; status: string };
-    };
+    assert.equal((await patchRes.json()).revision, 2);
+    const patchJson = await (await get()).json();
     assert.equal(patchJson.room.version, 2);
     assert.equal(patchJson.room.status, "FROZEN");
-
-    const stalePatchRes = await handlePatch(
-      new Request(`${BASE_URL}?teamId=team-alpha`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roomId: createJson.room.id,
-          expectedVersion: 1,
-          status: "ARCHIVED",
-        }),
-      }),
-      deps,
+    const stalePatchRes = await route.PATCH(
+      req(
+        { roomId: target, expectedVersion: 1, status: "ARCHIVED" },
+        undefined,
+        undefined,
+        "PATCH",
+      ),
     );
     assert.equal(stalePatchRes.status, 409);
-
-    const deleteRes = await handleDelete(
-      new Request(
-        `${BASE_URL}?teamId=team-alpha&roomId=${encodeURIComponent(createJson.room.id)}`,
-        { method: "DELETE" },
+    const deleteRes = await route.DELETE(
+      req(
+        { roomId: target, expectedVersion: 2 },
+        undefined,
+        undefined,
+        "DELETE",
       ),
-      deps,
     );
     assert.equal(deleteRes.status, 200);
+    assert.equal((await get()).status, 404);
   });
 
   it("returns 401 on unauthenticated API requests", async () => {
-    const { service } = createTestHarness();
-    const deps: VdrHandlerDeps = {
-      service,
-      authDeps: createAuthDeps({ sessionUserId: null }),
-    };
-
-    const res = await handleGet(
-      new Request(`${BASE_URL}?teamId=team-alpha`),
-      deps,
+    const res = await route.GET(
+      new Request(BASE_URL + "?teamId=team-alpha", {
+        headers: { authorization: "Bearer unknown" },
+      }),
     );
     assert.equal(res.status, 401);
     assert.equal(res.headers.get("cache-control"), "no-store");
   });
 
-  it("returns 403 when spoofed identity headers are supplied", async () => {
-    const { service } = createTestHarness();
-    const deps: VdrHandlerDeps = {
-      service,
-      authDeps: createAuthDeps({
-        sessionUserId: "admin-1",
-        memberships: {
-          "admin-1:team-alpha": {
-            role: "ADMIN",
-            status: "ACTIVE",
-            blockedAt: null,
-          },
-        },
-      }),
-    };
-
+  it("returns 403 when spoofed identity headers are supplied", async (t) => {
+    const { req } = await fixture(t);
     for (const [headerName, headerVal] of [
       ["x-tenant-id", "team-alpha"],
       ["x-actor-roles", "ADMIN"],
       ["x-actor-permissions", "vdr:write"],
       ["x-actor-id", "admin-1"],
     ]) {
-      const res = await handleGet(
-        new Request(`${BASE_URL}?teamId=team-alpha`, {
-          headers: { [headerName]: headerVal },
+      const res = await route.GET(
+        req(undefined, undefined, undefined, "GET", "", {
+          [headerName]: headerVal,
         }),
-        deps,
       );
       assert.equal(res.status, 403);
-      const body = (await res.json()) as { code: string };
+      const body = await res.json();
       assert.equal(body.code, "SPOOFED_AUTH_HEADER_REJECTED");
     }
   });
 
-  it("returns 403 on MEMBER write downgrade and MANAGER delete downgrade", async () => {
-    const { service } = createTestHarness();
-    const memberDeps: VdrHandlerDeps = {
-      service,
-      authDeps: createAuthDeps({
-        sessionUserId: "member-1",
-        memberships: {
-          "member-1:team-alpha": {
-            role: "MEMBER",
-            status: "ACTIVE",
-            blockedAt: null,
-          },
-        },
-      }),
-    };
-
-    const memberGet = await handleGet(
-      new Request(`${BASE_URL}?teamId=team-alpha`),
-      memberDeps,
-    );
+  it("returns 403 on MEMBER write downgrade and MANAGER delete downgrade", async (t) => {
+    const { req, person, room } = await fixture(t);
+    const member = await person("MEMBER"),
+      manager = await person("MANAGER");
+    const memberGet = await route.GET(req(undefined, undefined, member.token));
     assert.equal(memberGet.status, 200);
-
-    const memberPost = await handlePost(
-      new Request(`${BASE_URL}?teamId=team-alpha`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey: "member-blocked",
+    const memberPost = await route.POST(
+      req(
+        {
+          dataroomId: (await room()).id,
           name: "Forbidden Room",
           tierLevel: "TIER_1",
-        }),
-      }),
-      memberDeps,
+        },
+        undefined,
+        member.token,
+      ),
     );
     assert.equal(memberPost.status, 403);
-
-    const memberPatch = await handlePatch(
-      new Request(`${BASE_URL}?teamId=team-alpha`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roomId: "vdr_any",
-          expectedVersion: 1,
-          status: "FROZEN",
-        }),
-      }),
-      memberDeps,
+    const memberPatch = await route.PATCH(
+      req(
+        { roomId: "vdr_any", expectedVersion: 1, status: "FROZEN" },
+        undefined,
+        member.token,
+        "PATCH",
+      ),
     );
     assert.equal(memberPatch.status, 403);
-
-    const managerDeps: VdrHandlerDeps = {
-      service,
-      authDeps: createAuthDeps({
-        sessionUserId: "manager-1",
-        memberships: {
-          "manager-1:team-alpha": {
-            role: "MANAGER",
-            status: "ACTIVE",
-            blockedAt: null,
-          },
-        },
-      }),
-    };
-
-    const managerDelete = await handleDelete(
-      new Request(`${BASE_URL}?teamId=team-alpha&roomId=vdr_any`, {
-        method: "DELETE",
-      }),
-      managerDeps,
+    const managerDelete = await route.DELETE(
+      req(
+        { roomId: "vdr_any", expectedVersion: 1 },
+        undefined,
+        manager.token,
+        "DELETE",
+      ),
     );
     assert.equal(managerDelete.status, 403);
   });
