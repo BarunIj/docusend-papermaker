@@ -304,7 +304,7 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
       if (dataroomsDelta) assertWithinQuota(quota, "datarooms", dataroomsDelta);
       if (aiCreditsDelta) assertWithinQuota(quota, "aiCredits", aiCreditsDelta);
       if (link) {
-        await tx.link.create({
+        const published = await tx.link.create({
           data: {
             id: linkId,
             teamId: params.teamId,
@@ -317,6 +317,17 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
             denyList: [],
           },
         });
+        if (process.env.DOCUSEND_WORKFLOW_TARGETS && params.actorUserId) {
+          const { publishLink } =
+            await import("@/lib/cloudevents-outbox/operations");
+          await publishLink(
+            tx,
+            params.teamId,
+            params.actorUserId,
+            published.id,
+            "link:" + published.id,
+          );
+        }
       }
       const updatedQuota = await tx.teamPlanQuota.update({
         where: { teamId: params.teamId },

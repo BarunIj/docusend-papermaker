@@ -43,6 +43,7 @@ model Team {
   redactionJobs     DocumentRedactionJob[] // Redaction jobs owned by this team
 
   installedIntegrations InstalledIntegration[]
+  cloudeventsoutboxRecords CloudEventsOutbox[]
 
   links     Link[]
   views     View[]
