@@ -1,24 +1,15 @@
-import {
-  handleDeleteCloudEventsOutbox,
-  handleGetCloudEventsOutbox,
-  handlePatchCloudEventsOutbox,
-  handlePostCloudEventsOutbox,
-} from "./handlers";
+import { read, write } from "@/lib/cloudevents-outbox/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleGetCloudEventsOutbox(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handlePostCloudEventsOutbox(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handlePatchCloudEventsOutbox(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDeleteCloudEventsOutbox(request);
-}
+const operation = workspaceEndpoint({
+  feature: "cloudevents-outbox",
+  read,
+  write,
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

@@ -9,7 +9,10 @@ export interface BuyerTokenPayload {
 }
 
 function getSigningKey(secret?: string): string {
-  const key = secret || process.env.DEAL_ROOM_SIGNING_SECRET || process.env.NEXTAUTH_SECRET;
+  const key =
+    secret ||
+    process.env.DEAL_ROOM_SIGNING_SECRET ||
+    process.env.NEXTAUTH_SECRET;
   if (!key || key.length < 16) {
     throw new DealRoomError(
       500,
@@ -25,7 +28,9 @@ export function createBuyerSessionToken(
   secret?: string,
 ): string {
   const key = getSigningKey(secret);
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
   const sig = crypto
     .createHmac("sha256", key)
     .update(encoded)
@@ -40,7 +45,11 @@ export function verifyBuyerSessionToken(
   const key = getSigningKey(secret);
   const parts = token.split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    throw new DealRoomError(401, "INVALID_BUYER_TOKEN", "Malformed buyer session token.");
+    throw new DealRoomError(
+      401,
+      "INVALID_BUYER_TOKEN",
+      "Malformed buyer session token.",
+    );
   }
   const [encoded, providedSig] = parts;
   const expectedSig = crypto
@@ -54,14 +63,22 @@ export function verifyBuyerSessionToken(
     providedBuf.length !== expectedBuf.length ||
     !crypto.timingSafeEqual(providedBuf, expectedBuf)
   ) {
-    throw new DealRoomError(401, "INVALID_BUYER_TOKEN", "Buyer session token signature mismatch.");
+    throw new DealRoomError(
+      401,
+      "INVALID_BUYER_TOKEN",
+      "Buyer session token signature mismatch.",
+    );
   }
 
   let parsed: BuyerTokenPayload;
   try {
     parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
   } catch {
-    throw new DealRoomError(401, "INVALID_BUYER_TOKEN", "Corrupt buyer session payload.");
+    throw new DealRoomError(
+      401,
+      "INVALID_BUYER_TOKEN",
+      "Corrupt buyer session payload.",
+    );
   }
 
   if (
@@ -70,7 +87,11 @@ export function verifyBuyerSessionToken(
     typeof parsed.exp !== "number" ||
     parsed.exp <= Date.now()
   ) {
-    throw new DealRoomError(401, "EXPIRED_BUYER_TOKEN", "Buyer session token has expired.");
+    throw new DealRoomError(
+      401,
+      "EXPIRED_BUYER_TOKEN",
+      "Buyer session token has expired.",
+    );
   }
   return parsed;
 }

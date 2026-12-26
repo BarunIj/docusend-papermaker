@@ -1,4 +1,5 @@
 model CloudEventsOutbox {
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
   id              String    @id @default(cuid())
   teamId          String    @map("team_id")
   idempotencyKey  String    @map("idempotency_key")
@@ -16,7 +17,21 @@ model CloudEventsOutbox {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  deliveries OutboxDelivery[]
   @@unique([teamId, idempotencyKey], map: "uq_f13_team_idempotency")
   @@index([teamId, status])
   @@map("docusend_papermaker_cloudevents_outbox_f13")
+}
+
+model OutboxDelivery {
+  eventId String
+  event CloudEventsOutbox @relation(fields:[eventId],references:[id],onDelete:Cascade)
+  consumer String
+  status String @default("PENDING")
+  attempt Int @default(0)
+  due DateTime @default(now())
+  lease String?
+  deliveredAt DateTime?
+  @@id([eventId,consumer])
+  @@index([consumer,status,due])
 }

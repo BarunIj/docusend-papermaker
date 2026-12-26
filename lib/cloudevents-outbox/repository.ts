@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import type { CloudEventsOutboxRecord, OutboxStatus } from "./types";
 
 export interface CreateOutboxRecordData {

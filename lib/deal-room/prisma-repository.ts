@@ -7,6 +7,9 @@ import {
 } from "./types";
 
 export interface DealRoomRepository {
+  transaction?<T>(
+    operation: (repo: DealRoomRepository) => Promise<T>,
+  ): Promise<T>;
   createDealRoom(input: {
     teamId: string;
     slug: string;
@@ -29,7 +32,9 @@ export interface DealRoomRepository {
       expectedVersion?: number;
     },
   ): Promise<DealRoomSessionRecord | null>;
-  findStageEventByKey(idempotencyKey: string): Promise<DealRoomStageEventRecord | null>;
+  findStageEventByKey(
+    idempotencyKey: string,
+  ): Promise<DealRoomStageEventRecord | null>;
   recordStageEvent(input: {
     sessionId: string;
     teamId: string;
@@ -72,7 +77,26 @@ function hydrateRoom(row: {
   };
 }
 
+type DealRoomPrismaClient = Pick<
+  typeof import("@/lib/prisma").default,
+  "dealRoom" | "dealRoomSession" | "dealRoomStageEvent"
+>;
+
 export class PrismaDealRoomRepository implements DealRoomRepository {
+  constructor(private readonly client?: DealRoomPrismaClient) {}
+
+  private async getClient(): Promise<DealRoomPrismaClient> {
+    return this.client ?? (await import("@/lib/prisma")).default;
+  }
+
+  async transaction<T>(
+    operation: (repo: DealRoomRepository) => Promise<T>,
+  ): Promise<T> {
+    const { default: prisma } = await import("@/lib/prisma");
+    return prisma.$transaction((tx) =>
+      operation(new PrismaDealRoomRepository(tx)),
+    );
+  }
   async createDealRoom(input: {
     teamId: string;
     slug: string;
@@ -83,7 +107,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     calComBookingUrl: string | null;
     packages: DealPackageOption[];
   }): Promise<DealRoomRecord> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.dealRoom.create({
       data: {
         teamId: input.teamId,
@@ -100,7 +124,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
   }
 
   async listDealRoomsByTeam(teamId: string): Promise<DealRoomRecord[]> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const rows = await prisma.dealRoom.findMany({
       where: { teamId },
       orderBy: { createdAt: "desc" },
@@ -109,7 +133,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
   }
 
   async findDealRoomBySlug(slug: string): Promise<DealRoomRecord | null> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.dealRoom.findUnique({ where: { slug } });
     return row ? hydrateRoom(row) : null;
   }
@@ -118,7 +142,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     dealRoomId: string,
     buyerEmail: string,
   ): Promise<DealRoomSessionRecord | null> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.dealRoomSession.findUnique({
       where: { dealRoomId_buyerEmail: { dealRoomId, buyerEmail } },
     });
@@ -132,7 +156,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
       expectedVersion?: number;
     },
   ): Promise<DealRoomSessionRecord | null> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     if (!session.id) {
       const created = await prisma.dealRoomSession.create({
         data: {
@@ -156,8 +180,13 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     }
 
     const expected = session.expectedVersion ?? session.version;
+    const scope = {
+      id: session.id,
+      teamId: session.teamId,
+      dealRoomId: session.dealRoomId,
+    };
     const updated = await prisma.dealRoomSession.updateMany({
-      where: { id: session.id, version: expected },
+      where: { ...scope, version: expected },
       data: {
         buyerName: session.buyerName,
         stage: session.stage,
@@ -174,7 +203,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     });
     if (updated.count === 0) return null;
     const fresh = await prisma.dealRoomSession.findUnique({
-      where: { id: session.id },
+      where: scope,
     });
     return fresh ? { ...fresh, stage: fresh.stage as DealStage } : null;
   }
@@ -182,7 +211,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
   async findStageEventByKey(
     idempotencyKey: string,
   ): Promise<DealRoomStageEventRecord | null> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.dealRoomStageEvent.findUnique({
       where: { idempotencyKey },
     });
@@ -202,7 +231,7 @@ export class PrismaDealRoomRepository implements DealRoomRepository {
     idempotencyKey: string;
     metadataJson: string;
   }): Promise<DealRoomStageEventRecord> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.dealRoomStageEvent.create({ data: input });
     return {
       ...row,

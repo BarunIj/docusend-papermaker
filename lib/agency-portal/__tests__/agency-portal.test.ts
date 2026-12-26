@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
+
+import {
+  handleGetAgencyPortal,
+  handlePutAgencyPortal,
+} from "../../../app/api/v2/teams/[teamId]/agency-portal/handlers";
+import {
+  handleGetAgencyWorkspaces,
+  handlePostAgencyWorkspace,
+} from "../../../app/api/v2/teams/[teamId]/agency-portal/workspaces/handlers";
 import {
   deriveDomainVerificationToken,
   signAgencyPortalPayload,
@@ -25,14 +35,6 @@ import {
   type AgencyPortalConfigRecord,
   AgencyPortalError,
 } from "../types";
-import {
-  handleGetAgencyPortal,
-  handlePutAgencyPortal,
-} from "../../../app/api/v2/teams/[teamId]/agency-portal/handlers";
-import {
-  handleGetAgencyWorkspaces,
-  handlePostAgencyWorkspace,
-} from "../../../app/api/v2/teams/[teamId]/agency-portal/workspaces/handlers";
 
 class InMemoryAgencyPortalRepository implements AgencyPortalRepository {
   private readonly configs = new Map<string, AgencyPortalConfigRecord>();
@@ -471,6 +473,19 @@ describe("AgencyPortalService", () => {
     assert.equal(verified.config.domainVerified, true);
     assert.equal(verified.config.version, 2);
 
+    const repeated = await service.verifyCustomDomain("team_alpha", [
+      created.verificationToken,
+    ]);
+    assert.equal(repeated.verified, true);
+    assert.equal(repeated.config.version, verified.config.version);
+    await assert.rejects(
+      () => service.verifyCustomDomain("team_other", []),
+      (error: unknown) =>
+        error instanceof AgencyPortalError &&
+        error.httpStatus === 404 &&
+        error.code === "PORTAL_CONFIG_NOT_FOUND",
+    );
+
     await assert.rejects(
       () =>
         service.upsertPortalConfig("team_alpha", {
@@ -583,7 +598,14 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
     assert.equal(spoofedRes.status, 403);
   });
 
-  it("returns 403 for cross-tenant access and MEMBER attempting PUT, and 200/201 for authorized ADMIN", async () => {
+  it("returns 403 for cross-tenant access and MEMBER attempting PUT, and 200/201 for authorized ADMIN", async (t) => {
+    const previous = process.env.AGENCY_PORTAL_VERIFICATION_SECRET;
+    process.env.AGENCY_PORTAL_VERIFICATION_SECRET = randomUUID();
+    t.after(() => {
+      if (previous === undefined)
+        delete process.env.AGENCY_PORTAL_VERIFICATION_SECRET;
+      else process.env.AGENCY_PORTAL_VERIFICATION_SECRET = previous;
+    });
     const repository = new InMemoryAgencyPortalRepository();
     const requireTeamAuthFn = createStrictRequireTeamAuth(sessions) as never;
 
@@ -621,6 +643,34 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
       { repository, requireTeamAuthFn },
     );
     assert.equal(memberPutRes.status, 403);
+
+    for (const body of [
+      "{",
+      "null",
+      "[]",
+      '{"action":"verify-domain","dnsRecords":42}',
+    ]) {
+      const response = await handlePutAgencyPortal(
+        new Request(
+          "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal",
+          {
+            method: "PUT",
+            headers: {
+              authorization: "Bearer token-admin-alpha",
+              "content-type": "application/json",
+            },
+            body,
+          },
+        ),
+        "team_alpha",
+        { repository, requireTeamAuthFn },
+      );
+      assert.equal(response.status, 400, body);
+      assert.equal(
+        (await response.json()).error.code,
+        body.includes("dnsRecords") ? "SERVER_DNS_REQUIRED" : "INVALID_INPUT",
+      );
+    }
 
     const adminPutReq = new Request(
       "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal",
@@ -687,6 +737,44 @@ describe("AgencyPortal API handlers authorization & tenant isolation", () => {
       workspace: AgencyClientWorkspaceRecord;
     };
     assert.equal(wsJson.workspace.slug, "vertex-labs");
+
+    const createWorkspace = (body: string) =>
+      handlePostAgencyWorkspace(
+        new Request(
+          "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal/workspaces",
+          {
+            method: "POST",
+            headers: {
+              authorization: "Bearer token-admin-alpha",
+              "content-type": "application/json",
+            },
+            body,
+          },
+        ),
+        "team_alpha",
+        { repository, requireTeamAuthFn },
+      );
+
+    for (const body of ["{", "null", "[]", "42"]) {
+      const response = await createWorkspace(body);
+      assert.equal(response.status, 400, body);
+      assert.equal((await response.json()).error.code, "INVALID_INPUT");
+    }
+
+    const duplicate = await createWorkspace(
+      JSON.stringify({
+        clientName: "Duplicate Vertex",
+        slug: "vertex-labs",
+        brandColor: null,
+        customLogoUrl: null,
+        active: false,
+      }),
+    );
+    assert.equal(duplicate.status, 409);
+    assert.equal(
+      (await duplicate.json()).error.code,
+      "WORKSPACE_SLUG_CONFLICT",
+    );
 
     const listWsReq = new Request(
       "https://app.docusend.test/api/v2/teams/team_alpha/agency-portal/workspaces",

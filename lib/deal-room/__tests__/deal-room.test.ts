@@ -1,12 +1,13 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-
+import { handleAdvanceDealRoomStage } from "@/app/api/v2/deal-rooms/[slug]/advance/handlers";
 import {
   handleCreateDealRoom,
   handleListDealRooms,
 } from "@/app/api/v2/teams/[teamId]/deal-rooms/handlers";
-import { handleAdvanceDealRoomStage } from "@/app/api/v2/deal-rooms/[slug]/advance/handlers";
+import assert from "node:assert/strict";
+import test from "node:test";
+
 import { type AuthDependencies } from "@/lib/api/v2/docusend-auth";
+
 import {
   createBuyerSessionToken,
   verifyBuyerSessionToken,
@@ -234,8 +235,7 @@ test("DealRoomService blocks out-of-order jumps, deposit tampering, stale versio
         packageId: "core",
         idempotencyKey: "k-tamper",
       }),
-    (err: unknown) =>
-      err instanceof DealRoomError && err.httpStatus === 401,
+    (err: unknown) => err instanceof DealRoomError && err.httpStatus === 401,
   );
 
   await service.advanceStage({
@@ -303,8 +303,14 @@ test("DealRoom crypto verifies valid HMAC tokens/callbacks and rejects forged on
     .createHmac("sha256", TEST_SECRET)
     .update(payload)
     .digest("hex");
-  assert.equal(verifyProviderCallbackSignature(payload, validSig, TEST_SECRET), true);
-  assert.equal(verifyProviderCallbackSignature(payload, "deadbeef", TEST_SECRET), false);
+  assert.equal(
+    verifyProviderCallbackSignature(payload, validSig, TEST_SECRET),
+    true,
+  );
+  assert.equal(
+    verifyProviderCallbackSignature(payload, "deadbeef", TEST_SECRET),
+    false,
+  );
 });
 
 test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross-tenant, 403 MEMBER, and 201 ADMIN", async () => {
@@ -385,7 +391,11 @@ test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross
   const viewRes = await handleAdvanceDealRoomStage(
     new Request("https://app.test/api/v2/deal-rooms/api-room-1/advance", {
       method: "POST",
-      body: JSON.stringify({ action: "VIEW", buyerEmail: "cfo@client.com" }),
+      body: JSON.stringify({
+        action: "VIEW",
+        buyerEmail: "cfo@client.com",
+        buyerName: "Client CFO",
+      }),
     }),
     "api-room-1",
     { service },
@@ -393,4 +403,101 @@ test("DealRoom API handlers enforce 401 anonymous, 403 spoofed header, 403 cross
   assert.equal(viewRes.status, 200);
   const viewJson = (await viewRes.json()) as { buyerToken: string };
   assert.ok(viewJson.buyerToken);
+
+  const url = "https://app.test/api/v2/deal-rooms/api-room-1/advance";
+  const advance = (body: string, authorization?: string) =>
+    handleAdvanceDealRoomStage(
+      new Request(url, {
+        method: "POST",
+        body,
+        headers: authorization ? { authorization } : undefined,
+      }),
+      "api-room-1",
+      { service },
+    );
+
+  const malformed = await advance("{");
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).code, "INVALID_JSON");
+
+  const selection = {
+    targetStage: "SELECTED",
+    packageId: "p1",
+    expectedVersion: 1,
+    idempotencyKey: "api-select-1",
+  };
+  const unauthenticated = await advance(JSON.stringify(selection));
+  assert.equal(unauthenticated.status, 401);
+  assert.equal((await unauthenticated.json()).code, "BUYER_TOKEN_REQUIRED");
+
+  const selected = await advance(
+    JSON.stringify(selection),
+    "Bearer " + viewJson.buyerToken,
+  );
+  assert.equal(selected.status, 200);
+  assert.equal(selected.headers.get("cache-control"), "no-store");
+  const selectedBody = await selected.json();
+  assert.equal(selectedBody.session.stage, "SELECTED");
+  assert.equal(selectedBody.session.quotedAmountCents, 75000);
+  assert.equal(selectedBody.idempotentReplay, false);
+
+  const replay = await advance(
+    JSON.stringify({ ...selection, buyerToken: viewJson.buyerToken }),
+  );
+  assert.equal(replay.status, 200);
+  const replayBody = await replay.json();
+  assert.equal(replayBody.session.version, selectedBody.session.version);
+  assert.equal(replayBody.idempotentReplay, true);
+});
+
+test("deal room rejects incomplete and inconsistent setup before writing", async () => {
+  const service = new DealRoomService(createTestRepo(), TEST_SECRET);
+  const pkg = {
+    id: "base",
+    name: "Base",
+    description: "Base package",
+    priceCents: 10000,
+    depositPercent: 50,
+    deliverables: ["Draft"],
+  };
+  const room = { slug: "sample-room", title: "Sample", packages: [pkg] };
+  const cases: Array<
+    [Parameters<DealRoomService["createDealRoom"]>[1], string]
+  > = [
+    [{ ...room, slug: "?" }, "INVALID_SLUG"],
+    [{ ...room, title: " " }, "INVALID_TITLE"],
+    [{ ...room, packages: [] }, "MISSING_PACKAGES"],
+    [{ ...room, packages: [pkg, pkg] }, "DUPLICATE_PACKAGE_ID"],
+    [
+      { ...room, packages: [{ ...pkg, priceCents: 0 }] },
+      "INVALID_PACKAGE_PRICE",
+    ],
+    [
+      { ...room, packages: [{ ...pkg, depositPercent: 101 }] },
+      "INVALID_DEPOSIT_PERCENT",
+    ],
+    [
+      { ...room, calComBookingUrl: "http://example.invalid" },
+      "INVALID_BOOKING_URL",
+    ],
+  ];
+  for (const [input, code] of cases) {
+    await assert.rejects(
+      () => service.createDealRoom("team-a", input),
+      (error: unknown) =>
+        error instanceof DealRoomError &&
+        error.httpStatus === 400 &&
+        error.code === code,
+    );
+  }
+  assert.deepEqual(await service.listDealRooms("team-a"), []);
+  const created = await service.createDealRoom("team-a", room);
+  await assert.rejects(
+    () => service.createDealRoom("team-a", room),
+    (error: unknown) =>
+      error instanceof DealRoomError &&
+      error.httpStatus === 409 &&
+      error.code === "SLUG_CONFLICT",
+  );
+  assert.deepEqual(await service.listDealRooms("team-a"), [created]);
 });

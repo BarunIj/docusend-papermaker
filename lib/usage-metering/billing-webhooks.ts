@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+
 import {
   BillingProvider,
   HeaderBag,
@@ -11,7 +12,10 @@ import {
 const HEX_PATTERN = /^[0-9a-f]+$/i;
 const DEFAULT_PADDLE_MAX_AGE_SECONDS = 300;
 
-export function getHeaderValue(headers: HeaderBag, name: string): string | null {
+export function getHeaderValue(
+  headers: HeaderBag,
+  name: string,
+): string | null {
   const target = name.toLowerCase();
 
   if (typeof Headers !== "undefined" && headers instanceof Headers) {
@@ -44,7 +48,10 @@ export function computeHmacSha256Hex(secret: string, payload: string): string {
     .digest("hex");
 }
 
-export function timingSafeHexEqual(expectedHex: string, actualHex: string): boolean {
+export function timingSafeHexEqual(
+  expectedHex: string,
+  actualHex: string,
+): boolean {
   const a = expectedHex.trim().toLowerCase();
   const b = actualHex.trim().toLowerCase();
 
@@ -241,12 +248,17 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function readString(obj: Record<string, unknown> | null, key: string): string | null {
+function readString(
+  obj: Record<string, unknown> | null,
+  key: string,
+): string | null {
   if (!obj) {
     return null;
   }
   const value = obj[key];
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : null;
 }
 
 function resolveTierFromEvent(

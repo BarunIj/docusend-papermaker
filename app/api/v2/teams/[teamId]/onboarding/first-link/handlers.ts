@@ -40,26 +40,6 @@ function jsonResponse(payload: unknown, status: number): Response {
   });
 }
 
-function extractActorUserId(authResult: unknown): string {
-  if (authResult && typeof authResult === "object") {
-    const record = authResult as Record<string, unknown>;
-    if (typeof record.userId === "string" && record.userId.trim().length > 0) {
-      return record.userId.trim();
-    }
-    if (
-      typeof record.actorId === "string" &&
-      record.actorId.trim().length > 0
-    ) {
-      return record.actorId.trim();
-    }
-    const user = record.user as Record<string, unknown> | undefined;
-    if (user && typeof user.id === "string" && user.id.trim().length > 0) {
-      return user.id.trim();
-    }
-  }
-  return "authenticated-member";
-}
-
 export async function handleCreateFirstLink(
   request: Request,
   teamId: string,
@@ -70,7 +50,7 @@ export async function handleCreateFirstLink(
     const authResult = await authFn({
       request,
       teamId,
-      allowedRoles: ["OWNER", "ADMIN", "MEMBER"],
+      allowedRoles: ["MANAGER", "ADMIN", "MEMBER"],
       deps: deps?.authDeps,
     });
 
@@ -103,6 +83,10 @@ export async function handleCreateFirstLink(
 
     const payload = body as Record<string, unknown>;
     const input: FirstLinkOnboardingInput = {
+      documentId:
+        typeof payload.documentId === "string"
+          ? payload.documentId.trim()
+          : undefined,
       documentTitle:
         typeof payload.documentTitle === "string" ? payload.documentTitle : "",
       fileName:
@@ -116,7 +100,7 @@ export async function handleCreateFirstLink(
     };
 
     const service = deps?.service ?? new UsageMeteringService();
-    const userId = extractActorUserId(authResult);
+    const userId = authResult.userId;
     const result = await service.createFirstLinkOnboarding(
       teamId,
       userId,
