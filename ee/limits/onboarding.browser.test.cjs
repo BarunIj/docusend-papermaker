@@ -331,7 +331,15 @@ test("first PDF, capacity denial and hosted Agency upgrade in Chrome", async (t)
       (await db.team.findUniqueOrThrow({ where: { id: teamId } })).plan,
       "business",
     );
-    await page.goto(origin + "/settings/billing/upgrade");
+    const returnPath = "/settings/billing/upgrade";
+    await page.goto(origin + returnPath);
+    assert.equal(new URL(page.url()).pathname, returnPath);
+    const current = await ctx.request.get(base + "/billing/plan");
+    assert.equal(current.status(), 200);
+    const details = await current.json();
+    assert.equal(details.razorpay.status, "active");
+    assert.equal(details.razorpay.cancelAtEnd, false);
+    assert.equal(details.canManageBilling, true);
     await page.getByRole("button", { name: "Cancel renewal" }).waitFor();
     const usage = await (await ctx.request.get(base + "/limits")).json();
     assert.equal(usage.datarooms, 100);
