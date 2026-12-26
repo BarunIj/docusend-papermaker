@@ -134,17 +134,15 @@ function browserCases(slug, title, scenario, env = {}) {
           token: { sub: userId, email, user: { id: userId, email } },
           maxAge: 600,
         });
-        await page
-          .context()
-          .addCookies([
-            {
-              url: origin,
-              name: "next-auth.session-token",
-              value,
-              httpOnly: true,
-              sameSite: "Lax",
-            },
-          ]);
+        await page.context().addCookies([
+          {
+            url: origin,
+            name: "next-auth.session-token",
+            value,
+            httpOnly: true,
+            sameSite: "Lax",
+          },
+        ]);
       }
       await login(f);
       await page.goto(origin + "/docusend");
