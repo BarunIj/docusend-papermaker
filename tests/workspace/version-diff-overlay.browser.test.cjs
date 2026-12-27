@@ -14,7 +14,18 @@ journey(
     await refresh();
     await submit("Compare revisions");
     await page.getByText("Page 2 · Page removed").waitFor();
-    await page.getByText("Added · After").waitFor();
+    await page
+      .getByRole("paragraph")
+      .filter({ hasText: /^Added · After$/ })
+      .waitFor();
+    const overlay = page.getByRole("img", {
+      name: "After page 1",
+      exact: true,
+    });
+    assert.equal(
+      await overlay.locator("rect title").textContent(),
+      "Added · After",
+    );
     assert.equal(
       await page.locator("svg[aria-label='After page 1'] rect").count(),
       2,
