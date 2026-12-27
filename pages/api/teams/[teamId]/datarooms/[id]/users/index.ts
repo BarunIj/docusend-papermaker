@@ -3,15 +3,13 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { sendViewerInvitation } from "@/lib/api/notification-helper";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "POST") {
     // POST /api/teams/:teamId/datarooms/:id/users
     const session = await getServerSession(req, res, authOptions);
@@ -127,3 +125,5 @@ export default async function handle(
     // }
   }
 }
+
+export default withTieredRoom(handle);

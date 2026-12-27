@@ -3,19 +3,17 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import {
   ALLOWED_FOLDER_COLORS,
   ALLOWED_FOLDER_ICONS,
 } from "@/lib/constants/folder-constants";
-import { safeSlugify } from "@/lib/utils";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
+import { safeSlugify } from "@/lib/utils";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "PUT") {
     // PUT /api/teams/:teamId/datarooms/:id/folders/manage
     const session = await getServerSession(req, res, authOptions);
@@ -37,12 +35,20 @@ export default async function handle(
 
     try {
       // Validate icon if provided
-      if (icon !== undefined && icon !== null && !ALLOWED_FOLDER_ICONS.includes(icon as any)) {
+      if (
+        icon !== undefined &&
+        icon !== null &&
+        !ALLOWED_FOLDER_ICONS.includes(icon as any)
+      ) {
         return res.status(400).json({ message: "Invalid folder icon" });
       }
 
       // Validate color if provided
-      if (color !== undefined && color !== null && !ALLOWED_FOLDER_COLORS.includes(color as any)) {
+      if (
+        color !== undefined &&
+        color !== null &&
+        !ALLOWED_FOLDER_COLORS.includes(color as any)
+      ) {
         return res.status(400).json({ message: "Invalid folder color" });
       }
 
@@ -52,7 +58,9 @@ export default async function handle(
       }
 
       if (name.trim().length > 256) {
-        return res.status(400).json({ message: "Folder name must be 256 characters or less" });
+        return res
+          .status(400)
+          .json({ message: "Folder name must be 256 characters or less" });
       }
 
       const team = await prisma.team.findUnique({
@@ -176,3 +184,5 @@ export default async function handle(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default withTieredRoom(handle);

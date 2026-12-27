@@ -1,6 +1,9 @@
 model MaReadinessScore {
+  roomId String?
+  @@index([teamId,roomId])
   id              String   @id @default(cuid())
   teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey  String   @map("idempotency_key")
   sectorTaxonomy  String   @map("sector_taxonomy")
   coveragePct     Float    @map("coverage_pct")

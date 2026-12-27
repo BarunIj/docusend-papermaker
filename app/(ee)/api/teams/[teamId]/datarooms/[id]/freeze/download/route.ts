@@ -6,8 +6,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth/auth-options";
-
 import { ONE_MINUTE, ONE_SECOND } from "@/lib/constants";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
@@ -29,7 +29,7 @@ export async function GET(
     const [teamAccess, dataroom] = await Promise.all([
       prisma.userTeam.findUnique({
         where: { userId_teamId: { userId, teamId } },
-        select: { role: true },
+        select: { status: true, blockedAt: true, role: true },
       }),
       prisma.dataroom.findUnique({
         where: { id: dataroomId, teamId },
@@ -39,6 +39,14 @@ export async function GET(
 
     if (!teamAccess) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (
+      teamAccess.status !== "ACTIVE" ||
+      teamAccess.blockedAt ||
+      teamAccess.role === "DATAROOM_MEMBER" ||
+      !(await canOpenRoom(teamId, dataroomId, teamAccess.role, "GET"))
+    ) {
+      return NextResponse.json({ error: "Room unavailable" }, { status: 403 });
     }
 
     if (teamAccess.role !== "ADMIN" && teamAccess.role !== "MANAGER") {

@@ -1,7 +1,2 @@
-export {
-  dynamic,
-  GET,
-  POST,
-  PATCH,
-  DELETE,
-} from "../ma-readiness-scorer/route";
+export const dynamic = "force-dynamic";
+export { GET, POST, PATCH, DELETE } from "../ma-readiness-scorer/route";

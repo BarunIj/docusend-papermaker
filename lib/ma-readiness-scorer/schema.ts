@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { MA_READINESS_STATUSES } from "./types";
 
 export const maReadinessStatusSchema = z.enum(MA_READINESS_STATUSES);

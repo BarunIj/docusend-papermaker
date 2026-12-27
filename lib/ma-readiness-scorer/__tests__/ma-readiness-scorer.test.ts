@@ -1,40 +1,42 @@
-import { describe, it } from "node:test";
-import assert from "node:assert/strict";
-import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
-import {
-  EnvConfigError,
-  TenantSlidingWindowCircuitBreaker,
-  TenantTokenBucketRateLimiter,
-} from "@/lib/api/v2/docusend-env";
-import {
-  computeAuditChecksum,
-  resolveMaReadinessSigningSecret,
-  verifyAuditChecksum,
-} from "../crypto";
-import {
-  PrismaMaReadinessScorerRepository,
-  type CreateRecordPersistenceInput,
-  type MaReadinessScorerRepository,
-  type UpdateRecordPersistenceInput,
-} from "../repository";
-import {
-  evaluateChecklistCoverage,
-  MaReadinessScorerError,
-  MaReadinessScorerService,
-  SECTOR_TAXONOMY_CHECKLISTS,
-} from "../service";
-import {
-  FEATURE_ID,
-  MA_READINESS_EVENT_TYPE,
-  type ListMaReadinessScoresInput,
-  type MaReadinessScoreRecord,
-} from "../types";
 import {
   handleDelete,
   handleGet,
   handlePatch,
   handlePost,
 } from "@/app/api/v2/docusend_papermaker/ma-readiness-scorer/handlers";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
+import {
+  EnvConfigError,
+  TenantSlidingWindowCircuitBreaker,
+  TenantTokenBucketRateLimiter,
+} from "@/lib/api/v2/docusend-env";
+
+import {
+  computeAuditChecksum,
+  resolveMaReadinessSigningSecret,
+  verifyAuditChecksum,
+} from "../crypto";
+import {
+  type CreateRecordPersistenceInput,
+  type MaReadinessScorerRepository,
+  PrismaMaReadinessScorerRepository,
+  type UpdateRecordPersistenceInput,
+} from "../repository";
+import {
+  MaReadinessScorerError,
+  MaReadinessScorerService,
+  SECTOR_TAXONOMY_CHECKLISTS,
+  evaluateChecklistCoverage,
+} from "../service";
+import {
+  FEATURE_ID,
+  type ListMaReadinessScoresInput,
+  MA_READINESS_EVENT_TYPE,
+  type MaReadinessScoreRecord,
+} from "../types";
 
 const TEST_SECRET = "test-signing-secret-r35-f42-minimum-32-chars";
 

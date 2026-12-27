@@ -5,6 +5,7 @@ import { DefaultPermissionStrategy } from "@prisma/client";
 import { waitUntil } from "@vercel/functions";
 import { getServerSession } from "next-auth";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { revalidateLinksForDataroom } from "@/lib/api/links/revalidate";
 import { applyDataroomDocumentPermissionDefaults } from "@/lib/dataroom/apply-default-permissions";
 import { errorhandler } from "@/lib/errorHandler";
@@ -22,10 +23,7 @@ const VALID_STRATEGIES = new Set<string>([
   "HIDDEN_BY_DEFAULT",
 ]);
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
@@ -151,3 +149,5 @@ export default async function handler(
     errorhandler(error, res);
   }
 }
+
+export default withTieredRoom(handler);

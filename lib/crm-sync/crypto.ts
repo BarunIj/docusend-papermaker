@@ -6,6 +6,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
+
 import { CrmSyncError } from "./types";
 
 const AES_ALGORITHM = "aes-256-gcm";
@@ -81,7 +82,10 @@ export function decryptSecret(ciphertext: string, masterKey?: string): string {
   const authTag = Buffer.from(parts[2], "base64");
   const payload = Buffer.from(parts[3], "base64");
 
-  if (iv.length !== IV_LENGTH_BYTES || authTag.length !== AUTH_TAG_LENGTH_BYTES) {
+  if (
+    iv.length !== IV_LENGTH_BYTES ||
+    authTag.length !== AUTH_TAG_LENGTH_BYTES
+  ) {
     throw new CrmSyncError(
       400,
       "INVALID_CIPHERTEXT_LENGTH",
