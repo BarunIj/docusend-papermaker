@@ -1,22 +1,23 @@
+import { createGranularRebacHandlers } from "@/app/api/v2/docusend_papermaker/granular-rebac/handlers";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+
 import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
 import {
   EnvConfigError,
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
-import { createGranularRebacHandlers } from "@/app/api/v2/docusend_papermaker/granular-rebac/handlers";
 import {
   GRANULAR_REBAC_EVENT_TYPE,
   GranularRebacService,
+  type PrismaGranularRebacClient,
   PrismaGranularRebacRepository,
   REBAC_PERMISSION_BITS,
+  type RawGranularRebacRow,
   computePolicyAuditChecksum,
   executeWithExponentialJitterBackoff,
   verifyPolicyAuditChecksum,
-  type PrismaGranularRebacClient,
-  type RawGranularRebacRow,
 } from "@/lib/granular-rebac";
 
 const TEST_SIGNING_SECRET = "test-rebac-signing-secret-0123456789abcdef";

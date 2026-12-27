@@ -1,6 +1,9 @@
 model GranularRebacPolicy {
+  roomId String?
+  @@index([teamId,roomId])
   id              String   @id @default(cuid())
   teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey  String   @map("idempotency_key")
   resourceType    String   @map("resource_type")
   resourceId      String   @map("resource_id")

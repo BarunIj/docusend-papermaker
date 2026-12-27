@@ -1,16 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
-import { safeSlugify } from "@/lib/utils";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
+import { safeSlugify } from "@/lib/utils";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "PATCH") {
     // PATCH /api/teams/:teamId/datarooms/:id/folders/move
     const session = await getServerSession(req, res, authOptions);
@@ -67,9 +65,7 @@ export default async function handle(
             where: { dataroomId },
             select: { id: true, parentId: true },
           });
-          const parentMap = new Map(
-            allFolders.map((f) => [f.id, f.parentId]),
-          );
+          const parentMap = new Map(allFolders.map((f) => [f.id, f.parentId]));
           const folderIdSet = new Set(folderIds);
           const visited = new Set<string>();
           let currentId: string | null = selectedFolder;
@@ -209,3 +205,5 @@ export default async function handle(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default withTieredRoom(handle);

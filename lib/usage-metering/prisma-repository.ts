@@ -1,9 +1,13 @@
+import type { PrismaClient } from "@prisma/client";
+
+import { assertWithinQuota } from "./plan-limits";
 import {
   BillingProvider,
   BillingWebhookReceiptRecord,
   PlanTier,
   TeamPlanQuotaRecord,
   UsageMeterEventRecord,
+  UsageMeteringError,
   UsageMetric,
   isBillingProvider,
   isPlanTier,
@@ -19,11 +23,13 @@ export interface RecordUsageParams {
   teamId: string;
   increments: UsageIncrementSpec[];
   actorUserId?: string;
+  link?: { documentId?: string; name: string; fileSizeBytes: number };
 }
 
 export interface RecordUsageResult {
   quota: TeamPlanQuotaRecord;
   events: UsageMeterEventRecord[];
+  linkId?: string;
   deduplicated: boolean;
 }
 
@@ -44,7 +50,9 @@ export interface ApplyWebhookUpdateResult {
 
 export interface UsageMeteringRepository {
   getOrCreateTeamQuota(teamId: string): Promise<TeamPlanQuotaRecord>;
-  recordUsageAndIncrement(params: RecordUsageParams): Promise<RecordUsageResult>;
+  recordUsageAndIncrement(
+    params: RecordUsageParams,
+  ): Promise<RecordUsageResult>;
   findWebhookReceipt(
     externalEventId: string,
   ): Promise<BillingWebhookReceiptRecord | null>;
@@ -138,16 +146,27 @@ function toReceiptRecord(row: {
   };
 }
 
+type UsagePrisma = Pick<
+  PrismaClient,
+  "$transaction" | "teamPlanQuota" | "billingWebhookReceipt"
+>;
+
 export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
+  constructor(private readonly client?: UsagePrisma) {}
+
+  private async getClient(): Promise<UsagePrisma> {
+    return this.client ?? (await import("@/lib/prisma")).default;
+  }
+
   async getOrCreateTeamQuota(teamId: string): Promise<TeamPlanQuotaRecord> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.teamPlanQuota.upsert({
       where: { teamId },
       create: {
         teamId,
         planTier: "FREE",
       },
-      update: {},
+      update: { teamId },
     });
     return toQuotaRecord(row);
   }
@@ -155,18 +174,48 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
   async recordUsageAndIncrement(
     params: RecordUsageParams,
   ): Promise<RecordUsageResult> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
 
     return prisma.$transaction(async (tx) => {
+      // Serialize first use and retries across workers, including a missing quota row.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, hashtext(${params.teamId}))::text`;
       const existingQuota = await tx.teamPlanQuota.upsert({
         where: { teamId: params.teamId },
         create: {
           teamId: params.teamId,
           planTier: "FREE",
         },
-        update: {},
+        update: { teamId: params.teamId },
       });
 
+      const link = params.link;
+      if (link) {
+        const doc =
+          link.documentId &&
+          params.actorUserId &&
+          (await tx.document.findFirst({
+            where: {
+              id: link.documentId,
+              teamId: params.teamId,
+              ownerId: params.actorUserId,
+              hiddenInAllDocuments: false,
+              versions: {
+                some: {
+                  isPrimary: true,
+                  fileSize: BigInt(link.fileSizeBytes),
+                  file: { not: "" },
+                },
+              },
+            },
+            select: { id: true },
+          }));
+        if (!doc)
+          throw new UsageMeteringError(
+            400,
+            "DOCUMENT_REQUIRED",
+            "Select an uploaded document with a matching primary version.",
+          );
+      }
       const createdEvents: UsageMeterEventRecord[] = [];
       let linksDelta = 0;
       let documentsDelta = 0;
@@ -179,6 +228,18 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
           where: { idempotencyKey: inc.idempotencyKey },
         });
         if (existingEvent) {
+          if (
+            existingEvent.teamId !== params.teamId ||
+            existingEvent.actorUserId !== (params.actorUserId ?? null) ||
+            existingEvent.metric !== inc.metric ||
+            existingEvent.delta !== inc.delta
+          ) {
+            throw new UsageMeteringError(
+              409,
+              "KEY_CONFLICT",
+              "The request key has already been used.",
+            );
+          }
           createdEvents.push(toEventRecord(existingEvent));
           continue;
         }
@@ -206,14 +267,57 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
         }
       }
 
+      const linkId = createdEvents.find(
+        (event) => event.metric === "links",
+      )?.id;
+      if (link && allDeduplicated) {
+        const original = await tx.link.findFirst({
+          where: {
+            id: linkId,
+            documentId: link.documentId,
+            teamId: params.teamId,
+            ownerId: params.actorUserId,
+            name: link.name,
+            deletedAt: null,
+            isArchived: false,
+          },
+        });
+        if (!original)
+          throw new UsageMeteringError(
+            409,
+            "KEY_CONFLICT",
+            "Previous link is unavailable or request changed.",
+          );
+      }
       if (allDeduplicated) {
         return {
+          linkId,
           quota: toQuotaRecord(existingQuota),
           events: createdEvents,
           deduplicated: true,
         };
       }
 
+      const quota = toQuotaRecord(existingQuota);
+      if (linksDelta) assertWithinQuota(quota, "links", linksDelta);
+      if (documentsDelta) assertWithinQuota(quota, "documents", documentsDelta);
+      if (dataroomsDelta) assertWithinQuota(quota, "datarooms", dataroomsDelta);
+      if (aiCreditsDelta) assertWithinQuota(quota, "aiCredits", aiCreditsDelta);
+      if (link) {
+        await tx.link.create({
+          data: {
+            id: linkId,
+            teamId: params.teamId,
+            ownerId: params.actorUserId,
+            documentId: link.documentId,
+            name: link.name,
+            emailProtected: true,
+            allowDownload: false,
+            allowList: [],
+            denyList: [],
+          },
+        });
+      }
       const updatedQuota = await tx.teamPlanQuota.update({
         where: { teamId: params.teamId },
         data: {
@@ -228,6 +332,7 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
       return {
         quota: toQuotaRecord(updatedQuota),
         events: createdEvents,
+        linkId,
         deduplicated: false,
       };
     });
@@ -236,7 +341,7 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
   async findWebhookReceipt(
     externalEventId: string,
   ): Promise<BillingWebhookReceiptRecord | null> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
     const row = await prisma.billingWebhookReceipt.findUnique({
       where: { externalEventId },
     });
@@ -246,9 +351,10 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
   async applyBillingWebhookUpdate(
     params: ApplyWebhookUpdateParams,
   ): Promise<ApplyWebhookUpdateResult> {
-    const { default: prisma } = await import("@/lib/prisma");
+    const prisma = await this.getClient();
 
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${params.externalEventId}))::text`;
       const existingReceipt = await tx.billingWebhookReceipt.findUnique({
         where: { externalEventId: params.externalEventId },
       });
@@ -259,10 +365,20 @@ export class PrismaUsageMeteringRepository implements UsageMeteringRepository {
           teamId: params.teamId,
           planTier: "FREE",
         },
-        update: {},
+        update: { teamId: params.teamId },
       });
 
       if (existingReceipt) {
+        if (
+          existingReceipt.teamId !== params.teamId ||
+          existingReceipt.provider !== params.provider ||
+          existingReceipt.eventType !== params.eventType
+        )
+          throw new UsageMeteringError(
+            409,
+            "EVENT_CONFLICT",
+            "Conflicting billing event.",
+          );
         return {
           receipt: toReceiptRecord(existingReceipt),
           quota: toQuotaRecord(currentQuota),

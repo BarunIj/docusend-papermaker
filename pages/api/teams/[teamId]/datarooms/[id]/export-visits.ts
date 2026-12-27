@@ -3,15 +3,13 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import prisma from "@/lib/prisma";
 import { jobStore } from "@/lib/redis-job-store";
 import { exportVisitsTask } from "@/lib/trigger/export-visits";
 import { CustomUser } from "@/lib/types";
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     const session = await getServerSession(req, res, authOptions);
     if (!session) {
@@ -157,3 +155,5 @@ export default async function handler(
     return res.status(500).json({ message: "Something went wrong" });
   }
 }
+
+export default withTieredRoom(handler);

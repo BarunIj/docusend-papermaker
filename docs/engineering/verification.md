@@ -1,40 +1,36 @@
-# DocuSend Engineering Verification Standard
+# Foundation verification standard
 
-This document defines the mandatory 4-layer production standard and verification gate for every feature, fix, and pull request in `docusend-papermaker`. It complements `CONTRIBUTING.md`, `docs/verification.md`, and standing Issue #15.
+Read the [mandatory contributor guide](../../CONTRIBUTING.md), [controls](controls.md), [incident review](incidents.md) and [repository verification instructions](../verification.md). Use the same acceptance criteria on a repair branch and on a new feature. The pinned [issue #15](https://github.com/BarunIj/docusend-papermaker/issues/15) mirrors CONTRIBUTING.md. The rollout in [#20](https://github.com/BarunIj/docusend-papermaker/issues/20) is a tracker. Leave its feature boxes open until each feature is independently verified and merged.
 
-## 1. Mandatory 4-Layer Production Architecture
+## Four layers for a new feature
 
-Every feature pull request MUST implement all four vertical layers end-to-end. Partial scaffolds, volatile in-memory-only repositories, placeholder hashes, or spoofable request headers are rejected automatically by CI.
+1. Define the Prisma models, tenant ownership, deletion behavior, constraints and indexes. Generate SQL with Prisma, review it and replay migrations twice on empty PostgreSQL 16. Keep applied migrations immutable. Verify rollback with a backup and preserve existing data.
+2. Implement real domain operations and use platform cryptographic libraries. Test retries, replay, concurrency, storage failure and restoration. Put authoritative cross-request state in durable storage. The local rate and circuit helpers alone cannot enforce a shared quota.
+3. Use the shared team guard for protected v2 HTTP methods. Check the permission required by the operation. Public viewer and provider endpoints need their own scoped proof. Check authorization again at the point that delivers bytes. Keep handler internals out of Next.js route exports.
+4. Wire accessible UI to existing data and real routes. Check empty, loading, failure, retry, revocation and success at both supported widths. Exercise the actual destination after a mutation and compare stored records. Include negative tests for each trust boundary.
 
-1. **Layer 1 — Persistent Storage (Prisma + PostgreSQL)**
-   - Define real Prisma models in `prisma/schema/<domain>.prisma` with explicit foreign keys, tenant scoping (`teamId`), and Postgres-safe index names (`<= 55` characters).
-   - Generate exact SQL migrations via `prisma migrate diff` using `IF NOT EXISTS` and clean EOF (no trailing blank lines).
-   - Implement a Prisma-backed repository (`lib/<domain>/prisma-repository.ts`) using `@/lib/prisma` (lazy-loaded in default production wiring so unit tests can inject deterministic test doubles without requiring live DB credentials).
-2. **Layer 2 — Real Domain Logic & Cryptographic Security**
-   - Use Node `crypto` / WebCrypto (`HMAC-SHA256`, `AES-256-GCM`, `crypto.timingSafeEqual`, `crypto.randomBytes`) for all webhook signatures, tokens, cookies, and secret encryption. Never use FNV-1a, MD5, or SHA-1 for security controls.
-   - Enforce per-tenant isolation on every read/write key, optimistic concurrency control (`expectedVersion` -> `409 Conflict`) where concurrent mutations occur, and immutable ledger/audit records.
-3. **Layer 3 — Fail-Closed Authenticated API (`app/api/v2/...`)**
-   - Authenticate every protected route through `lib/api/v2/docusend-auth.ts` (`requireTeamAuth`).
-   - Accept only verified NextAuth sessions (`getServerSession(authOptions)`) or SHA-256 hashed `RestrictedToken` credentials backed by active, unblocked `UserTeam` membership and RBAC role checks.
-   - Explicitly reject spoofable raw headers (`x-tenant-id`, `x-actor-roles`, `x-actor-permissions`, `x-actor-id`) with `403 Forbidden`.
-   - Next.js App Router `route.ts` files MUST export only `dynamic` and HTTP verb handlers (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`).
-4. **Layer 4 — Production UI + Positive/Negative Regression Tests**
-   - Ship accessible React `.tsx` UI components (`components/...`) wired to the API endpoints with loading, error, empty, and success states.
-   - Ship deterministic Node 24 tests covering both happy paths and negative security/failure paths (401 anonymous, 403 cross-tenant/spoofed-header/insufficient-role, 400 validation, 409 conflict/replay, provider failures).
+Explain excluded layers for fixes, infrastructure and documentation. Automated checks support the acceptance review. They do not prove feature completeness.
 
-## 2. Automated Verification Gate
+## Reproduce the checks
 
-Run all local checks before opening or updating a PR:
+Use the disposable environment in CONTRIBUTING.md. In its subshell, after exporting the database URLs, run the following commands from a clean candidate checkout.
 
 ```bash
-npx prisma validate
-npx prettier --check <changed-files>
-npx tsc --noEmit
-node .github/scripts/guard.mjs
-node --test --test-reporter=json <test-files> > /tmp/test-report.json
-node scripts/ci/verify-pr-evidence.mjs --test-report /tmp/test-report.json
+export RUNNER_TEMP="$(mktemp -d)"
+git diff --check origin/main
+git diff --no-renames origin/main HEAD > "$RUNNER_TEMP/changes.diff"
+node scripts/ci/verify-pr-evidence.mjs --diff "$RUNNER_TEMP/changes.diff"
+npm run verify:ci -- origin/main
+node scripts/ci/verify-pr-evidence.mjs --test-report "$RUNNER_TEMP/regression-evidence.json"
+node scripts/ci/verify-pr-evidence.mjs --test-report "$RUNNER_TEMP/browser-evidence.json"
 ```
 
-## 3. Master Tracker Reference Policy
+Save the completed PR body to a local file outside the worktree. Run `node scripts/ci/verify-pr-evidence.mjs --pr-body /tmp/pr-body.md`. GitHub also checks the exact SHA and the base template. Never set a review flag to simulate approval. After an independent maintainer approves protected changes, edit the evidence or apply a label to request a fresh run.
 
-Tracking issues (`#1`, `#10`, `#11`, `#15`) stay open until every item is independently verified. Never write `Closes #1`, `Fixes #1`, `Closes #10`, `Fixes #10`, `Closes #11`, `Fixes #11`, `Closes #15`, or `Fixes #15` in commit messages or PR bodies. Always use `Part of #<tracker> (<FEATURE_IDs>)` and `Refs #<tracker>`.
+## Batch 1 rollout
+
+- Deploy migrations before the server. Back up the database, check for orphaned foundation records before adding foreign keys, and stop on drift. To roll back, revert the application first and retain the new tables until data recovery is verified.
+- Open `/docusend` as a workspace member. The console shows recent owned documents with a nonempty primary version and known size at most 50 MiB. Use the existing upload flow before creating another tracked link. The v2 API requires a stored document ID and matching byte count. A retry uses the original idempotency key.
+- Keep the foundation usage ledger distinct from workspace-wide plan enforcement. [PR #19](https://github.com/BarunIj/docusend-papermaker/pull/19) changes the welcome flow, global capacity checks and subscription management. Before that merge, reconcile limits, upgrade behavior and the separate Razorpay webhook destinations. Do not point the same live subscription at both implementations.
+- Configure independent secrets for CRM encryption, DNS proofs, deal sessions, trusted deal callbacks, paywall cookies and payment webhooks. Use `CRM_SYNC_ENCRYPTION_KEY`, `AGENCY_PORTAL_VERIFICATION_SECRET`, `DEAL_ROOM_SIGNING_SECRET`, `DEAL_ROOM_CALLBACK_SECRET`, `PAYWALL_TOKEN_SECRET` and provider-specific webhook keys. Keep them server-side. Use a trusted callback adapter only after it validates the provider event against the room, buyer and quoted amount. Without the adapter, later deal stages remain unavailable.
+- The payment console supports one-time Stripe Connect checkout and Gumroad license verification for active PDF document links. Recurring and Lemon Squeezy paywall activation remain unavailable pending complete provider lifecycles. Billing webhook parsing is separate from viewer unlock. DNS, external CRM delivery, payment settlement, booking and signing require independent sandbox checks before live rollout. Never treat fixtures as proof of delivery.

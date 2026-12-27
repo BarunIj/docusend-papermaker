@@ -3,23 +3,24 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
-import { getDataroomViewDocumentStats, getViewPageDuration } from "@/lib/tinybird";
+import {
+  getDataroomViewDocumentStats,
+  getViewPageDuration,
+} from "@/lib/tinybird";
 import { getVideoEventsByDocument } from "@/lib/tinybird/pipes";
 import { CustomUser } from "@/lib/types";
 import {
-  countablePlaybackEvents,
   completionRate,
+  countablePlaybackEvents,
   eventsForView,
   resolveVideoLength,
   watchTimeSeconds,
 } from "@/lib/video-analytics/playback";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     const session = await getServerSession(req, res, authOptions);
     if (!session) {
@@ -211,3 +212,5 @@ export default async function handle(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default withTieredRoom(handle);

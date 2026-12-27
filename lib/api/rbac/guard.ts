@@ -1,6 +1,7 @@
 import { NextApiResponse } from "next";
 import { NextResponse } from "next/server";
 
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 
 import {
@@ -57,7 +58,7 @@ export async function denyDataroomScopedMember({
  * Returns `true` if the request was denied (and a response was sent); the
  * caller should `return` immediately. Returns `false` when access is allowed.
  *
- * Non-scoped roles (ADMIN/MANAGER/MEMBER) are never affected by this guard.
+ * All roles must also pass the room tier when a room ID is supplied.
  */
 export async function enforceDataroomMemberScope({
   userId,
@@ -82,6 +83,14 @@ export async function enforceDataroomMemberScope({
     resolvedRole = membership?.role;
   }
 
+  if (
+    dataroomId &&
+    (!resolvedRole ||
+      !(await canOpenRoom(teamId, dataroomId, resolvedRole, res.req.method)))
+  ) {
+    res.status(403).json({ error: "Forbidden", message: "Room unavailable." });
+    return true;
+  }
   if (!resolvedRole || !isDataroomScopedRole(resolvedRole)) {
     return false;
   }
@@ -98,7 +107,9 @@ export async function enforceDataroomMemberScope({
     select: { dataroomId: true },
   });
 
-  if (!canAccessDataroom(resolvedRole, allowed ? [dataroomId] : [], dataroomId)) {
+  if (
+    !canAccessDataroom(resolvedRole, allowed ? [dataroomId] : [], dataroomId)
+  ) {
     res
       .status(403)
       .json({ error: "You do not have access to this data room." });

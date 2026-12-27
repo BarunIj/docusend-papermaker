@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { withTeamApi } from "@/lib/api/auth/with-session-team";
 import { isDataroomScopedRole } from "@/lib/api/rbac/permissions";
 import { newId } from "@/lib/id-helper";
+import { visibleRooms } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 
 export const config = {
@@ -51,6 +52,7 @@ const getHandler = withTeamApi(
         const datarooms = await prisma.dataroom.findMany({
           where: {
             teamId: teamId,
+            AND: visibleRooms(role),
             ...(scoped ? { id: { in: allowedDataroomIds } } : {}),
           },
           select: {
@@ -80,6 +82,7 @@ const getHandler = withTeamApi(
       const whereClause: Prisma.DataroomWhereInput = {
         teamId: teamId,
         // Dataroom-scoped members only ever see their assigned rooms.
+        AND: visibleRooms(role),
         ...(scoped ? { id: { in: allowedDataroomIds } } : {}),
       };
 
@@ -119,6 +122,7 @@ const getHandler = withTeamApi(
 
       const countWhere: Prisma.DataroomWhereInput = {
         teamId: teamId,
+        AND: visibleRooms(role),
         ...(scoped ? { id: { in: allowedDataroomIds } } : {}),
       };
 

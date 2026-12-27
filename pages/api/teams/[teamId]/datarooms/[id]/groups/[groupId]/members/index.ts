@@ -4,6 +4,7 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { mergeGroupDomains } from "@/lib/utils/email-domain";
@@ -16,7 +17,9 @@ type MembersBody =
   | { ok: false; error: string };
 
 function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
 }
 
 function parseMembersBody(body: unknown): MembersBody {
@@ -70,7 +73,10 @@ async function writeMergedGroupDomains(
           await tx.viewerGroup.update({
             where: { id: groupId },
             data: {
-              domains: mergeGroupDomains(current.domains ?? [], incomingDomains),
+              domains: mergeGroupDomains(
+                current.domains ?? [],
+                incomingDomains,
+              ),
               ...(typeof allowAll === "boolean" ? { allowAll } : {}),
             },
           });
@@ -94,10 +100,7 @@ async function writeMergedGroupDomains(
   throw lastError;
 }
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "POST") {
     // POST /api/teams/:teamId/datarooms/:id/groups/:groupId/members
     const session = await getServerSession(req, res, authOptions);
@@ -197,3 +200,5 @@ export default async function handle(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default withTieredRoom(handle);

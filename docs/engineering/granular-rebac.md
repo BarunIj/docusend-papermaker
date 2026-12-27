@@ -1,0 +1,7 @@
+# Folder and file permissions
+
+For F07, the earlier F08 workspace link remains stable. Open the admin tool and choose an existing restricted viewer group without manually managed permissions. Folder rules compile into the same controls used on viewer links. A deny takes precedence over any descendant grant. A more specific positive rule can narrow downloads. Remove a rule to restore inheritance. Group membership and link settings still apply.
+
+Every edit uses the current signed layout, rule set, controls and revision. Moving or deleting a folder or file removes managed grants for the affected room in the same transaction. After a hierarchy edit, review and remove stale rules, then explicitly grant access again. Existing manual controls and allow-all groups are excluded. Limit each room to 500 items and 64 ancestor levels. The workspace lists 100 groups.
+
+Back up the database. Check for orphan teams, manually assigned control IDs beginning with rebac- and incompatible policy data. Resolve these before applying the team key and move triggers. Leave unverifiable imported tuples unbound and recreate from confirmed authority. Supply the same private WORKSPACE_EVIDENCE_SECRET on every replica. Smoke-test with a restricted group and an external viewer. On rollback revoke managed permissions through the tool first, retain the triggers and audit rows and roll the app back. Do not restore grants from stale exports.
