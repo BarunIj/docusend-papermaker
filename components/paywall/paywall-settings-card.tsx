@@ -246,7 +246,9 @@ export function PaywallSettingsCard({
             >
               <option value="STRIPE_CONNECT">Stripe Connect Express</option>
               <option value="GUMROAD">Gumroad License Key</option>
-              <option value="LEMON_SQUEEZY">Lemon Squeezy</option>
+              <option value="LEMON_SQUEEZY" disabled>
+                Lemon Squeezy (unavailable)
+              </option>
             </select>
           </label>
 
@@ -276,8 +278,12 @@ export function PaywallSettingsCard({
               className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
             >
               <option value="ONE_TIME">One-Time Access</option>
-              <option value="MONTHLY">Monthly Subscription</option>
-              <option value="YEARLY">Yearly Subscription</option>
+              <option value="MONTHLY" disabled>
+                Monthly subscription (unavailable)
+              </option>
+              <option value="YEARLY" disabled>
+                Yearly subscription (unavailable)
+              </option>
             </select>
           </label>
         </div>

@@ -63,6 +63,7 @@ export interface UsageSummary {
 }
 
 export interface FirstLinkOnboardingInput {
+  documentId?: string;
   documentTitle: string;
   fileName?: string;
   fileSizeBytes: number;
@@ -134,9 +135,7 @@ export function isPlanTier(value: unknown): value is PlanTier {
 
 export function isBillingProvider(value: unknown): value is BillingProvider {
   return (
-    value === "RAZORPAY" ||
-    value === "LEMON_SQUEEZY" ||
-    value === "PADDLE"
+    value === "RAZORPAY" || value === "LEMON_SQUEEZY" || value === "PADDLE"
   );
 }
 

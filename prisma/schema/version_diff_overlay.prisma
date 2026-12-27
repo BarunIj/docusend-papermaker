@@ -1,6 +1,9 @@
 model VersionDiffOverlay {
+  roomId String?
+  @@index([teamId,roomId])
   id              String   @id @default(cuid())
   teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey  String   @map("idempotency_key")
   documentId      String   @map("document_id")
   fromVersion     Int      @map("from_version")

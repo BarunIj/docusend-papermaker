@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+
 import { signVersionDiffChecksum } from "./crypto";
 import type { VersionDiffOverlayRepository } from "./repository";
 import type { CreateVersionDiffInput, PatchVersionDiffInput } from "./schema";
 import {
-  VersionDiffOverlayError,
   type VersionDiffCloudEvent,
+  VersionDiffOverlayError,
   type VersionDiffOverlayRecord,
 } from "./types";
 

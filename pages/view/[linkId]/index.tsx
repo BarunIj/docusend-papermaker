@@ -32,6 +32,7 @@ import {
   NotionTheme,
 } from "@/lib/types";
 
+import { PayToViewGate } from "@/components/paywall/pay-to-view-gate";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import CustomMetaTag from "@/components/view/custom-metatag";
 import DataroomView from "@/components/view/dataroom/dataroom-view";
@@ -499,27 +500,29 @@ function ViewPageInner({
           imageUrl={meta.metaImage ?? null}
           url={meta.metaUrl ?? ""}
         />
-        <DocumentView
-          link={link}
-          userEmail={verifiedEmail ?? storedEmail ?? userEmail}
-          userId={userId}
-          isProtected={!!(emailProtected || linkPassword || enableAgreement)}
-          notionData={notionData}
-          brand={brand}
-          showPoweredByBanner={showPoweredByBanner}
-          showAccountCreationSlide={showAccountCreationSlide}
-          useAdvancedExcelViewer={useAdvancedExcelViewer}
-          previewToken={previewToken}
-          disableEditEmail={!!disableEditEmail}
-          urlPasscode={urlPasscode}
-          disableEditPassword={disableEditPassword}
-          hideFooterOnAccessForm={hideFooterOnAccessForm}
-          logoOnAccessForm={logoOnAccessForm}
-          token={storedToken}
-          verifiedEmail={verifiedEmail}
-          annotationsEnabled={annotationsEnabled}
-          textSelectionEnabled={textSelectionEnabled}
-        />
+        <PayToViewGate key={link.id} linkId={link.id}>
+          <DocumentView
+            link={link}
+            userEmail={verifiedEmail ?? storedEmail ?? userEmail}
+            userId={userId}
+            isProtected={!!(emailProtected || linkPassword || enableAgreement)}
+            notionData={notionData}
+            brand={brand}
+            showPoweredByBanner={showPoweredByBanner}
+            showAccountCreationSlide={showAccountCreationSlide}
+            useAdvancedExcelViewer={useAdvancedExcelViewer}
+            previewToken={previewToken}
+            disableEditEmail={!!disableEditEmail}
+            urlPasscode={urlPasscode}
+            disableEditPassword={disableEditPassword}
+            hideFooterOnAccessForm={hideFooterOnAccessForm}
+            logoOnAccessForm={logoOnAccessForm}
+            token={storedToken}
+            verifiedEmail={verifiedEmail}
+            annotationsEnabled={annotationsEnabled}
+            textSelectionEnabled={textSelectionEnabled}
+          />
+        </PayToViewGate>
       </>
     );
   }

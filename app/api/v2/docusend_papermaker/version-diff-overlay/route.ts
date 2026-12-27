@@ -1,24 +1,18 @@
-import {
-  handleDeleteVersionDiffOverlay,
-  handleGetVersionDiffOverlay,
-  handlePatchVersionDiffOverlay,
-  handlePostVersionDiffOverlay,
-} from "./handlers";
+import { read, write } from "@/lib/version-diff-overlay/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleGetVersionDiffOverlay(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handlePostVersionDiffOverlay(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handlePatchVersionDiffOverlay(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDeleteVersionDiffOverlay(request);
-}
+const operation = workspaceEndpoint({
+  feature: "version-diff-overlay",
+  contract: 1,
+  readers: ["ADMIN", "MANAGER"],
+  writers: ["ADMIN", "MANAGER"],
+  read,
+  write,
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

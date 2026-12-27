@@ -1,4 +1,17 @@
 model Team {
+  vdrSyncCircuit VdrSyncCircuit?
+  operationReceipts WorkspaceReceipt[]
+  operationWindows WorkspaceWindow[]
+  telemetrySloWindowRows TelemetrySloWindow[]
+  crmDeliveries CrmDeliveryAttempt[]
+  crmEndpoints CrmWebhookEndpoint[]
+  crmConnections CrmConnection[]
+  dealRooms DealRoom[]
+  agencyWorkspaces AgencyClientWorkspace[]
+  agencyPortal AgencyPortalConfig?
+  billingReceipts BillingWebhookReceipt[]
+  meterEvents UsageMeterEvent[]
+  planQuota TeamPlanQuota?
   id            String         @id @default(cuid())
   name          String
   slug          String?        @unique // Optional human-readable identifier (e.g. "acme"), used for SSO login
@@ -29,6 +42,7 @@ model Team {
   uploadedDocuments DocumentUpload[]
   Tag               Tag[]
   annotations       DocumentAnnotation[] // Annotations created by team members
+  versionDiffOverlayRows VersionDiffOverlay[]
   redactionJobs     DocumentRedactionJob[] // Redaction jobs owned by this team
 
   installedIntegrations InstalledIntegration[]
@@ -101,8 +115,8 @@ model Team {
 
 enum Role {
   ADMIN
-  MANAGER
   MEMBER
+  MANAGER
   // Least-privileged role. Scoped to one or more datarooms via UserDataroom and
   // acts as a room manager inside only those rooms. Denied everywhere else.
   DATAROOM_MEMBER

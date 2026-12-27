@@ -1,6 +1,6 @@
 ## Scope
 
-Part of #… (<FEATURE_ID>) | Refs #… (NEVER use `Closes #` or `Fixes #` on master trackers `#1`, `#10`, `#11`, or `#15`). Describe the actor, 4-layer implementation (Prisma persistence, domain/crypto, fail-closed v2 API, React UI), dependencies, overlapping PRs, and merge owner.
+Part of #… (<FEATURE_ID>) | Refs #… (NEVER use `Closes #` or `Fixes #` on master trackers `#1`, `#10`, `#11`, `#15`, or `#20`). Describe the actor, 4-layer implementation (Prisma persistence, domain/crypto, fail-closed v2 API, React UI), dependencies, overlapping PRs, and merge owner.
 
 ## Acceptance evidence
 
@@ -8,7 +8,7 @@ Part of #… (<FEATURE_ID>) | Refs #… (NEVER use `Closes #` or `Fixes #` on ma
 | ---------------------------------- | ----------------------------------- | ---------------------------- |
 | Replace with one row per criterion | Include success and denial          | Provide the actual test path |
 
-## Reproduction & Negative-Path Proof
+## Reproduction
 
 Describe an observed failure on the base (or denied security case: 401 anonymous, 403 cross-tenant/spoofed-header/RBAC, 409 conflict), the exact command or input, and the corrected result. Include the regression test path.
 
@@ -24,12 +24,14 @@ State simulated and live integrations, remaining gaps, resource measurements, ch
 
 ## Required checklist
 
-- [ ] I implemented all 4 production layers (Prisma schema/migration/repo, real crypto/domain, fail-closed `docusend-auth.ts` API, React UI).
 - [ ] I mapped all acceptance criteria to observed outcomes and real assertions.
-- [ ] I reproduced the failure or new behavior on the base and kept positive + negative regressions.
-- [ ] I ran the full verification gate (`verify-pr-evidence.mjs` + test report) with 0 failed and 0 skipped tests.
-- [ ] I verified denial (401/403), failure, retry, resource limits, and applicable races and UI flows.
-- [ ] I verified compatibility, documentation, deployment steps, and rollback.
-- [ ] I inspected the diff for placeholders, weak crypto, spoofable headers, disabled checks, secrets, and test artifacts.
+- [ ] I reproduced the failure or new behavior on the base and kept the regression.
+- [ ] I ran the full verification command and reviewed every failure, warning and test count.
+- [ ] I tested denial, failure, retry, resource limits and applicable races and UI flows.
+- [ ] I verified compatibility, documentation, deployment steps and rollback.
+- [ ] I inspected the diff for placeholders, disabled checks, secrets and test artifacts.
+
+- [ ] I verified the applicable persistence, domain, API and UI layers and documented any exclusions.
+- [ ] I checked the actual test reports for failures, skipped cases and missing suites.
 
 The merge owner must repeat critical scenarios, check the latest protected results, and resolve all review conversations. Follow [the mandatory guide](https://github.com/BarunIj/docusend-papermaker/issues/15) and [docs/engineering/verification.md](docs/engineering/verification.md).
