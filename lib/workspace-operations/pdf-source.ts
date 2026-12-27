@@ -106,7 +106,9 @@ export async function pdfPages(
   cap = 32,
 ): Promise<Surface[]> {
   if (input.subarray(0, 5).toString() !== "%PDF-") return invalid();
-  const mupdf = await import("mupdf");
+  // Keep Node’s native ESM resolution. The module locates its adjacent WASM
+  // file via import.meta.url and performs top-level asynchronous initialization.
+  const mupdf = await import(/* webpackIgnore: true */ "mupdf");
   try {
     const pdf = new mupdf.PDFDocument(input);
     try {
