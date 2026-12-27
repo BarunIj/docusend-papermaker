@@ -1,4 +1,5 @@
 model CrmConnection {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id                    String   @id @default(cuid())
   teamId                String
   provider              String
@@ -16,6 +17,7 @@ model CrmConnection {
 }
 
 model CrmWebhookEndpoint {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id               String   @id @default(cuid())
   teamId           String
   targetUrl        String
@@ -29,6 +31,7 @@ model CrmWebhookEndpoint {
 }
 
 model CrmDeliveryAttempt {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   id             String   @id @default(cuid())
   teamId         String
   endpointId     String

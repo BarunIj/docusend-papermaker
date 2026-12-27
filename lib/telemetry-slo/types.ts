@@ -1,5 +1,8 @@
 export type TelemetrySloStatus =
-  "HEALTHY" | "BUDGET_WARNING" | "SLO_BREACHED" | "ARCHIVED";
+  | "HEALTHY"
+  | "BUDGET_WARNING"
+  | "SLO_BREACHED"
+  | "ARCHIVED";
 
 export interface TelemetryTraceSample {
   traceId: string;

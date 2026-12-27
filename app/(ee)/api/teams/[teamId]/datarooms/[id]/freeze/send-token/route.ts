@@ -4,6 +4,7 @@ import DataroomFreezeOtp from "@/ee/features/dataroom-freeze/emails/components/d
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth/auth-options";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
 import { sendEmail } from "@/lib/resend";
@@ -35,6 +36,8 @@ export async function POST(
     const teamAccess = await prisma.userTeam.findUnique({
       where: { userId_teamId: { userId, teamId } },
       select: {
+        status: true,
+        blockedAt: true,
         role: true,
         team: { select: { plan: true } },
       },
@@ -42,6 +45,14 @@ export async function POST(
 
     if (!teamAccess) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (
+      teamAccess.status !== "ACTIVE" ||
+      teamAccess.blockedAt ||
+      teamAccess.role === "DATAROOM_MEMBER" ||
+      !(await canOpenRoom(teamId, dataroomId, teamAccess.role, "POST"))
+    ) {
+      return NextResponse.json({ error: "Room unavailable" }, { status: 403 });
     }
 
     if (teamAccess.role !== "ADMIN" && teamAccess.role !== "MANAGER") {

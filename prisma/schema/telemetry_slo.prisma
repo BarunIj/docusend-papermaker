@@ -1,6 +1,7 @@
 model TelemetrySloWindow {
   id              String   @id @default(cuid())
   teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey  String   @map("idempotency_key")
   serviceName     String   @map("service_name")
   windowMinutes   Int      @default(60) @map("window_minutes")
@@ -22,4 +23,20 @@ model TelemetrySloWindow {
   @@unique([teamId, idempotencyKey], map: "uq_f11_team_idempotency")
   @@index([teamId, serviceName])
   @@map("docusend_papermaker_telemetry_slo_windows_f11")
+}
+
+model WorkspaceSpan {
+  id String @id
+  teamId String
+  feature String
+  verb String
+  status Int
+  latencyMs Int
+  units Int
+  sampled Boolean
+  observedAt DateTime @default(now())
+  window WorkspaceWindow @relation(fields:[teamId,feature], references:[teamId,feature], onDelete:Cascade)
+
+  @@index([teamId, feature, observedAt])
+  @@index([teamId, observedAt])
 }

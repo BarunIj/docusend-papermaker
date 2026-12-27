@@ -1,4 +1,8 @@
-import { AuthGuardError, requireTeamAuth } from "@/lib/api/v2/docusend-auth";
+import {
+  AuthGuardError,
+  type TeamMemberRole,
+  requireTeamAuth,
+} from "@/lib/api/v2/docusend-auth";
 import { CrmSyncService } from "@/lib/crm-sync/service";
 import {
   CrmSyncError,
@@ -64,7 +68,7 @@ function handleRouteError(error: unknown): Response {
 async function authorizeTeam(
   request: Request,
   teamId: string,
-  allowedRoles: string[],
+  allowedRoles: TeamMemberRole[],
   deps?: CrmWebhooksHandlerDeps,
 ): Promise<void> {
   if (deps?.authenticate) {

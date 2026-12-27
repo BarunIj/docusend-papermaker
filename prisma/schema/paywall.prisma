@@ -19,6 +19,7 @@ enum PaywallPurchaseStatus {
 }
 
 model PaywallConfig {
+  link Link @relation(fields: [linkId], references: [id], onDelete: Cascade)
   id                     String                 @id @default(cuid())
   teamId                 String
   linkId                 String                 @unique

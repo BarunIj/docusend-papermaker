@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { TelemetrySloError } from "./types";
 
 export const traceSampleSchema = z.object({
@@ -34,10 +35,10 @@ export const deleteTelemetrySloQuerySchema = z.object({
   id: z.string().trim().min(1).max(128),
 });
 
-export function parseTelemetrySchema<T>(
-  schema: z.ZodType<T>,
+export function parseTelemetrySchema<T extends z.ZodTypeAny>(
+  schema: T,
   input: unknown,
-): T {
+): z.output<T> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
     throw new TelemetrySloError(

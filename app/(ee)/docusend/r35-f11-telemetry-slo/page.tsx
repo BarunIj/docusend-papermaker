@@ -1,15 +1,19 @@
-import { TelemetrySloPanel } from "@/components/telemetry-slo/TelemetrySloPanel";
+import Panel from "@/components/telemetry-slo/TelemetrySloPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature11Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F11</p>
-        <h1 className="text-2xl font-semibold tracking-tight">R07 Telemetry, Error & Usage Metering Hook</h1>
-      </header>
-      <TelemetrySloPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Service health"
+      path="/docusend/r35-f11-telemetry-slo"
+      roles={["ADMIN"]}
+    >
+      {({ teamId }) => <Panel teamId={teamId} />}
+    </WorkspacePage>
   );
 }

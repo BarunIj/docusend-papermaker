@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { hashToken } from "@/lib/api/auth/token";
+
 import {
-  AuthGuardError,
-  requireTeamAuth,
   type AuthDependencies,
+  AuthGuardError,
+  requireAuthenticatedTeamMember,
+  requireTeamAuth,
+  resolveSessionUserId,
+  restrictedTokenLookup,
+  sessionEmailLookup,
+  teamMembershipLookup,
 } from "../docusend-auth";
 
 function makeDeps(overrides: Partial<AuthDependencies> = {}): AuthDependencies {
@@ -176,8 +182,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           ? {
               teamId: "team_a",
               userId: "user_1",
-              subjectType: "USER",
-              mode: "STANDARD",
+              subjectType: "user",
+              mode: "live",
+              scopes: "apis.all",
               expires: new Date(Date.now() + 60_000),
             }
           : null,
@@ -197,8 +204,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           findRestrictedToken: async () => ({
             teamId: "team_a",
             userId: "user_1",
-            subjectType: "USER",
-            mode: "STANDARD",
+            subjectType: "user",
+            mode: "live",
+            scopes: "apis.all",
             expires: null,
           }),
         }),
@@ -221,8 +229,9 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
           findRestrictedToken: async () => ({
             teamId: "team_a",
             userId: "user_1",
-            subjectType: "USER",
-            mode: "STANDARD",
+            subjectType: "user",
+            mode: "live",
+            scopes: "apis.all",
             expires: new Date(Date.now() - 10_000),
           }),
         }),
@@ -232,4 +241,118 @@ test("requireTeamAuth authenticates valid RestrictedToken and rejects expired or
       err.httpStatus === 401 &&
       err.code === "EXPIRED_TOKEN",
   );
+});
+
+test("shared team guard rejects missing team, unknown token and unrecognized membership role", async () => {
+  const request = new Request(
+    "https://app.docusend.test/api/v2/teams/team_a/items",
+  );
+  const expectError = (status: number, code: string) => (error: unknown) =>
+    error instanceof AuthGuardError &&
+    error.httpStatus === status &&
+    error.code === code;
+
+  await assert.rejects(
+    () => requireAuthenticatedTeamMember(request, " ", undefined, makeDeps()),
+    expectError(400, "MISSING_TEAM_ID"),
+  );
+  await assert.rejects(
+    () =>
+      requireAuthenticatedTeamMember(
+        new Request(request.url, {
+          headers: { authorization: "Bearer fixture-unregistered" },
+        }),
+        "team_a",
+        undefined,
+        makeDeps({
+          getSessionUserId: async () =>
+            assert.fail("Invalid bearer must not fall back to a session"),
+        }),
+      ),
+    expectError(401, "INVALID_TOKEN"),
+  );
+  await assert.rejects(
+    () =>
+      requireAuthenticatedTeamMember(
+        request,
+        "team_a",
+        undefined,
+        makeDeps({
+          findUserTeamMembership: async () => ({
+            role: "UNRECOGNIZED",
+            status: "ACTIVE",
+            blockedAt: null,
+          }),
+        }),
+      ),
+    expectError(403, "UNKNOWN_ROLE"),
+  );
+});
+
+test("session identity uses its ID first and falls back only to a matching email", async () => {
+  const expectedEmail = "member@example.invalid";
+  const findUser = async (email: string) => {
+    assert.equal(email, expectedEmail);
+    return { id: "lookup-user" };
+  };
+  const noLookup = async () => assert.fail("No email lookup expected");
+  assert.equal(
+    await resolveSessionUserId(
+      { id: "session-user", email: expectedEmail },
+      noLookup,
+    ),
+    "session-user",
+  );
+  assert.equal(
+    await resolveSessionUserId({ email: expectedEmail }, findUser),
+    "lookup-user",
+  );
+  assert.equal(
+    await resolveSessionUserId({ email: expectedEmail }, async () => null),
+    null,
+  );
+  assert.equal(await resolveSessionUserId(undefined, noLookup), null);
+});
+
+test("auth database lookups use the hashed key and combined user-and-team selector", () => {
+  assert.deepEqual(sessionEmailLookup("member@example.invalid"), {
+    where: { email: "member@example.invalid" },
+    select: { id: true },
+  });
+  assert.deepEqual(restrictedTokenLookup("test-digest"), {
+    where: { hashedKey: "test-digest" },
+    select: {
+      teamId: true,
+      userId: true,
+      subjectType: true,
+      mode: true,
+      scopes: true,
+      expires: true,
+    },
+  });
+  assert.deepEqual(teamMembershipLookup("user-a", "team-a"), {
+    where: { userId_teamId: { userId: "user-a", teamId: "team-a" } },
+    select: { role: true, status: true, blockedAt: true },
+  });
+});
+
+test("team membership is required even when a session is valid", async () => {
+  const request = new Request(
+    "https://app.docusend.test/api/v2/teams/team_a/items",
+  );
+  const deps = makeDeps({ findUserTeamMembership: async () => null });
+  await assert.rejects(
+    () => requireAuthenticatedTeamMember(request, "team_a", undefined, deps),
+    (error: unknown) =>
+      error instanceof AuthGuardError &&
+      error.httpStatus === 403 &&
+      error.code === "TEAM_MEMBERSHIP_REQUIRED",
+  );
+  const authorized = await requireAuthenticatedTeamMember(
+    request,
+    "team_a",
+    undefined,
+    makeDeps(),
+  );
+  assert.equal(authorized.role, "ADMIN");
 });

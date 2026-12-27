@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
+
 import {
-  createCloudEvent,
+  type CloudEventEnvelope,
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
-  type CloudEventEnvelope,
+  createCloudEvent,
 } from "@/lib/api/v2/docusend-env";
+
 import { signTelemetryChecksum } from "./crypto";
 import type { TelemetrySloRepository } from "./repository";
 import {

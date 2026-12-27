@@ -1,11 +1,11 @@
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "@/lib/api/v2/docusend-auth";
 import {
-  createSseProgressResponse,
   EnvConfigError,
+  createSseProgressResponse,
 } from "@/lib/api/v2/docusend-env";
 import { PrismaTelemetrySloRepository } from "@/lib/telemetry-slo/repository";
 import {

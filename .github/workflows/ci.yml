@@ -146,36 +146,81 @@ jobs:
       - name: Verify portable CSV and media contracts with native Node
         run: node --test .github/scripts/portable.test.mjs
 
-  # This existing required context must fail even when a prerequisite was
-  # skipped. Keep it independent of the workspace used to run PR code.
-  checks:
+  evidence:
+    name: DocuSend Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@0080882f6c36860b6ba35c610c98ce87d4e2f26f # v2.10.2
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      - name: Verify PR body and diff policy
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then BASE_SHA=HEAD^; fi
+          git diff --no-renames "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/proposed.diff"
+          args=(--diff "$RUNNER_TEMP/proposed.diff")
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr.md"
+            args+=(--pr-body "$RUNNER_TEMP/pr.md")
+          fi
+          node scripts/ci/verify-pr-evidence.mjs "${args[@]}"
+
+  gate:
+    name: DocuSend Verification Gate
     if: ${{ always() }}
-    needs: [verification, security, windows]
+    needs: [evidence, verification]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require both the policy and full test evidence
+        env:
+          EVIDENCE: ${{ needs.evidence.result }}
+          VERIFICATION: ${{ needs.verification.result }}
+        run: test "$EVIDENCE" = success && test "$VERIFICATION" = success
+
+  policy:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/policy.yml
     permissions:
       contents: read
-      statuses: read
+      pull-requests: read
+      issues: read
+
+  # Require the decision from this run, so no old commit status can outlive
+  # an evidence edit or satisfy a later verification of the same revision.
+  checks:
+    if: ${{ always() }}
+    needs: [verification, security, windows, policy, evidence, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Require every verification job to have succeeded
+      - name: Require all applicable jobs on this exact run
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
-      - name: Require the trusted decision for this PR head
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          # The installation PR has no target workflow on its base yet.
-          workflows=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$BASE_SHA")
-          if jq -e 'any(.[]; .name == "policy.yml")' <<< "$workflows"; then
-            gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses" \
-              | jq -e '[.[] | select(.context == "quality-policy" and .creator.login == "github-actions[bot]")][0].state == "success"'
-          else
-            jq -e 'any(.[]; .name == "ci.yml")' <<< "$workflows"
-            echo "Initial installation of the base-branch policy"
-          fi
+          jq -e --arg event "$GITHUB_EVENT_NAME" '
+            keys == ["evidence", "gate", "policy", "security", "verification", "windows"] and
+            ([.evidence, .gate, .security, .verification, .windows] | all(.result == "success")) and
+            (.policy.result == (if $event == "pull_request" then "success" else "skipped" end))
+          ' <<< "$RESULTS"
