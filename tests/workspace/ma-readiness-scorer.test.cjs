@@ -62,6 +62,7 @@ test("the room's edited template and live primary files determine the immutable 
   assert.equal(score.coveragePct, 100);
   assert.equal(score.report.summary.confirmed, 1);
   assert.equal(score.report.items[0].evidence[0].name, doc.name);
+  assert.ok(score.report.items[0].evidence[0].index);
   const change = (version, method = "PATCH") =>
     req({ id, version }, undefined, f.token, method);
   await request(api, change(1), 200);

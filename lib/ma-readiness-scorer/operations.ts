@@ -32,6 +32,11 @@ async function snapshot({ tx, teamId }: Workspace, roomId: string) {
   );
   const { revision, checklist } = getSavedReadiness(room);
   const index = indexReadinessRoom(room);
+  const positions = new Map(
+    index
+      .filter((r) => r.type === "document")
+      .map((r) => [r.id, r.hierarchicalIndex]),
+  );
   const { results, summary } = presentReadiness(
     room,
     checklist,
@@ -52,7 +57,7 @@ async function snapshot({ tx, teamId }: Workspace, roomId: string) {
       requirement: item.requirement,
       status,
       evidence: evidence.map((e) => ({
-        index: e.hierarchicalIndex,
+        index: positions.get(e.id) || e.id,
         name: e.name,
         version: e.version,
         number: e.versionNumber,
