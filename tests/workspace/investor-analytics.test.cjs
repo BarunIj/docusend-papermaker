@@ -120,3 +120,27 @@ test("legacy routes handle absent headers, malformed input and inaccessible sess
   assert.equal((await h.handleListAnalyticsSessions(f.req())).status, 200);
   assert.equal((await h.handleDeleteAnalyticsSession(f.req())).status, 400);
 });
+test("measurement configuration failure leaves reading available without persisting unverifiable rows", async (t) => {
+  const f = await fixture(t);
+  const { reader } = await seed(f);
+  const warning = t.mock.method(console, "warn", () => {});
+  const original = process.env.WORKSPACE_EVIDENCE_SECRET;
+  try {
+    delete process.env.WORKSPACE_EVIDENCE_SECRET;
+    const { child } = await reader();
+    assert.ok(child.id);
+    assert.ok(
+      warning.mock.calls.some(
+        (c) => c.arguments[0] === "Investor measurement unavailable",
+      ),
+    );
+    assert.equal(
+      await f.db.investorAnalyticsSession.count({
+        where: { teamId: f.teamId },
+      }),
+      0,
+    );
+  } finally {
+    process.env.WORKSPACE_EVIDENCE_SECRET = original;
+  }
+});
