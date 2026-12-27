@@ -13,7 +13,7 @@ interface PublicPaywallConfig {
 
 interface PayToViewGateProps {
   linkId: string;
-  onUnlocked: () => void;
+  onUnlocked?: () => void;
   children?: React.ReactNode;
 }
 
@@ -33,6 +33,7 @@ export function PayToViewGate({
   onUnlocked,
   children,
 }: PayToViewGateProps) {
+  const [retry, setRetry] = useState(0);
   const [checking, setChecking] = useState(true);
   const [hasAccess, setHasAccess] = useState(false);
   const [config, setConfig] = useState<PublicPaywallConfig | null>(null);
@@ -44,6 +45,7 @@ export function PayToViewGate({
   useEffect(() => {
     let cancelled = false;
     async function checkAccess() {
+      setHasAccess(false);
       setChecking(true);
       setError(null);
       try {
@@ -60,7 +62,7 @@ export function PayToViewGate({
         setConfig(data?.config || null);
         if (data?.hasAccess) {
           setHasAccess(true);
-          onUnlocked();
+          onUnlocked?.();
         }
       } catch (err) {
         if (!cancelled) {
@@ -78,7 +80,7 @@ export function PayToViewGate({
     return () => {
       cancelled = true;
     };
-  }, [linkId, onUnlocked]);
+  }, [linkId, onUnlocked, retry]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -115,7 +117,7 @@ export function PayToViewGate({
 
       if (json?.data?.mode === "unlocked") {
         setHasAccess(true);
-        onUnlocked();
+        onUnlocked?.();
         return;
       }
       if (json?.data?.checkoutUrl && typeof window !== "undefined") {
@@ -143,6 +145,26 @@ export function PayToViewGate({
     );
   }
 
+  if (
+    !hasAccess &&
+    ((error && !config) ||
+      (typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("paywall") ===
+          "success"))
+  ) {
+    return (
+      <section className="mx-auto max-w-md p-6">
+        <p role="status">{error ?? "Waiting for payment confirmation."}</p>
+        <button
+          type="button"
+          className="underline"
+          onClick={() => setRetry((n) => n + 1)}
+        >
+          Check access again
+        </button>
+      </section>
+    );
+  }
   if (hasAccess) {
     return <>{children}</>;
   }

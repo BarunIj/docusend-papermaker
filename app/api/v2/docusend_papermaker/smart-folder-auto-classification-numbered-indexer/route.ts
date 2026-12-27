@@ -1,7 +1,2 @@
-export {
-  dynamic,
-  GET,
-  POST,
-  PATCH,
-  DELETE,
-} from "../smart-folder-indexer/route";
+export const dynamic = "force-dynamic";
+export { GET, POST, PATCH, DELETE } from "../smart-folder-indexer/route";

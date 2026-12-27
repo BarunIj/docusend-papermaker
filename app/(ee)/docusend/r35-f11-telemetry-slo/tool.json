@@ -1,0 +1,4 @@
+{
+  "title": "Service health",
+  "description": "Inspect measured workspace latency, failures and error budgets."
+}

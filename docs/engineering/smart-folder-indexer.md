@@ -1,0 +1,7 @@
+# Numbered room index
+
+Select a room and build a review index. The application scores extracted text against the established M&A categories, ignoring filenames. Confidence reflects keyword separation, not a statistical probability. A tie, an unreadable file, a scan without text or an unsupported format goes to General for human review. The tool leaves original filenames, placements and access controls intact. A reviewer can move a proposed entry to another category before approving. Category, section and stable ordinal form its number. Gaps after manual correction are intentional.
+
+Each transaction handles at most 20 records, advancing only after the complete checkpoint is durable. The page schedules the next chunk while open. Pause after a batch or resume from the most recent checkpoint after reloading. Changed folder paths, order, membership and current versions invalidate the preview. Rebuild to ingest changes. Up to 2,000 files per index, 100 rooms and three recent batches are shown. Use immutable version objects and the storage constraints in the PDF revision guide. Measure provider latency before increasing batch sizes.
+
+Back up, reconcile orphaned rows and apply the team ownership migration. Leave legacy unverified trees unbound. Use the same private WORKSPACE_EVIDENCE_SECRET everywhere. Verify a misleading filename, pause and resume, correct its proposed category and approve it. Roll back by pausing intake, discarding affected drafts and deploying the preceding build. Preserve tables, receipts and signed history.

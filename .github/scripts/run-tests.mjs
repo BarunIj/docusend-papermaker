@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { checkRun } from "./coverage.mjs";
+import { checkRun, validateTestReport } from "./coverage.mjs";
 
 export const output =
   process.env.RUNNER_TEMP ?? mkdtempSync(join(tmpdir(), "docusend-results-"));
@@ -36,7 +36,10 @@ export function runTests(name, paths, targets = {}) {
     throw Error(
       name + " failed " + (child.error ?? child.signal ?? child.status),
     );
-  checkRun(JSON.parse(readFileSync(report, "utf8")), paths, targets);
+  const evidence = JSON.parse(readFileSync(report, "utf8"));
+  checkRun(evidence, paths, targets);
+  const errors = validateTestReport(evidence);
+  if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "Verified",
     paths.length,

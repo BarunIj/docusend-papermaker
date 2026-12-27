@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
 import {
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
+
 import {
   handleDelete,
   handleGet,
@@ -14,16 +16,16 @@ import {
 import {
   EVENT_TYPE,
   FEATURE_ID,
-  SmartFolderIndexerError,
-  SmartFolderIndexerService,
-  buildDeterministicNumberedTree,
-  computeAuditChecksum,
-  verifyAuditChecksum,
   type ListIndexBatchesInput,
   type SmartFolderIndexBatchCreateData,
   type SmartFolderIndexBatchRecord,
   type SmartFolderIndexBatchUpdateData,
+  SmartFolderIndexerError,
   type SmartFolderIndexerRepository,
+  SmartFolderIndexerService,
+  buildDeterministicNumberedTree,
+  computeAuditChecksum,
+  verifyAuditChecksum,
 } from "../index";
 
 const TEST_SECRET = "test-signing-secret-r35-f48-minimum-32-chars";
@@ -285,12 +287,14 @@ describe("R35-F48 Smart Folder Auto-Classification & Numbered Indexer", () => {
         err instanceof SmartFolderIndexerError && err.httpStatus === 429,
     );
 
-    const failingRepo: SmartFolderIndexerRepository = {
-      ...repo,
-      async list() {
-        throw new Error("db unavailable");
+    const failingRepo: SmartFolderIndexerRepository = Object.assign(
+      Object.create(repo),
+      {
+        async list() {
+          throw new Error("db unavailable");
+        },
       },
-    };
+    );
     const breakerService = new SmartFolderIndexerService({
       repository: failingRepo,
       signingSecret: TEST_SECRET,

@@ -1,6 +1,7 @@
 model SmartFolderIndexBatch {
   id                String   @id @default(cuid())
   teamId            String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey    String   @map("idempotency_key")
   dataroomId        String   @map("dataroom_id")
   fileCount         Int      @map("file_count")

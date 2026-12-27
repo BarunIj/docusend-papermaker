@@ -3,10 +3,12 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { errorhandler } from "@/lib/errorHandler";
-import { safeSlugify } from "@/lib/utils";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
+import { safeSlugify } from "@/lib/utils";
 
 interface FolderWithContents {
   id: string;
@@ -79,10 +81,7 @@ async function createDataroomStructure(
   );
 }
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "POST") {
     // POST /api/teams/:teamId/dataroomId/:id/folders/manage/:folderId/dataroom-to-dataroom
     const session = await getServerSession(req, res, authOptions);
@@ -143,6 +142,19 @@ export default async function handle(
         });
       }
 
+      const membership = await prisma.userTeam.findUnique({
+        where: { userId_teamId: { userId, teamId } },
+        select: { role: true, status: true, blockedAt: true },
+      });
+      if (
+        !membership ||
+        membership.blockedAt ||
+        membership.status !== "ACTIVE" ||
+        membership.role === "DATAROOM_MEMBER" ||
+        typeof dataroomId !== "string" ||
+        !(await canOpenRoom(teamId, dataroomId, membership.role, "POST"))
+      )
+        return res.status(403).json({ message: "Destination unavailable." });
       const targetDataroom = await prisma.dataroom.findUnique({
         where: { id: dataroomId, teamId },
         select: { isFrozen: true },
@@ -180,3 +192,5 @@ export default async function handle(
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 }
+
+export default withTieredRoom(handle);

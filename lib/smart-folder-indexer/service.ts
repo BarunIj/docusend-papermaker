@@ -3,24 +3,25 @@ import {
   TenantTokenBucketRateLimiter,
   createCloudEvent,
 } from "@/lib/api/v2/docusend-env";
+
 import { computeAuditChecksum } from "./crypto";
 import {
   PrismaSmartFolderIndexerRepository,
   type SmartFolderIndexerRepository,
 } from "./repository";
 import {
+  type CreateIndexBatchInput,
   EVENT_SOURCE,
   EVENT_TYPE,
   FEATURE_ID,
-  SLA_MAX_SECS_PER_500_FILES,
-  SmartFolderIndexerError,
-  type CreateIndexBatchInput,
   type IndexBatchStatus,
   type ListIndexBatchesInput,
   type NumberedIndexTree,
   type NumberedTreeEntry,
   type NumberedTreeFolder,
+  SLA_MAX_SECS_PER_500_FILES,
   type SmartFolderIndexBatchRecord,
+  SmartFolderIndexerError,
   type UnstructuredFileInput,
   type UpdateIndexBatchStatusInput,
 } from "./types";
@@ -31,7 +32,7 @@ interface CategoryRule {
   keywords: string[];
 }
 
-const MA_CATEGORY_RULES: CategoryRule[] = [
+export const MA_CATEGORY_RULES: CategoryRule[] = [
   {
     index: 1,
     name: "Corporate",
@@ -132,7 +133,7 @@ const MA_CATEGORY_RULES: CategoryRule[] = [
   },
 ];
 
-const GENERAL_CATEGORY: CategoryRule = {
+export const GENERAL_CATEGORY: CategoryRule = {
   index: 7,
   name: "General",
   keywords: [],

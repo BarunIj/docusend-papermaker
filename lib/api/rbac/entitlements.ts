@@ -1,5 +1,6 @@
 import { Role } from "@prisma/client";
 
+import { visibleRooms } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 
 import { isDataroomScopedRole } from "./permissions";
@@ -13,9 +14,20 @@ import { isDataroomScopedRole } from "./permissions";
 export async function getAllowedDataroomIds(
   userId: string,
   teamId: string,
+  method = "GET",
 ): Promise<string[]> {
   const rows = await prisma.userDataroom.findMany({
-    where: { userId, teamId },
+    where: {
+      userId,
+      teamId,
+      dataroom: {
+        teamId,
+        ...visibleRooms(
+          "DATAROOM_MEMBER",
+          method !== "GET" && method !== "HEAD",
+        ),
+      },
+    },
     select: { dataroomId: true },
   });
   return rows.map((r) => r.dataroomId);

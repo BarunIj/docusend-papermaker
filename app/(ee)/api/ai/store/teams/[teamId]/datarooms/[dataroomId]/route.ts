@@ -6,10 +6,11 @@ import {
   processDocumentForAITask,
 } from "@/ee/features/ai/lib/trigger";
 import { createDataroomVectorStore } from "@/ee/features/ai/lib/vector-stores/create-dataroom-vector-store";
-import { authOptions } from "@/lib/auth/auth-options";
 import { getServerSession } from "next-auth";
 
+import { authOptions } from "@/lib/auth/auth-options";
 import { getFeatureFlags } from "@/lib/featureFlags";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
@@ -44,6 +45,15 @@ export async function POST(
 
     if (!userTeam) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (
+      userTeam.status !== "ACTIVE" ||
+      userTeam.blockedAt ||
+      userTeam.role === "DATAROOM_MEMBER" ||
+      !(await canOpenRoom(teamId, dataroomId, userTeam.role, req.method))
+    ) {
+      return NextResponse.json({ error: "Room unavailable" }, { status: 403 });
     }
 
     // Check if AI feature is enabled for this team

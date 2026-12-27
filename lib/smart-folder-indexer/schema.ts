@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { INDEX_BATCH_STATUSES } from "./types";
 
 export const indexBatchStatusSchema = z.enum(INDEX_BATCH_STATUSES);

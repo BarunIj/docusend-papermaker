@@ -1,7 +1,8 @@
+import { verifyProviderCallbackSignature } from "@/lib/deal-room/crypto";
 import { PrismaDealRoomRepository } from "@/lib/deal-room/prisma-repository";
 import {
-  DealRoomService,
   type AdvanceStageInput,
+  DealRoomService,
 } from "@/lib/deal-room/service";
 import { DealRoomError } from "@/lib/deal-room/types";
 
@@ -29,9 +30,12 @@ export async function handleAdvanceDealRoomStage(
   deps?: PublicDealRoomHandlerDeps,
 ): Promise<Response> {
   try {
+    const raw = await request.text();
     let body: Record<string, unknown>;
     try {
-      body = (await request.json()) as Record<string, unknown>;
+      body = JSON.parse(raw);
+      if (!body || typeof body !== "object" || Array.isArray(body))
+        throw new TypeError("Invalid request body");
     } catch {
       return jsonResponse(
         { error: "Invalid JSON request body", code: "INVALID_JSON" },
@@ -55,6 +59,32 @@ export async function handleAdvanceDealRoomStage(
       (bearerMatch ? bearerMatch[1].trim() : undefined) ||
       (typeof body.buyerToken === "string" ? body.buyerToken : undefined);
 
+    if (["SIGNED", "PAID", "BOOKED"].includes(String(body.targetStage))) {
+      // Bind the exact payload (including the buyer token) to this room.
+      const secret = process.env.DEAL_ROOM_CALLBACK_SECRET;
+      const timestamp = request.headers.get("x-docusend-timestamp") ?? "";
+      if (
+        !secret ||
+        secret.length < 32 ||
+        !/^\d{10}$/.test(timestamp) ||
+        Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+        !buyerToken ||
+        buyerToken !== body.buyerToken ||
+        !verifyProviderCallbackSignature(
+          `${timestamp}.${slug}.${raw}`,
+          request.headers.get("x-docusend-signature") ?? "",
+          secret,
+        )
+      ) {
+        return jsonResponse(
+          {
+            error: "Verified provider callback required.",
+            code: "CALLBACK_REQUIRED",
+          },
+          403,
+        );
+      }
+    }
     const result = await svc.advanceStage({
       slug,
       buyerToken,

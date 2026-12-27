@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { dataroomFreezeArchiveTask } from "@/ee/features/dataroom-freeze/lib/trigger/dataroom-freeze-archive";
 import { getTeamStorageConfigById } from "@/ee/features/storage/config";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth/auth-options";
-
 import {
   buildFolderNameMap,
   buildFolderPathsFromHierarchy,
 } from "@/lib/dataroom/build-folder-hierarchy";
+import { canOpenRoom } from "@/lib/multi-tier-vdr/access";
 import prisma from "@/lib/prisma";
-import { dataroomFreezeArchiveTask } from "@/ee/features/dataroom-freeze/lib/trigger/dataroom-freeze-archive";
 import { CustomUser } from "@/lib/types";
 import { generateTriggerPublicAccessToken } from "@/lib/utils/generate-trigger-auth-token";
 
@@ -32,6 +32,8 @@ export async function POST(
     const teamAccess = await prisma.userTeam.findUnique({
       where: { userId_teamId: { userId, teamId } },
       select: {
+        status: true,
+        blockedAt: true,
         role: true,
         team: { select: { plan: true } },
       },
@@ -39,6 +41,14 @@ export async function POST(
 
     if (!teamAccess) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (
+      teamAccess.status !== "ACTIVE" ||
+      teamAccess.blockedAt ||
+      teamAccess.role === "DATAROOM_MEMBER" ||
+      !(await canOpenRoom(teamId, dataroomId, teamAccess.role, "POST"))
+    ) {
+      return NextResponse.json({ error: "Room unavailable" }, { status: 403 });
     }
 
     if (teamAccess.role !== "ADMIN" && teamAccess.role !== "MANAGER") {

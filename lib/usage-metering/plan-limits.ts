@@ -63,7 +63,11 @@ export function getMetricUsage(
 export function assertWithinQuota(
   quota: Pick<
     TeamPlanQuotaRecord,
-    "planTier" | "linksUsed" | "documentsUsed" | "dataroomsUsed" | "aiCreditsUsed"
+    | "planTier"
+    | "linksUsed"
+    | "documentsUsed"
+    | "dataroomsUsed"
+    | "aiCreditsUsed"
   >,
   metric: UsageMetric,
   delta: number,
@@ -104,7 +108,11 @@ export function assertWithinQuota(
 export function isUpgradeNeeded(
   quota: Pick<
     TeamPlanQuotaRecord,
-    "planTier" | "linksUsed" | "documentsUsed" | "dataroomsUsed" | "aiCreditsUsed"
+    | "planTier"
+    | "linksUsed"
+    | "documentsUsed"
+    | "dataroomsUsed"
+    | "aiCreditsUsed"
   >,
 ): boolean {
   const limits = PLAN_LIMITS[quota.planTier];

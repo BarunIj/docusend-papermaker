@@ -1,15 +1,19 @@
-import { SmartFolderIndexerPanel } from "@/components/smart-folder-indexer/SmartFolderIndexerPanel";
+import Panel from "@/components/smart-folder-indexer/SmartFolderIndexerPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature48Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F48</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Smart Folder Auto-Classification & Numbered Indexer</h1>
-      </header>
-      <SmartFolderIndexerPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Folder index"
+      path="/docusend/r35-f48-smart-folder-indexer"
+      roles={["ADMIN", "MANAGER"]}
+    >
+      {({ teamId }) => <Panel teamId={teamId} />}
+    </WorkspacePage>
   );
 }
