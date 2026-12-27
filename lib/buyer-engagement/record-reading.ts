@@ -29,7 +29,8 @@ export async function recordBuyerReading(
   const pageNumber = Number(event.pageNumber);
   const versionNumber = event.versionNumber ?? 1;
   if (
-    !process.env.TINYBIRD_TOKEN?.trim() ||
+    (!process.env.TINYBIRD_TOKEN?.trim() &&
+      process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED !== "true") ||
     event.bot ||
     !event.ua ||
     AUTOMATED_USER_AGENT.test(event.ua) ||
@@ -92,6 +93,18 @@ export async function recordBuyerReading(
     });
     if (!view) return;
 
+    if (process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED === "true") {
+      const { capture } = await import("@/lib/investor-analytics/capture");
+      await capture({
+        viewId: view.id,
+        page: pageNumber,
+        versionNumber,
+        end: event.time,
+        duration: event.duration,
+        eventId: event.id,
+      }).catch(() => console.warn("Investor measurement unavailable"));
+    }
+    if (!process.env.TINYBIRD_TOKEN?.trim()) return;
     await publishBuyerReading({
       event_id: event.id,
       dataroom_id: session.dataroomId,

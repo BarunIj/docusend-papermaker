@@ -1,135 +1,95 @@
 "use client";
+import {
+  action,
+  card,
+  field,
+  useTool,
+} from "@/components/workspace-operations/useTool";
 
-import React, { useEffect, useState } from "react";
-
-interface InvestorSessionSummary {
+type Report = {
   id: string;
-  documentId: string;
-  viewerHash: string;
-  totalPages: number;
-  totalDwellMs: number;
-  completionRate: number;
-  status: string;
+  name: string;
   version: number;
-}
-
-export interface InvestorAnalyticsPanelProps {
-  teamId: string;
-  documentId?: string;
-}
-
-export function InvestorAnalyticsPanel({
-  teamId,
-  documentId,
-}: InvestorAnalyticsPanelProps) {
-  const [sessions, setSessions] = useState<InvestorSessionSummary[]>([]);
-  const [degraded, setDegraded] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ teamId });
-        if (documentId) params.set("documentId", documentId);
-        const res = await fetch(
-          `/api/v2/docusend_papermaker/tracked-page-by-page-investor-analytics?${params.toString()}`,
-        );
-        if (!res.ok) {
-          const payload = (await res.json().catch(() => ({}))) as {
-            error?: { message?: string };
-          };
-          throw new Error(
-            payload.error?.message ?? `Request failed with ${res.status}`,
-          );
-        }
-        const data = (await res.json()) as {
-          sessions: InvestorSessionSummary[];
-          degraded: boolean;
-        };
-        if (active) {
-          setSessions(data.sessions ?? []);
-          setDegraded(Boolean(data.degraded));
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load investor analytics.",
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [teamId, documentId]);
-
+  stale: boolean;
+  pages: { pageNumber: number; readers: number; dwellMs: number }[];
+};
+export default function Panel({ teamId }: { teamId: string }) {
+  const { data, status, send, busy } = useTool<{
+    documents: { id: string; name: string }[];
+    reports: Report[];
+  }>(teamId, "tracked-page-by-page-investor-analytics");
   return (
-    <section
-      aria-label="Tracked Page-by-Page Investor Analytics"
-      className="rounded-lg border p-4 space-y-4"
-    >
-      <header className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">
-          Page-by-Page Investor Analytics
-        </h2>
-        <span
-          role="status"
-          className="text-xs font-medium px-2 py-1 rounded border"
-        >
-          {degraded ? "Degraded Fallback" : "Live Telemetry"}
-        </span>
-      </header>
-
-      {loading && (
-        <p role="status" aria-busy="true" className="text-sm">
-          Loading investor analytics sessions...
-        </p>
-      )}
-
-      {!loading && error && (
-        <div role="alert" className="rounded border p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      {!loading && !error && sessions.length === 0 && (
-        <p className="text-sm">
-          No tracked investor viewing sessions recorded yet.
-        </p>
-      )}
-
-      {!loading && !error && sessions.length > 0 && (
-        <ul className="divide-y">
-          {sessions.map((s) => (
-            <li
-              key={s.id}
-              className="py-2 flex items-center justify-between text-sm"
-            >
-              <div>
-                <p className="font-medium">
-                  Viewer {s.viewerHash.slice(0, 10)} · {s.status}
+    <div className="space-y-4">
+      <p>
+        Last 30 days · Verified external readers only. Each page needs at least
+        three distinct readers. Overlapping intervals count once.
+      </p>
+      {status}
+      {data &&
+        (data.documents.length ? (
+          <form
+            className={card}
+            onSubmit={(e) => {
+              e.preventDefault();
+              send({ attachmentId: new FormData(e.currentTarget).get("file") });
+            }}
+          >
+            <label>
+              Room PDF
+              <select className={field} name="file" aria-label="Room PDF">
+                {data.documents.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button disabled={busy} className={action}>
+              Measure reading
+            </button>
+          </form>
+        ) : (
+          <p>No eligible PDFs.</p>
+        ))}
+      {data?.reports.map((r) => (
+        <article className={card} key={r.id}>
+          <h2 className="font-semibold">
+            {r.name} · Revision {r.version}
+          </h2>
+          {r.stale ? (
+            <p>Reading activity changed. Recalculate to see current results.</p>
+          ) : (
+            r.pages.map((p) => (
+              <div key={p.pageNumber}>
+                <p>
+                  Page {p.pageNumber} · {p.readers} readers ·{" "}
+                  {(p.dwellMs / 1000).toFixed(1)} s
                 </p>
-                <p className="text-xs opacity-75">
-                  Doc {s.documentId} · {s.totalPages} pages ·{" "}
-                  {Math.round(s.completionRate * 100)}% completed
-                </p>
+                <meter
+                  className="w-full"
+                  aria-label={"Active seconds on page " + p.pageNumber}
+                  max={Math.max(...r.pages.map((a) => a.dwellMs / 1000))}
+                  value={p.dwellMs / 1000}
+                />
               </div>
-              <span className="text-xs font-mono">
-                {(s.totalDwellMs / 1000).toFixed(1)}s dwell
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            ))
+          )}
+          <button
+            className={action}
+            disabled={busy}
+            onClick={() => send({ id: r.id, version: r.version }, "PATCH")}
+          >
+            Recalculate
+          </button>
+          <button
+            className={action}
+            disabled={busy}
+            onClick={() => send({ id: r.id, version: r.version }, "DELETE")}
+          >
+            Archive report
+          </button>
+        </article>
+      ))}
+    </div>
   );
 }

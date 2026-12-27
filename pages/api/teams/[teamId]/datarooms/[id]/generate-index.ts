@@ -4,6 +4,7 @@ import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { ItemType } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import {
   DataroomIndexSource,
   generateDataroomIndex,
@@ -13,10 +14,7 @@ import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 import { IndexFileFormat } from "@/lib/types/index-file";
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -241,3 +239,5 @@ export default async function handle(
     return res.status(500).json({ error: "Error generating index" });
   }
 }
+
+export default withTieredRoom(handle);

@@ -252,6 +252,7 @@ const postHandler = withTeamApi(
     // are excluded (they hold datarooms.write only for rooms they already
     // manage, and the copy would never be assigned to them).
     requiredPermissions: ["datarooms.write"],
+    dataroomParam: "id",
     requiredRoles: ["ADMIN", "MANAGER", "MEMBER"],
   },
 );

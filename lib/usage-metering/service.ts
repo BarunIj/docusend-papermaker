@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+
 import {
   parseProviderWebhookPayload,
   verifyWebhookSignature,
@@ -28,14 +29,12 @@ const MAX_DOCUMENT_TITLE_LENGTH = 200;
 
 export interface UsageMeteringServiceOptions {
   now?: () => Date;
-  generateSlug?: () => string;
   paddleMaxAgeSeconds?: number;
 }
 
 export class UsageMeteringService {
   private readonly repo: UsageMeteringRepository;
   private readonly now: () => Date;
-  private readonly generateSlug: () => string;
   private readonly paddleMaxAgeSeconds?: number;
 
   constructor(
@@ -44,16 +43,17 @@ export class UsageMeteringService {
   ) {
     this.repo = repo;
     this.now = options?.now ?? (() => new Date());
-    this.generateSlug =
-      options?.generateSlug ??
-      (() => `lnk_${crypto.randomBytes(6).toString("hex")}`);
     this.paddleMaxAgeSeconds = options?.paddleMaxAgeSeconds;
   }
 
   async getUsageSummary(teamId: string): Promise<UsageSummary> {
     const cleanTeamId = teamId.trim();
     if (!cleanTeamId) {
-      throw new UsageMeteringError(400, "INVALID_TEAM_ID", "teamId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_TEAM_ID",
+        "teamId is required.",
+      );
     }
 
     const quota = await this.repo.getOrCreateTeamQuota(cleanTeamId);
@@ -84,10 +84,18 @@ export class UsageMeteringService {
     const cleanUserId = userId.trim();
 
     if (!cleanTeamId) {
-      throw new UsageMeteringError(400, "INVALID_TEAM_ID", "teamId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_TEAM_ID",
+        "teamId is required.",
+      );
     }
     if (!cleanUserId) {
-      throw new UsageMeteringError(400, "INVALID_USER_ID", "userId is required.");
+      throw new UsageMeteringError(
+        400,
+        "INVALID_USER_ID",
+        "userId is required.",
+      );
     }
 
     const documentTitle =
@@ -133,20 +141,29 @@ export class UsageMeteringService {
         ? input.fileName.trim()
         : `${documentTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
 
-    const currentQuota = await this.repo.getOrCreateTeamQuota(cleanTeamId);
+    // Creation and duplicate detection use the same locked quota row in production.
+    if (!input.idempotencyKey) {
+      const currentQuota = await this.repo.getOrCreateTeamQuota(cleanTeamId);
+      assertWithinQuota(currentQuota, "documents", 1);
+      assertWithinQuota(currentQuota, "links", 1);
+    }
 
-    // Hard server-side quota enforcement before mutating state
-    assertWithinQuota(currentQuota, "documents", 1);
-    assertWithinQuota(currentQuota, "links", 1);
-
-    const linkSlug = this.generateSlug();
-    const baseKey =
+    const requestKey =
       typeof input.idempotencyKey === "string" &&
       input.idempotencyKey.trim().length > 0
         ? input.idempotencyKey.trim()
-        : `first-link:${cleanTeamId}:${linkSlug}`;
+        : crypto.randomUUID();
 
+    const baseKey = crypto
+      .createHash("sha256")
+      .update(JSON.stringify([cleanTeamId, cleanUserId, requestKey]))
+      .digest("hex");
     const recorded = await this.repo.recordUsageAndIncrement({
+      link: {
+        documentId: input.documentId,
+        name: documentTitle,
+        fileSizeBytes: input.fileSizeBytes,
+      },
       teamId: cleanTeamId,
       actorUserId: cleanUserId,
       increments: [
@@ -163,13 +180,19 @@ export class UsageMeteringService {
       ],
     });
 
+    if (!recorded.linkId)
+      throw new UsageMeteringError(
+        500,
+        "LINK_NOT_SAVED",
+        "No stored link was returned.",
+      );
     const completedAt = this.now();
     const elapsedMs = Math.max(0, completedAt.getTime() - startedAt.getTime());
 
     return {
       teamId: cleanTeamId,
-      linkSlug,
-      shareUrl: `/view/${linkSlug}`,
+      linkSlug: recorded.linkId,
+      shareUrl: `/view/${recorded.linkId}`,
       documentTitle,
       fileName,
       fileSizeBytes: input.fileSizeBytes,
@@ -200,6 +223,17 @@ export class UsageMeteringService {
 
     const existing = await this.repo.findWebhookReceipt(parsed.externalEventId);
     if (existing) {
+      if (
+        existing.teamId !== parsed.teamId ||
+        existing.provider !== provider ||
+        existing.eventType !== parsed.eventType
+      ) {
+        throw new UsageMeteringError(
+          409,
+          "EVENT_CONFLICT",
+          "Conflicting billing event.",
+        );
+      }
       return {
         status: "duplicate",
         provider: existing.provider,

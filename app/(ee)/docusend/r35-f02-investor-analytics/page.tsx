@@ -1,15 +1,19 @@
-import { InvestorAnalyticsPanel } from "@/components/investor-analytics/InvestorAnalyticsPanel";
+import Panel from "@/components/investor-analytics/InvestorAnalyticsPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature02Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F02</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Tracked Page-by-Page Investor Analytics</h1>
-      </header>
-      <InvestorAnalyticsPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Investor reading"
+      path="/docusend/r35-f02-investor-analytics"
+      roles={["ADMIN", "MANAGER"]}
+    >
+      {({ teamId }) => <Panel teamId={teamId} />}
+    </WorkspacePage>
   );
 }

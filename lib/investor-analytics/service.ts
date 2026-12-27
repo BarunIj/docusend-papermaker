@@ -7,9 +7,9 @@ import {
 } from "./crypto";
 import { type InvestorAnalyticsRepository } from "./repository";
 import {
-  InvestorAnalyticsError,
   type AnalyticsDegradedEnvelope,
   type CreateAnalyticsSessionInput,
+  InvestorAnalyticsError,
   type InvestorAnalyticsSessionRecord,
   type InvestorPageDwellEventRecord,
   type PageHeatmapEntry,

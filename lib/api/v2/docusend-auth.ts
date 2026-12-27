@@ -1,4 +1,5 @@
 import { hashToken } from "@/lib/api/auth/token";
+import { normalizeTokenScopes } from "@/lib/oauth/scopes";
 
 export type TeamMemberRole = "ADMIN" | "MANAGER" | "MEMBER";
 
@@ -28,6 +29,7 @@ export interface AuthDependencies {
     userId: string;
     subjectType: string;
     mode: string;
+    scopes: string | null;
     expires: Date | null;
   } | null>;
   findUserTeamMembership: (
@@ -47,6 +49,49 @@ const SPOOFABLE_AUTH_HEADERS = [
   "x-actor-id",
 ];
 
+export async function resolveSessionUserId(
+  user: { id?: string; email?: string | null } | undefined,
+  findUserByEmail: (email: string) => Promise<{ id: string } | null>,
+): Promise<string | null> {
+  if (user?.id) {
+    return user.id;
+  }
+  if (user?.email) {
+    const dbUser = await findUserByEmail(user.email);
+    return dbUser?.id ?? null;
+  }
+  return null;
+}
+
+export function sessionEmailLookup(email: string) {
+  return { where: { email }, select: { id: true } } as const;
+}
+
+export function restrictedTokenLookup(hashedToken: string) {
+  return {
+    where: { hashedKey: hashedToken },
+    select: {
+      teamId: true,
+      userId: true,
+      subjectType: true,
+      mode: true,
+      scopes: true,
+      expires: true,
+    },
+  } as const;
+}
+
+export function teamMembershipLookup(userId: string, teamId: string) {
+  return {
+    where: { userId_teamId: { userId, teamId } },
+    select: {
+      role: true,
+      status: true,
+      blockedAt: true,
+    },
+  } as const;
+}
+
 const DEFAULT_AUTH_DEPS: AuthDependencies = {
   async getSessionUserId(): Promise<string | null> {
     const [{ getServerSession }, { authOptions }, { default: prisma }] =
@@ -59,45 +104,21 @@ const DEFAULT_AUTH_DEPS: AuthDependencies = {
     const user = session?.user as
       | { id?: string; email?: string | null }
       | undefined;
-    if (user?.id) {
-      return user.id;
-    }
-    if (user?.email) {
-      const dbUser = await prisma.user.findUnique({
-        where: { email: user.email },
-        select: { id: true },
-      });
-      return dbUser?.id ?? null;
-    }
-    return null;
+    return resolveSessionUserId(user, (email) =>
+      prisma.user.findUnique(sessionEmailLookup(email)),
+    );
   },
 
   async findRestrictedToken(hashedToken: string) {
     const { default: prisma } = await import("@/lib/prisma");
-    const token = await prisma.restrictedToken.findUnique({
-      where: { hashedKey: hashedToken },
-      select: {
-        teamId: true,
-        userId: true,
-        subjectType: true,
-        mode: true,
-        expires: true,
-      },
-    });
-    return token;
+    return prisma.restrictedToken.findUnique(
+      restrictedTokenLookup(hashedToken),
+    );
   },
 
   async findUserTeamMembership(userId: string, teamId: string) {
     const { default: prisma } = await import("@/lib/prisma");
-    const membership = await prisma.userTeam.findUnique({
-      where: { userId_teamId: { userId, teamId } },
-      select: {
-        role: true,
-        status: true,
-        blockedAt: true,
-      },
-    });
-    return membership;
+    return prisma.userTeam.findUnique(teamMembershipLookup(userId, teamId));
   },
 };
 
@@ -152,8 +173,7 @@ export async function requireTeamAuth(
   }
 
   for (const forbiddenHeader of SPOOFABLE_AUTH_HEADERS) {
-    const headerValue = request.headers.get(forbiddenHeader);
-    if (headerValue !== null && headerValue.trim() !== "") {
+    if (request.headers.has(forbiddenHeader)) {
       throw new AuthGuardError(
         403,
         "SPOOFED_AUTH_HEADER_REJECTED",
@@ -174,6 +194,13 @@ export async function requireTeamAuth(
   let authMethod: "session" | "restricted_token" = "session";
 
   const bearer = extractBearerToken(request);
+  if (!bearer && request.headers.has("authorization")) {
+    throw new AuthGuardError(
+      401,
+      "INVALID_TOKEN",
+      "A bearer token is required.",
+    );
+  }
   if (bearer) {
     const hashed = hashToken(bearer);
     const tokenRecord = await deps.findRestrictedToken(hashed);
@@ -196,6 +223,23 @@ export async function requireTeamAuth(
         403,
         "CROSS_TENANT_TOKEN",
         "Forbidden: token is not scoped to the requested team.",
+      );
+    }
+    // These management operations span several resources. Granular link or
+    // document scopes alone do not grant access to billing or team settings.
+    const scopes = normalizeTokenScopes(tokenRecord.scopes);
+    if (
+      tokenRecord.mode !== "live" ||
+      tokenRecord.subjectType !== "user" ||
+      !(
+        scopes?.includes("apis.all") ||
+        (request.method === "GET" && scopes?.includes("apis.read"))
+      )
+    ) {
+      throw new AuthGuardError(
+        403,
+        "INSUFFICIENT_TOKEN_SCOPE",
+        "This credential cannot access the requested operation.",
       );
     }
     userId = tokenRecord.userId;

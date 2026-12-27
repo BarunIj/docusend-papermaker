@@ -1,7 +1,7 @@
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "@/lib/api/v2/docusend-auth";
 import { PrismaInvestorAnalyticsRepository } from "@/lib/investor-analytics/repository";
 import { InvestorAnalyticsService } from "@/lib/investor-analytics/service";

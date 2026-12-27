@@ -1,24 +1,18 @@
-import {
-  handleCreateAnalyticsSession,
-  handleDeleteAnalyticsSession,
-  handleListAnalyticsSessions,
-  handleRecordPageDwell,
-} from "./handlers";
+import { read, write } from "@/lib/investor-analytics/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleListAnalyticsSessions(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handleCreateAnalyticsSession(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handleRecordPageDwell(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDeleteAnalyticsSession(request);
-}
+const operation = workspaceEndpoint({
+  feature: "investor-analytics",
+  contract: 1,
+  readers: ["ADMIN", "MANAGER"],
+  writers: ["ADMIN", "MANAGER"],
+  read,
+  write,
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

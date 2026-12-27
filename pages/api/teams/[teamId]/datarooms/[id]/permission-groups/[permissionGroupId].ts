@@ -6,15 +6,16 @@ import cuid from "cuid";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { revalidateLinksForPermissionGroup } from "@/lib/api/links/revalidate";
 import {
+  type AncestorUpsertRow,
+  type PermissionUpsertRow,
   buildBulkUpsertPermissionsSql,
   buildDeletePermissionsNotInPayloadSql,
   buildFindAncestorFolderIdsSql,
   buildUpsertAncestorVisibilitySql,
   extractVisibleItemIds,
-  type AncestorUpsertRow,
-  type PermissionUpsertRow,
 } from "@/lib/dataroom/permissions-sql";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
@@ -42,10 +43,7 @@ const patchPermissionGroupSchema = z.object({
   description: z.string().optional(),
 });
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     // GET /api/teams/:teamId/datarooms/:id/permission-groups/:permissionGroupId
     const session = await getServerSession(req, res, authOptions);
@@ -313,9 +311,8 @@ export default async function handle(
         // but a buggy/old client or external API caller might not.
         const ancestorIds = new Set<string>();
         if (findAncestorsSql) {
-          const ancestorRows = await tx.$queryRaw<{ folder_id: string }[]>(
-            findAncestorsSql,
-          );
+          const ancestorRows =
+            await tx.$queryRaw<{ folder_id: string }[]>(findAncestorsSql);
           for (const r of ancestorRows) ancestorIds.add(r.folder_id);
 
           if (ancestorRows.length > 0) {
@@ -466,3 +463,5 @@ export default async function handle(
   res.setHeader("Allow", ["GET", "PATCH", "PUT", "DELETE"]);
   return res.status(405).end(`Method ${req.method} Not Allowed`);
 }
+
+export default withTieredRoom(handle);

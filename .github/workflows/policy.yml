@@ -1,35 +1,23 @@
-name: Trusted PR policy
+name: Read-only PR policy
 
-# Only the base branch supplies executable code. Never check out the PR,
-# install its dependencies, restore caches or run its scripts in this job.
+# CI calls this on pull requests, including fork PRs. Use the verifier from
+# the base commit and inspect proposed changes as data on a separate runner.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, edited, labeled]
+  workflow_call:
 
 permissions:
   contents: read
   pull-requests: read
   issues: read
-  statuses: write
-
-concurrency:
-  group: policy-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
-  review:
+  quality-policy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       NUMBER: ${{ github.event.pull_request.number }}
     steps:
-      - name: Bind policy to the proposed commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context=quality-policy \
-            -f state=pending -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -62,7 +50,13 @@ jobs:
           done < "$RUNNER_TEMP/reviewers"
       - name: Validate changes and evidence with trusted base code
         id: evidence
-        run: node .github/scripts/guard.mjs
+        run: |
+          set -euo pipefail
+          if ! node .github/scripts/guard.mjs 2>"$RUNNER_TEMP/guard.log"; then
+            message=$(head -c 2000 "$RUNNER_TEMP/guard.log" | tr '\r\n' '  ')
+            echo "::error::${message//%/%25}"
+            exit 1
+          fi
       - name: Confirm the linked issue exists in this repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,13 +65,3 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
             | jq -e --argjson number "$ISSUE" '.number == $number and .pull_request == null'
-      - name: Publish result on the exact head
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ job.status }}
-        run: |
-          state=failure
-          if [[ "$RESULT" == success ]]; then state=success; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context=quality-policy \
-            -f state="$state" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null

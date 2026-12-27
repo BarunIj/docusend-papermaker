@@ -5,15 +5,16 @@ import cuid from "cuid";
 import { getServerSession } from "next-auth/next";
 import { z } from "zod";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import {
   revalidateLinkById,
   revalidateLinksForPermissionGroup,
 } from "@/lib/api/links/revalidate";
 import {
+  type AncestorUpsertRow,
   buildFindAncestorFolderIdsSql,
   buildUpsertAncestorVisibilitySql,
   extractVisibleItemIds,
-  type AncestorUpsertRow,
 } from "@/lib/dataroom/permissions-sql";
 import { errorhandler } from "@/lib/errorHandler";
 import prisma from "@/lib/prisma";
@@ -38,10 +39,7 @@ const itemPermissionSchema = z.object({
 
 const permissionsSchema = z.record(z.string(), itemPermissionSchema);
 
-export default async function handle(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     // GET /api/teams/:teamId/datarooms/:id/permission-groups
     const session = await getServerSession(req, res, authOptions);
@@ -228,9 +226,8 @@ export default async function handle(
 
       let ancestorFolderIds: string[] = [];
       if (findAncestorsSql) {
-        const ancestorRows = await prisma.$queryRaw<{ folder_id: string }[]>(
-          findAncestorsSql,
-        );
+        const ancestorRows =
+          await prisma.$queryRaw<{ folder_id: string }[]>(findAncestorsSql);
         ancestorFolderIds = ancestorRows.map((r) => r.folder_id);
       }
 
@@ -327,3 +324,5 @@ export default async function handle(
   res.setHeader("Allow", ["GET", "POST"]);
   return res.status(405).end(`Method ${req.method} Not Allowed`);
 }
+
+export default withTieredRoom(handle);

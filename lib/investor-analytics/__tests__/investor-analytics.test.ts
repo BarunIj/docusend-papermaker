@@ -1,19 +1,20 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-
 import {
   handleCreateAnalyticsSession,
   handleDeleteAnalyticsSession,
   handleListAnalyticsSessions,
   handleRecordPageDwell,
 } from "@/app/api/v2/docusend_papermaker/tracked-page-by-page-investor-analytics/handlers";
+import assert from "node:assert/strict";
+import test from "node:test";
+
 import { type AuthDependencies } from "@/lib/api/v2/docusend-auth";
+
 import { computeAnalyticsChecksum, verifyAnalyticsChecksum } from "../crypto";
 import { type InvestorAnalyticsRepository } from "../repository";
 import { InvestorAnalyticsService } from "../service";
 import {
-  InvestorAnalyticsError,
   type AnalyticsSessionStatus,
+  InvestorAnalyticsError,
   type InvestorAnalyticsSessionRecord,
   type InvestorPageDwellEventRecord,
 } from "../types";
