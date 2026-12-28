@@ -25,7 +25,7 @@ node scripts/ci/verify-pr-evidence.mjs --test-report "$RUNNER_TEMP/regression-ev
 node scripts/ci/verify-pr-evidence.mjs --test-report "$RUNNER_TEMP/browser-evidence.json"
 ```
 
-Save the completed PR body to a local file outside the worktree. Run `node scripts/ci/verify-pr-evidence.mjs --pr-body /tmp/pr-body.md`. GitHub also checks the exact SHA and the base template. Never set a review flag to simulate approval. After an independent maintainer approves protected changes, edit the evidence or apply a label to request a fresh run.
+Save the completed PR body to a local file outside the worktree. Run `node scripts/ci/verify-pr-evidence.mjs --pr-body /tmp/pr-body.md`. GitHub also checks the exact SHA and the base template. Never set a review flag to simulate approval. On owner-authored branches, the personal owner publishes the current SHA in the PR evidence for a fresh check and manually reviews the diff before merge. For other authors, refresh the evidence after approval by an independent maintainer.
 
 ## Batch 1 rollout
 
