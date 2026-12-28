@@ -1,5 +1,10 @@
 const assert = require("node:assert/strict");
 const { journey } = require("./exercise.cjs");
+require("./pdf-runtime.cjs")(
+  "smart-folder-indexer",
+  "smart-folder-auto-classification-numbered-indexer",
+);
+
 journey(
   "r35-f48-smart-folder-indexer",
   "Folder index",

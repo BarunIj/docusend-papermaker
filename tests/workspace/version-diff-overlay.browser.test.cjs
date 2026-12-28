@@ -1,5 +1,10 @@
 const assert = require("node:assert/strict");
 const { journey } = require("./exercise.cjs");
+require("./pdf-runtime.cjs")(
+  "version-diff-overlay",
+  "redline-version-diff-visual-overlay",
+);
+
 journey(
   "r35-f50-version-diff-overlay",
   "Version comparison",
