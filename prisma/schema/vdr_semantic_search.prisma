@@ -1,0 +1,20 @@
+model VdrSemanticSearchIndex {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  dataroomId      String   @map("dataroom_id")
+  queryText       String   @map("query_text")
+  matchedBboxJson Json     @map("matched_bbox_json")
+  searchLatencyMs Int      @default(110) @map("search_latency_ms")
+  status          String   @default("INDEXED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f46_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_vdr_semantic_search_f46")
+}
