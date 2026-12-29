@@ -1,0 +1,19 @@
+model EcosystemFederationLink {
+  id                String   @id @default(cuid())
+  teamId            String   @map("team_id")
+  idempotencyKey    String   @map("idempotency_key")
+  partnerOrgDomain  String   @map("partner_org_domain")
+  negotiatedCaps    Json     @map("negotiated_caps")
+  handshakeLatencyMs Int     @default(24) @map("handshake_latency_ms")
+  status            String   @default("ACTIVE")
+  version           Int      @default(1)
+  auditChecksum     String   @map("audit_checksum")
+  payloadJson       Json     @map("payload_json")
+  createdByUserId   String   @map("created_by_user_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f37_team_idempotency")
+  @@index([teamId, partnerOrgDomain])
+  @@map("docusend_papermaker_ecosystem_federation_links_f37")
+}
