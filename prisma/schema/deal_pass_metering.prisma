@@ -1,0 +1,44 @@
+model DealPassSubscription {
+  id                    String   @id @default(cuid())
+  teamId                String
+  dealId                String
+  skuCode               String   @default("DEAL_PASS_90D_249")
+  priceCents            Int      @default(24900)
+  currency              String   @default("USD")
+  status                String   @default("ACTIVE")
+  startsAt              DateTime
+  expiresAt             DateTime
+  annualUpgradeCreditCents Int   @default(24900)
+  upgradedToAnnualAt    DateTime?
+  invoiceProviderRef    String?
+  webhookSignatureHex   String
+  idempotencyKey        String?
+  version               Int      @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  usageEvents DealPassUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dealId])
+}
+
+model DealPassUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  passId         String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  pass DealPassSubscription? @relation(fields: [passId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
