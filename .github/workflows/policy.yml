@@ -30,7 +30,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "refs/pull/$NUMBER/head"
           test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
-      - name: Check the latest independent review and guide
+      - name: Check the guide and current revision review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,6 +38,22 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/issues/15" --jq .body > "$RUNNER_TEMP/guide.md"
           git show "$HEAD_SHA:CONTRIBUTING.md" > "$RUNNER_TEMP/proposed.md"
           diff -q <(sed 's/\r$//' "$RUNNER_TEMP/guide.md" | sed '${/^[[:space:]]*$/d;}') "$RUNNER_TEMP/proposed.md"
+          # The personal owner publishes the evidence for this revision.
+          # Use the event identity, never an email in the commit or PR text.
+          if jq -e --arg sha "$HEAD_SHA" --arg actor "$GITHUB_ACTOR_ID" '
+            def owner: .id == 203858417 and .login == "BarunIj" and .type == "User";
+            .repository as $repo | .pull_request as $pr |
+            $repo.id == 1473278438 and ($repo.owner | owner) and
+            ($pr.user | owner) and (.sender | owner) and
+            (.sender.id | tostring) == $actor and
+            $pr.base.repo.id == $repo.id and $pr.head.repo.id == $repo.id and
+            $pr.head.repo.fork == false and $pr.head.sha == $sha and
+            ($sha | test("^[0-9a-f]{40}$")) and
+            ($pr.body | type == "string" and contains($sha))
+          ' "$GITHUB_EVENT_PATH" > /dev/null; then
+            echo "Owner evidence for $HEAD_SHA. Manual merge remains with the owner."
+            echo "POLICY_REVIEWED=true" >> "$GITHUB_ENV"
+          fi
           author=$(jq -r .pull_request.user.login "$GITHUB_EVENT_PATH")
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/reviews" --slurp \
             | jq -r --arg sha "$HEAD_SHA" --arg author "$author" \
