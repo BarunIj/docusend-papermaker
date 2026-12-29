@@ -1,0 +1,37 @@
+model AuthzedReliabilityIncident {
+  id                String               @id @default(cuid())
+  teamId            String               @map("team_id")
+  idempotencyKey    String               @map("idempotency_key")
+  zedToken          String               @map("zed_token")
+  objectType        String               @map("object_type")
+  objectId          String               @map("object_id")
+  subjectId         String               @map("subject_id")
+  relation          String
+  isolationDecision String               @map("isolation_decision")
+  status            String               @default("VERIFIED")
+  version           Int                  @default(1)
+  auditChecksum     String               @map("audit_checksum")
+  payloadJson       Json                 @map("payload_json")
+  createdByUserId   String               @map("created_by_user_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  outboxEvents      AuthzedOutboxEvent[]
+
+  @@unique([teamId, idempotencyKey], map: "uq_f09_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_reliability_incidents_f09")
+}
+
+model AuthzedOutboxEvent {
+  id          String                     @id @default(cuid())
+  incidentId  String                     @map("incident_id")
+  teamId      String                     @map("team_id")
+  eventType   String                     @map("event_type")
+  payloadJson Json                       @map("payload_json")
+  deliveredAt DateTime?                  @map("delivered_at")
+  createdAt   DateTime                   @default(now()) @map("created_at")
+  incident    AuthzedReliabilityIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, incidentId])
+  @@map("docusend_papermaker_f09_outbox")
+}
