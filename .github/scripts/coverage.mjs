@@ -12,6 +12,7 @@ export const requiredCases = {
   "lib/agency-portal/__tests__/prisma-repository.test.ts": 2,
   ".github/scripts/foundation-postgres.test.cjs": 8,
   ".github/scripts/required-jobs.test.mjs": 2,
+  ".github/scripts/owner-policy.test.mjs": 14,
   "lib/agency-portal/__tests__/agency-portal.test.ts": 9,
   "lib/api/v2/__tests__/docusend-auth.test.ts": 10,
   "lib/api/v2/__tests__/docusend-env.test.ts": 5,
