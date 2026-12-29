@@ -1,0 +1,22 @@
+model EnterpriseScimSync {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  idpProtocol     String   @default("OIDC") @map("idp_protocol")
+  externalGroupId String   @map("external_group_id")
+  mappedRole      String   @default("MEMBER") @map("mapped_role")
+  tupleCount      Int      @default(0) @map("tuple_count")
+  propagationMs   Int      @default(18) @map("propagation_ms")
+  prevAuditHash   String   @map("prev_audit_hash")
+  status          String   @default("SYNCED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f27_team_idempotency")
+  @@index([teamId, externalGroupId])
+  @@map("docusend_papermaker_enterprise_scim_sync_f27")
+}
