@@ -1,0 +1,38 @@
+model WhiteLabelDomain {
+  id                String                 @id @default(cuid())
+  teamId            String                 @map("team_id")
+  idempotencyKey    String                 @map("idempotency_key")
+  hostname          String
+  verificationToken String                 @map("verification_token")
+  dnsVerified       Boolean                @default(false) @map("dns_verified")
+  tlsStatus         String                 @default("PENDING") @map("tls_status")
+  isolateMemoryMb   Int                    @default(128) @map("isolate_memory_mb")
+  isolateCpuMs      Int                    @default(50) @map("isolate_cpu_ms")
+  status            String                 @default("PENDING_DNS")
+  version           Int                    @default(1)
+  auditChecksum     String                 @map("audit_checksum")
+  payloadJson       Json                   @map("payload_json")
+  createdByUserId   String                 @map("created_by_user_id")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  certificates      WhiteLabelDomainCert[]
+
+  @@unique([teamId, idempotencyKey], map: "uq_f08_team_idempotency")
+  @@unique([teamId, hostname], map: "uq_f08_team_hostname")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_core_f08_state_f08")
+}
+
+model WhiteLabelDomainCert {
+  id                String           @id @default(cuid())
+  domainId          String           @map("domain_id")
+  teamId            String           @map("team_id")
+  fingerprintSha256 String           @map("fingerprint_sha256")
+  issuer            String
+  expiresAt         DateTime         @map("expires_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  domain            WhiteLabelDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, domainId])
+  @@map("docusend_papermaker_f08_certs")
+}
