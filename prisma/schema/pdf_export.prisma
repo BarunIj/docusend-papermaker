@@ -1,0 +1,21 @@
+model DocumentExportJob {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  documentId      String   @map("document_id")
+  templateKey     String   @map("template_key")
+  format          String   @default("PDF_A")
+  artifactSha256  String   @map("artifact_sha256")
+  renderMs        Int      @default(350) @map("render_ms")
+  status          String   @default("COMPLETED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f24_team_idempotency")
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_document_export_jobs_f24")
+}
