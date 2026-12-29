@@ -15,6 +15,9 @@ journey(
     });
     await refresh();
     await submit("Apply rule");
+    await page
+      .getByText("Permission notification queued", { exact: true })
+      .waitFor();
     await page.getByText("Terms · VIEW", { exact: true }).waitFor();
     assert.equal(
       await f.db.viewerGroupAccessControls.count({

@@ -16,7 +16,7 @@ Run one scheduled invocation per configured team with Node 24 and the normal pri
 node --import tsx workers/rebac-outbox.cjs
 ```
 
-The command drains up to 20 batches of 500 per invocation. Schedule it at subsecond intervals for low latency. A live lease blocks a second worker on that team for up to 30 seconds after an interrupted attempt. Other teams continue independently. Failed batches use exponential jitter and a two-minute cooldown after five attempts. At eight attempts the affected events enter the dead-letter queue. Inspect failed event IDs by team and repair the receiver before replaying one with the same configured identity.
+The command drains up to 20 batches of 500 per invocation. Schedule it at subsecond intervals for low latency. A live lease blocks a second worker on that team for up to 30 seconds after an interrupted attempt. Other teams continue independently. Failed batches use exponential jitter and a two-minute cooldown after five attempts. At eight attempts the affected events enter the dead-letter queue. An expired eighth claim is quarantined by the next scheduled invocation, even if a process exited before acknowledging it. The permissions panel shows the latest delivery state on refresh. Inspect failed event IDs by team and repair the receiver before replaying one with the same configured identity.
 
 ```bash
 node --import tsx workers/rebac-outbox.cjs replay "$EVENT_ID"

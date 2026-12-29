@@ -53,6 +53,30 @@ test("managed permissions reach the viewer and parent denial, moved items, loops
   const reader = progress.body.getReader();
   assert.match(new TextDecoder().decode((await reader.read()).value), /queued/);
   await reader.cancel();
+  const access = { userId_teamId: { teamId, userId: f.userId } };
+  const restricted = (await api.GET(status(f))).body.getReader();
+  assert.match(
+    new TextDecoder().decode((await restricted.read()).value),
+    /queued/,
+  );
+  await db.userTeam.update({ where: access, data: { blockedAt: new Date() } });
+  try {
+    const next = await restricted.read();
+    assert.equal(next.done, true);
+    assert.equal(next.value, undefined);
+  } finally {
+    await db.userTeam.update({ where: access, data: { blockedAt: null } });
+  }
+  assert.equal(
+    (
+      await request(
+        api,
+        f.req(undefined, undefined, f.token, "GET", "&delivery=" + delivery),
+        200,
+      )
+    ).status,
+    "queued",
+  );
   assert.equal(await db.granularRebacDelivery.count({ where: { teamId } }), 1);
   let time = Date.now() + 1000;
   const secret = "q".repeat(32);
@@ -254,6 +278,26 @@ test("durable ACL delivery sustains the scheduled target and supports controlled
     },
   };
   assert.equal(await deliver(db, target), 1);
+  const exhausted = notice(10002);
+  await q.create({
+    data: {
+      ...exhausted,
+      attempts: 8,
+      lease: "lost-after-send",
+      nextAt: new Date(0),
+    },
+  });
+  assert.equal(await deliver(db, target), 0);
+  assert.ok(
+    (await q.findUniqueOrThrow({ where: { id: exhausted.id } })).deadAt,
+  );
+  assert.equal(await replay(db, undefined, exhausted.id), 0);
+  assert.equal(await replay(db, teamId, undefined), 0);
+  assert.equal(await replay(db, teamId, exhausted.id), 1);
+  await q.update({ where: { id: exhausted.id }, data: { trace: "modified" } });
+  await assert.rejects(deliver(db, target), /unacknowledged/);
+  assert.ok(!consumed.has(exhausted.id));
+  await q.delete({ where: { id: exhausted.id } });
   const start = performance.now();
   for (let batch = 0; batch < 20; batch++) {
     const data = Array.from({ length: 500 }, (_, i) =>

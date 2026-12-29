@@ -15,7 +15,15 @@ type Rule = {
   resourceId: string;
   relation: string;
 };
+const dispatchLabels = {
+  queued: "Permission notification queued",
+  sending: "Sending permission notification",
+  retry: "Permission notification will be retried",
+  dead: "Permission notification failed. Contact a workspace administrator.",
+  delivered: "Permission notification delivered",
+};
 type Data = {
+  deliveryStatus?: keyof typeof dispatchLabels;
   groups: { id: string; name: string }[];
   groupId: string;
   token: string;
@@ -66,6 +74,9 @@ export default function Panel({ teamId }: { teamId: string }) {
                 ))}
               </select>
             </label>
+            {data.deliveryStatus && (
+              <p aria-live="polite">{dispatchLabels[data.deliveryStatus]}</p>
+            )}
             {data.external ? (
               <p>
                 This group uses manual controls. Manage it in the existing group

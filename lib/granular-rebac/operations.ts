@@ -161,6 +161,18 @@ function evaluate(state: State) {
     };
   });
 }
+function deliveryStatus(row: {
+  receipt: string | null;
+  deadAt: Date | null;
+  lease: string | null;
+  attempts: number;
+}) {
+  if (row.receipt) return "delivered";
+  if (row.deadAt) return "dead";
+  if (row.lease) return "sending";
+  return row.attempts ? "retry" : "queued";
+}
+
 export async function read(ctx: Workspace, raw: Input) {
   if ("delivery" in raw) {
     const { delivery } = z
@@ -174,15 +186,7 @@ export async function read(ctx: Workspace, raw: Input) {
     return {
       delivery,
       revision: row.revision,
-      status: row.receipt
-        ? "delivered"
-        : row.deadAt
-          ? "dead"
-          : row.lease
-            ? "sending"
-            : row.attempts
-              ? "retry"
-              : "queued",
+      status: deliveryStatus(row),
       attempts: row.attempts,
     };
   }
@@ -191,14 +195,20 @@ export async function read(ctx: Workspace, raw: Input) {
   const target = groupId ?? choices[0]?.id;
   if (!target) return { groups: choices, items: [] };
   const s = await snapshot(ctx, target);
+  const latest = await ctx.tx.granularRebacDelivery.findFirst({
+    where: { teamId: ctx.teamId, policy: { principalId: target } },
+    orderBy: { seq: "desc" },
+    select: {
+      id: true,
+      receipt: true,
+      deadAt: true,
+      lease: true,
+      attempts: true,
+    },
+  });
   return {
-    delivery: (
-      await ctx.tx.granularRebacDelivery.findFirst({
-        where: { teamId: ctx.teamId, policy: { principalId: target } },
-        orderBy: { seq: "desc" },
-        select: { id: true },
-      })
-    )?.id,
+    delivery: latest?.id,
+    deliveryStatus: latest ? deliveryStatus(latest) : undefined,
     groups: choices,
     groupId: target,
     token: s.token,

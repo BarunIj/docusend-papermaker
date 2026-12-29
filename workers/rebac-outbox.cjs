@@ -53,8 +53,9 @@ async function deliver(
 ) {
   const dest = new URL(url);
   if (
-    !teamId ||
-    !secret ||
+    typeof teamId !== "string" ||
+    !teamId.trim() ||
+    typeof secret !== "string" ||
     secret.length < 32 ||
     dest.protocol !== "https:" ||
     dest.username ||
@@ -69,6 +70,18 @@ async function deliver(
     // Serialize claim only. Never hold a transaction across delivery. An
     // outstanding lease or a cooling-down head blocks this tenant alone.
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${"rebac:" + teamId},0))`;
+    // Count expired claims too. A crash after sending the eighth request
+    // must not create a ninth attempt outside the replay procedure.
+    await tx.granularRebacDelivery.updateMany({
+      where: {
+        teamId,
+        receipt: null,
+        deadAt: null,
+        attempts: { gte: 8 },
+        nextAt: { lte: new Date(now()) },
+      },
+      data: { deadAt: new Date(now()), lease: null },
+    });
     const rows = await tx.granularRebacDelivery.findMany({
       where: { teamId, receipt: null, deadAt: null },
       orderBy: { seq: "asc" },
@@ -142,6 +155,13 @@ async function deliver(
   return result.count;
 }
 async function replay(db, teamId, id) {
+  if (
+    typeof teamId !== "string" ||
+    !teamId.trim() ||
+    typeof id !== "string" ||
+    !id.trim()
+  )
+    return 0;
   const { count } = await db.granularRebacDelivery.updateMany({
     where: { teamId, id, deadAt: { not: null }, receipt: null, lease: null },
     data: { deadAt: null, attempts: 0, nextAt: new Date() },

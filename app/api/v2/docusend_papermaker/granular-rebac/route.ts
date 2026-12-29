@@ -28,18 +28,25 @@ export async function GET(request: Request) {
     async pull(controller) {
       if (!next)
         await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-      if (cancelled || request.signal.aborted) {
+      if (cancelled) return;
+      if (request.signal.aborted) {
         controller.close();
         return;
       }
       // Repeat the team membership and budget check for every event.
       const current = next ?? (await operation(request));
       next = undefined;
-      if (!current.ok) {
+      if (cancelled) return;
+      if (!current.ok || request.signal.aborted) {
         controller.close();
         return;
       }
       const data = await current.json();
+      if (cancelled) return;
+      if (request.signal.aborted) {
+        controller.close();
+        return;
+      }
       controller.enqueue(
         encode.encode(
           "event: delivery\ndata: " + JSON.stringify(data) + "\n\n",
