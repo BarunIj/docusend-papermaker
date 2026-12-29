@@ -1,0 +1,42 @@
+model PostCloseHandoverVault {
+  id                    String   @id @default(cuid())
+  teamId                String
+  dealId                String
+  title                 String
+  status                String   @default("DRAFT")
+  storageTier           String   @default("R2_COLD_ARCHIVE")
+  wormSealed            Boolean  @default(false)
+  wormRetentionUntil    DateTime
+  closingBinderDigest   String
+  covenantsJson         Json     @default("[]")
+  earnoutMilestonesJson Json     @default("[]")
+  idempotencyKey        String?
+  version               Int      @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  usageEvents PostCloseHandoverUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dealId])
+}
+
+model PostCloseHandoverUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  vaultId        String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  vault PostCloseHandoverVault? @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
