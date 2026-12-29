@@ -1,0 +1,46 @@
+model OfflineBriefcaseBundle {
+  id                   String   @id @default(cuid())
+  teamId               String
+  documentId           String
+  recipientUserId      String
+  title                String
+  status               String   @default("ACTIVE")
+  cipherAlgorithm      String   @default("AES-256-GCM")
+  encryptedPayloadB64  String
+  ivHex                String
+  authTagHex           String
+  leaseTokenSignature  String
+  leaseExpiresAt       DateTime
+  maxClockSkewSec      Int      @default(60)
+  execBriefDigest      String
+  wipedAt              DateTime?
+  idempotencyKey       String?
+  version              Int      @default(1)
+  deletedAt            DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  usageEvents OfflineBriefcaseUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, recipientUserId])
+}
+
+model OfflineBriefcaseUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  bundleId       String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  bundle OfflineBriefcaseBundle? @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
