@@ -144,3 +144,93 @@ test("measurement configuration failure leaves reading available without persist
     process.env.WORKSPACE_EVIDENCE_SECRET = original;
   }
 });
+
+test("OWN-03 streams bounded report progress, revalidates the actor and shares REST receipts", async (t) => {
+  const grpc = require("@grpc/grpc-js");
+  const { Reading, start } = require("../../workers/investor-reports.cjs");
+  const f = await fixture(t),
+    other = await fixture(t);
+  const { reader, file } = await seed(f);
+  await reader();
+  await reader();
+  await reader();
+  const listener = await start(0);
+  const client = new Reading(
+    "127.0.0.1:" + listener.port,
+    grpc.credentials.createInsecure(),
+  );
+  t.after(() => {
+    client.close();
+    listener.close();
+  });
+  const open = (token = f.token) => {
+    const metadata = new grpc.Metadata();
+    metadata.set("authorization", "Bearer " + token);
+    metadata.set("workspace", f.teamId);
+    const stream = client.refresh(metadata, { deadline: Date.now() + 30000 });
+    return { stream, it: stream[Symbol.asyncIterator]() };
+  };
+  const msg = {
+    schemaVersion: 1,
+    attachmentId: file.id,
+    key: crypto.randomUUID(),
+  };
+  const call = async (c, command) => {
+    c.stream.write(command);
+    const progress = (await c.it.next()).value;
+    assert.equal(progress.key, command.key);
+    if (progress.phase === "PROCESSING") return (await c.it.next()).value;
+    return progress;
+  };
+  const one = async (token) => {
+    const c = open(token);
+    const res = await call(c, msg);
+    c.stream.end();
+    assert.ok((await c.it.next()).done);
+    return res;
+  };
+  assert.equal((await one("invalid-token")).status, 401);
+  assert.equal((await one(other.token)).status, 403);
+  const c = open();
+  assert.equal((await call(c, { ...msg, schemaVersion: 2 })).status, 400);
+  const times = [];
+  for (let i = 0; i < 20; i++) {
+    const at = performance.now();
+    const item = await call(c, { ...msg, key: crypto.randomUUID() });
+    times.push(performance.now() - at);
+    assert.equal(item.status, 201);
+    assert.equal(item.phase, "COMMITTED");
+    assert.equal(
+      item.eventType,
+      "com.signet.r35.tracked_page_by_page_investor_analytics.v1",
+    );
+  }
+  const p95 = times.sort((a, b) => a - b)[18];
+  console.log("F02 gRPC fresh report p95 ms", p95);
+  assert.ok(p95 < 650, "Report processing exceeded the p95 budget");
+  const requests = Array.from({ length: 5 }, () => one(f.token));
+  const results = await Promise.all(requests);
+  assert.equal(results.filter((r) => r.status === 201).length, 1);
+  assert.equal(results.filter((r) => r.replayed).length, 4);
+  const { target } = await request(
+    api,
+    f.req({ attachmentId: file.id }, msg.key),
+    200,
+  );
+  assert.deepEqual([...new Set(results.map((r) => r.reportId))], [target]);
+  assert.equal(
+    (await call(c, { ...msg, attachmentId: "another" })).status,
+    409,
+  );
+  const where = { userId_teamId: { userId: f.userId, teamId: f.teamId } };
+  await f.db.userTeam.update({ where, data: { blockedAt: new Date() } });
+  const denied = await call(c, msg);
+  assert.equal(denied.status, 403);
+  assert.ok(!denied.reportId);
+  c.stream.end();
+  assert.ok((await c.it.next()).done);
+  assert.equal(
+    await f.db.investorReadingReport.count({ where: { teamId: f.teamId } }),
+    21,
+  );
+});

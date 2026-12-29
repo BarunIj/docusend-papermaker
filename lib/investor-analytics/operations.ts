@@ -117,12 +117,14 @@ async function report(
     },
     select: { id: true },
   });
+  const eligibleParents = new Set(parents.map((p) => p.id));
   const eligible = new Set(
     views
       .filter(
         (r) =>
           !internal.has(r.viewer?.email.toLowerCase()) &&
-          parents.some((p) => p.id === r.dataroomViewId),
+          r.dataroomViewId !== null &&
+          eligibleParents.has(r.dataroomViewId),
       )
       .map((r) => r.id),
   );

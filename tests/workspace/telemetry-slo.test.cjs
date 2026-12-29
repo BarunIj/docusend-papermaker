@@ -152,3 +152,34 @@ test("original adapter rejects an invalid window before invoking the collector",
     0,
   );
 });
+
+test("server-measured multi-unit operations keep a trace without collecting identifiers", async (t) => {
+  const { measure } = require("../../lib/workspace-operations/measure");
+  const f = await fixture(t),
+    { teamId, db } = f;
+  const feature = "billable-export";
+  await db.workspaceWindow.create({ data: { teamId, feature, count: 1 } });
+  await measure({
+    teamId,
+    feature,
+    verb: "POST",
+    start: performance.now(),
+    status: 201,
+    units: 3,
+  });
+  const span = await db.workspaceSpan.findFirstOrThrow({
+    where: { teamId, feature },
+  });
+  assert.equal(span.sampled, true);
+  assert.equal(span.units, 3);
+  const { target } = await request(
+    api,
+    f.req({ ...cmd, serviceName: feature }),
+    201,
+  );
+  const row = await db.telemetrySloWindow.findFirstOrThrow({
+    where: { teamId, id: target },
+  });
+  assert.equal(row.sampledTraces, 1);
+  assert.equal(row.payloadJson.units, 3);
+});
