@@ -1,0 +1,19 @@
+model PiiRedactionGateScan {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  documentId          String   @map("document_id")
+  findingsCount       Int      @default(0) @map("findings_count")
+  findingsJson        Json     @map("findings_json")
+  status              String   @default("BLOCKED")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f54_team_idempotency")
+  @@index([teamId, documentId])
+  @@map("docusend_papermaker_pii_redaction_gate_f54")
+}
