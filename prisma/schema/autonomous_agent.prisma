@@ -1,0 +1,21 @@
+model AutonomousAgentRun {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  goalSummary     String   @map("goal_summary")
+  maxSteps        Int      @default(8) @map("max_steps")
+  stepsExecuted   Int      @default(0) @map("steps_executed")
+  spinUpMs        Int      @default(620) @map("spin_up_ms")
+  planGraphJson   Json     @map("plan_graph_json")
+  status          String   @default("PLANNED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f35_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_autonomous_agent_runs_f35")
+}
