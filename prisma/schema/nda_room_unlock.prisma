@@ -1,0 +1,43 @@
+model NdaRoomUnlockGate {
+  id                  String   @id @default(cuid())
+  teamId              String
+  dataroomId          String
+  ndaTemplateHash     String
+  requiredQuorum      Int      @default(1)
+  signedCount         Int      @default(0)
+  status              String   @default("PENDING_QUORUM")
+  complianceStandard  String   @default("ESIGN_EIDAS")
+  signersJson         Json     @default("[]")
+  redlineFindingsJson Json     @default("[]")
+  aclGrantTokenHash   String?
+  unlockedAt          DateTime?
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents NdaRoomUnlockUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dataroomId])
+}
+
+model NdaRoomUnlockUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  gateId         String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  gate NdaRoomUnlockGate? @relation(fields: [gateId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
