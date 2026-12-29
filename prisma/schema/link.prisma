@@ -11,6 +11,7 @@ enum LinkAudienceType {
 }
 
 model Link {
+  paywall PaywallConfig?
   id                         String     @id @default(cuid())
   document                   Document?  @relation(fields: [documentId], references: [id], onDelete: Cascade)
   documentId                 String? // This can be nullable, representing links without documents

@@ -1,0 +1,41 @@
+model TeamPlanQuota {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  id              String   @id @default(cuid())
+  teamId          String   @unique
+  planTier        String   @default("FREE")
+  billingProvider String?
+  externalSubId   String?
+  linksUsed       Int      @default(0)
+  documentsUsed   Int      @default(0)
+  dataroomsUsed   Int      @default(0)
+  aiCreditsUsed   Int      @default(0)
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model UsageMeterEvent {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  id             String   @id @default(cuid())
+  teamId         String
+  metric         String
+  delta          Int
+  idempotencyKey String   @unique
+  actorUserId    String?
+  createdAt      DateTime @default(now())
+
+  @@index([teamId, metric], map: "usage_evt_team_metric_idx")
+}
+
+model BillingWebhookReceipt {
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  id              String   @id @default(cuid())
+  provider        String
+  externalEventId String   @unique
+  teamId          String
+  eventType       String
+  planTierApplied String?
+  processedAt     DateTime @default(now())
+
+  @@index([teamId, provider], map: "billing_rcpt_team_prov_idx")
+}

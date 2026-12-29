@@ -1,6 +1,6 @@
 ## Scope
 
-Refs #… (include the tracker feature number or standalone issue). Describe the actor, implementation, dependencies, overlapping PRs and merge owner.
+Part of #… (<FEATURE_ID>) | Refs #… (NEVER use `Closes #` or `Fixes #` on master trackers `#1`, `#10`, `#11`, `#15`, or `#20`). Describe the actor, 4-layer implementation (Prisma persistence, domain/crypto, fail-closed v2 API, React UI), dependencies, overlapping PRs, and merge owner.
 
 ## Acceptance evidence
 
@@ -10,17 +10,17 @@ Refs #… (include the tracker feature number or standalone issue). Describe the
 
 ## Reproduction
 
-Describe an observed failure on the base, the exact command or input, and the corrected result. Include the regression path.
+Describe an observed failure on the base (or denied security case: 401 anonymous, 403 cross-tenant/spoofed-header/RBAC, 409 conflict), the exact command or input, and the corrected result. Include the regression test path.
 
 ## Verification
 
 Tested head `<full SHA>`
 
-List actual commands and results including pass counts, coverage, denied cases, production build, security and dependency comparisons, and desktop/mobile evidence. Redact sensitive data.
+List actual commands and results including pass counts (`0` failed, `0` skipped), coverage, `prisma validate`, Prettier, strict `tsc --noEmit`, `verify-pr-evidence.mjs`, denied cases, production build, and desktop/mobile UI evidence. Redact sensitive data.
 
 ## Risks and rollout
 
-State simulated and live integrations, remaining gaps, resource measurements, changed dependencies, compatibility, configuration, migrations and rollback. Explain every inapplicable feature-specific test.
+State simulated and live integrations, remaining gaps, resource measurements, changed dependencies, compatibility, configuration, migrations, and rollback. Explain every inapplicable feature-specific test.
 
 ## Required checklist
 
@@ -31,4 +31,7 @@ State simulated and live integrations, remaining gaps, resource measurements, ch
 - [ ] I verified compatibility, documentation, deployment steps and rollback.
 - [ ] I inspected the diff for placeholders, disabled checks, secrets and test artifacts.
 
-The merge owner must repeat critical scenarios, check the latest protected results and resolve all review conversations. Follow [the mandatory guide](https://github.com/BarunIj/docusend-papermaker/issues/15).
+- [ ] I verified the applicable persistence, domain, API and UI layers and documented any exclusions.
+- [ ] I checked the actual test reports for failures, skipped cases and missing suites.
+
+The merge owner must repeat critical scenarios, check the latest protected results, and resolve all review conversations. Follow [the mandatory guide](https://github.com/BarunIj/docusend-papermaker/issues/15) and [docs/engineering/verification.md](docs/engineering/verification.md).
