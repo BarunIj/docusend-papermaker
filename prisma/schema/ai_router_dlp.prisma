@@ -1,0 +1,37 @@
+model AiRoutingTrace {
+  id                  String    @id @default(cuid())
+  teamId              String    @map("team_id")
+  idempotencyKey      String    @map("idempotency_key")
+  selectedModel       String    @map("selected_model")
+  paretoScore         Float     @map("pareto_score")
+  dlpRedactionCount   Int       @default(0) @map("dlp_redaction_count")
+  promptTokens        Int       @default(0) @map("prompt_tokens")
+  completionTokens    Int       @default(0) @map("completion_tokens")
+  estimatedCostMicros Int       @default(0) @map("estimated_cost_micros")
+  serverLatencyMs     Int       @default(0) @map("server_latency_ms")
+  status              String    @default("COMPLETED")
+  version             Int       @default(1)
+  auditChecksum       String    @map("audit_checksum")
+  payloadJson         Json      @map("payload_json")
+  createdByUserId     String    @map("created_by_user_id")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f10_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_ai_routing_traces_f10")
+}
+
+model AiTenantBudgetLedger {
+  id                 String   @id @default(cuid())
+  teamId             String   @unique @map("team_id")
+  tokenQuota         Int      @default(100000) @map("token_quota")
+  tokensConsumed     Int      @default(0) @map("tokens_consumed")
+  costMicrosConsumed Int      @default(0) @map("cost_micros_consumed")
+  version            Int      @default(1)
+  auditChecksum      String   @map("audit_checksum")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("docusend_papermaker_f10_budget_ledger")
+}
