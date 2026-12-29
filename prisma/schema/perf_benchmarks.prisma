@@ -1,0 +1,22 @@
+model PerfBenchmarkRun {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  routeKey        String   @map("route_key")
+  cacheStrategy   String   @default("SINGLEFLIGHT_LRU") @map("cache_strategy")
+  baselineP95Ms   Int      @map("baseline_p95_ms")
+  optimizedP95Ms  Int      @map("optimized_p95_ms")
+  reductionPct    Float    @map("reduction_pct")
+  cacheHitRatio   Float    @default(0) @map("cache_hit_ratio")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f21_team_idempotency")
+  @@index([teamId, routeKey])
+  @@map("docusend_papermaker_perf_benchmark_runs_f21")
+}
