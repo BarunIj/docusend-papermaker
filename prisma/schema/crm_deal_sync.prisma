@@ -1,0 +1,44 @@
+model CrmDealSyncRecord {
+  id                  String   @id @default(cuid())
+  teamId              String
+  provider            String   @default("TWENTY_CRM")
+  dealId              String
+  canonicalEmailHash  String
+  contactEmailMasked  String
+  dealStage           String
+  syncDirection       String   @default("BIDIRECTIONAL")
+  status              String   @default("SYNCED")
+  piiMappingJson      Json     @default("{}")
+  healthNotesJson     Json     @default("[]")
+  payloadDigestHex    String
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents CrmDealSyncUsageEvent[]
+
+  @@unique([teamId, canonicalEmailHash, dealId])
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, provider])
+}
+
+model CrmDealSyncUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  syncRecordId   String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  syncRecord CrmDealSyncRecord? @relation(fields: [syncRecordId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
