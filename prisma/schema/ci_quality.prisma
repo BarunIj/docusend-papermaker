@@ -1,0 +1,21 @@
+model CiQualitySnapshot {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  suiteName       String   @map("suite_name")
+  passCount       Int      @default(0) @map("pass_count")
+  failCount       Int      @default(0) @map("fail_count")
+  idorFuzzScore   Float    @default(100) @map("idor_fuzz_score")
+  p95LatencyMs    Int      @default(0) @map("p95_latency_ms")
+  status          String   @default("PASSED")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f15_team_idempotency")
+  @@index([teamId, suiteName])
+  @@map("docusend_papermaker_ci_quality_snapshots_f15")
+}
