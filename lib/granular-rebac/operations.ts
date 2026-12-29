@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { visibleRooms } from "@/lib/multi-tier-vdr/access";
@@ -162,12 +162,43 @@ function evaluate(state: State) {
   });
 }
 export async function read(ctx: Workspace, raw: Input) {
+  if ("delivery" in raw) {
+    const { delivery } = z
+      .object({ delivery: z.string().uuid() })
+      .strict()
+      .parse(raw);
+    const row = await ctx.tx.granularRebacDelivery.findFirst({
+      where: { teamId: ctx.teamId, id: delivery },
+    });
+    if (!row) throw new OperationError(404, "NOT_FOUND");
+    return {
+      delivery,
+      revision: row.revision,
+      status: row.receipt
+        ? "delivered"
+        : row.deadAt
+          ? "dead"
+          : row.lease
+            ? "sending"
+            : row.attempts
+              ? "retry"
+              : "queued",
+      attempts: row.attempts,
+    };
+  }
   const { groupId } = select.partial().parse(raw);
   const choices = await groups(ctx);
   const target = groupId ?? choices[0]?.id;
   if (!target) return { groups: choices, items: [] };
   const s = await snapshot(ctx, target);
   return {
+    delivery: (
+      await ctx.tx.granularRebacDelivery.findFirst({
+        where: { teamId: ctx.teamId, policy: { principalId: target } },
+        orderBy: { seq: "desc" },
+        select: { id: true },
+      })
+    )?.id,
     groups: choices,
     groupId: target,
     token: s.token,
@@ -253,5 +284,17 @@ export async function write(ctx: Mutation, raw: Input) {
         canDownload: i.effective === "DOWNLOAD",
       })),
     });
+  // A failed enqueue aborts the policy update and its viewer controls.
+  await tx.granularRebacDelivery.create({
+    data: sealed("rebac-notice", {
+      id: randomUUID(),
+      teamId,
+      policyKey: data.idempotencyKey,
+      target: data.id,
+      revision: data.version,
+      actorId: ctx.userId,
+      trace: createHash("sha256").update(ctx.key).digest("hex"),
+    }),
+  });
   return { target: data.id, revision: data.version };
 }

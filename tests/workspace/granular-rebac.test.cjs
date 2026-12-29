@@ -33,6 +33,75 @@ test("managed permissions reach the viewer and parent denial, moved items, loops
   const cmd = await command("VIEW");
   await request(api, req({ ...cmd, groupId: "foreign" }), 404);
   const id = await exercise(t, f, api, alias, cmd, controls);
+  const { deliver, replay } = require("../../workers/rebac-outbox.cjs");
+  const { createHmac } = require("node:crypto");
+  const other = await fixture(t);
+  const delivery = (await read()).delivery;
+  assert.ok(delivery);
+  const status = (client) =>
+    client.req(
+      undefined,
+      undefined,
+      client.token,
+      "GET",
+      "&delivery=" + delivery,
+      { accept: "text/event-stream" },
+    );
+  await request(api, status(other), 404);
+  const progress = await alias.GET(status(f));
+  assert.match(progress.headers.get("content-type"), /event-stream/);
+  const reader = progress.body.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /queued/);
+  await reader.cancel();
+  assert.equal(await db.granularRebacDelivery.count({ where: { teamId } }), 1);
+  let time = Date.now() + 1000;
+  const secret = "q".repeat(32);
+  const applied = new Set();
+  let calls = 0;
+  const cfg = {
+    teamId,
+    url: "https://delivery.invalid/events",
+    secret,
+    now: () => time,
+    send: async (url, init) => {
+      calls++;
+      assert.equal(String(url), "https://delivery.invalid/events");
+      assert.equal(init.redirect, "error");
+      assert.equal(
+        init.headers["x-rebac-signature"],
+        createHmac("sha256", secret)
+          .update(init.headers["x-rebac-timestamp"] + "." + init.body)
+          .digest("hex"),
+      );
+      const events = JSON.parse(init.body);
+      assert.equal(
+        events[0].type,
+        "com.signet.r35.granular_folder_file_rebac_r22.v1",
+      );
+      assert.equal(events[0].data.teamId, teamId);
+      for (const ev of events) applied.add(ev.id);
+      if (calls === 1) throw Error("Lost ACK after applying event");
+      return new Response(null, {
+        status: 204,
+        headers: { "x-rebac-receipt": init.headers["idempotency-key"] },
+      });
+    },
+  };
+  await assert.rejects(
+    deliver(db, { ...cfg, url: "http://unsafe.invalid" }),
+    /Invalid/,
+  );
+  assert.equal(await deliver(db, { ...cfg, teamId: other.teamId }), 0);
+  await assert.rejects(deliver(db, cfg), /unacknowledged/);
+  assert.equal(await deliver(db, cfg), 0);
+  time += 4000;
+  const counts = await Promise.all([deliver(db, cfg), deliver(db, cfg)]);
+  assert.equal(counts[0] + counts[1], 1);
+  assert.equal(calls, 2);
+  assert.deepEqual([...applied], [delivery]);
+  assert.match(await (await api.GET(status(f))).text(), /delivered/);
+  assert.equal(await replay(db, teamId, delivery), 0);
+
   assert.equal((await controls()).length, 2);
   await request(api, req({ ...cmd, relation: "DOWNLOAD" }), 409);
   const change = async (version, relation) =>
@@ -118,4 +187,93 @@ test("compatibility verifier and compound filters on the original policy adapter
   assert.equal(await repo.delete(teamId, id, 0), null);
   assert.ok(await repo.delete(teamId, id, 1));
   assert.equal(await db.granularRebacPolicy.count({ where: { teamId } }), 0);
+});
+
+test("durable ACL delivery sustains the scheduled target and supports controlled dead-letter replay", async (t) => {
+  const { deliver, replay } = require("../../workers/rebac-outbox.cjs");
+  const { sealed } = require("../../lib/workspace-operations/proof");
+  const { randomUUID } = require("node:crypto");
+  const { teamId, userId, db } = await fixture(t);
+  const policyKey = randomUUID();
+  const policy = await db.granularRebacPolicy.create({
+    data: {
+      teamId,
+      idempotencyKey: policyKey,
+      resourceType: "FOLDER",
+      resourceId: randomUUID(),
+      principalId: randomUUID(),
+      relation: "VIEW",
+      permissionMask: 1,
+      payloadJson: {},
+      auditChecksum: "fixture",
+      createdByUserId: userId,
+    },
+  });
+  function notice(revision) {
+    return sealed("rebac-notice", {
+      id: randomUUID(),
+      teamId,
+      policyKey,
+      target: policy.id,
+      revision,
+      actorId: userId,
+      trace: randomUUID(),
+    });
+  }
+  const probe = notice(1);
+  const q = db.granularRebacDelivery;
+  await q.create({ data: { ...probe, attempts: 7 } });
+  let now = Date.now() + 5000;
+  const cfg = {
+    teamId,
+    url: "https://receiver.invalid/outbox",
+    secret: "f".repeat(32),
+    now: () => now,
+    send: async () => new Response(null, { status: 200 }),
+  };
+  await assert.rejects(deliver(db, cfg), /unacknowledged/);
+  assert.ok((await q.findUnique({ where: { id: probe.id } })).deadAt);
+  assert.equal(await replay(db, "other", probe.id), 0);
+  assert.equal(await replay(db, teamId, probe.id), 1);
+  await q.update({
+    where: { id: probe.id },
+    data: { lease: "expired", nextAt: new Date(0) },
+  });
+  const consumed = new Set();
+  let maximum = 0;
+  const target = {
+    ...cfg,
+    send: async (_url, init) => {
+      const events = JSON.parse(init.body);
+      assert.ok(events.length <= 500);
+      for (const e of events) consumed.add(e.id);
+      return new Response(null, {
+        status: 204,
+        headers: { "x-rebac-receipt": init.headers["idempotency-key"] },
+      });
+    },
+  };
+  assert.equal(await deliver(db, target), 1);
+  const start = performance.now();
+  for (let batch = 0; batch < 20; batch++) {
+    const data = Array.from({ length: 500 }, (_, i) =>
+      notice(batch * 500 + i + 2),
+    );
+    await q.createMany({ data });
+    now = Date.now() + 1000;
+    const at = performance.now();
+    assert.equal(await deliver(db, target), 500);
+    maximum = Math.max(maximum, performance.now() - at);
+  }
+  const elapsed = performance.now() - start;
+  assert.equal(consumed.size, 10001);
+  assert.ok(
+    elapsed < 60000,
+    "Ten thousand notices must finish in under one minute",
+  );
+  assert.ok(
+    maximum < 1500,
+    "Each ready batch must dispatch within 1.5 seconds",
+  );
+  console.log("10000 committed invalidations, ms", { elapsed, maximum });
 });
