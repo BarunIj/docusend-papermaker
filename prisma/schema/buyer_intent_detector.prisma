@@ -1,0 +1,20 @@
+model BuyerIntentSignal {
+  id                String   @id @default(cuid())
+  teamId            String   @map("team_id")
+  idempotencyKey    String   @map("idempotency_key")
+  viewerSessionId   String   @map("viewer_session_id")
+  intentScore       Float    @map("intent_score")
+  normalizedDwellMs Int      @map("normalized_dwell_ms")
+  botFiltered       Boolean  @default(false) @map("bot_filtered")
+  status            String   @default("HIGH_CONVICTION")
+  version           Int      @default(1)
+  auditChecksum     String   @map("audit_checksum")
+  payloadJson       Json     @map("payload_json")
+  createdByUserId   String   @map("created_by_user_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f43_team_idempotency")
+  @@index([teamId, viewerSessionId])
+  @@map("docusend_papermaker_buyer_intent_signals_f43")
+}
