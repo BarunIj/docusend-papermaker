@@ -1,6 +1,7 @@
 import type { NextApiRequest } from "next";
 
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
+import { primaryPdfVersion } from "@/lib/investor-analytics/pdf";
 import prisma from "@/lib/prisma";
 import { publishBuyerReading } from "@/lib/tinybird/buyer-reading";
 
@@ -29,7 +30,8 @@ export async function recordBuyerReading(
   const pageNumber = Number(event.pageNumber);
   const versionNumber = event.versionNumber ?? 1;
   if (
-    !process.env.TINYBIRD_TOKEN?.trim() ||
+    (!process.env.TINYBIRD_TOKEN?.trim() &&
+      process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED !== "true") ||
     event.bot ||
     !event.ua ||
     AUTOMATED_USER_AGENT.test(event.ua) ||
@@ -81,8 +83,7 @@ export async function recordBuyerReading(
           versions: {
             some: {
               versionNumber,
-              isPrimary: true,
-              OR: [{ type: "pdf" }, { contentType: "application/pdf" }],
+              ...primaryPdfVersion,
               numPages: { gte: pageNumber },
             },
           },
@@ -92,6 +93,23 @@ export async function recordBuyerReading(
     });
     if (!view) return;
 
+    if (process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED === "true") {
+      const { capture } = await import("@/lib/investor-analytics/capture");
+      await capture({
+        viewId: view.id,
+        roomId: session.dataroomId,
+        parentId: session.viewId,
+        viewerId: session.viewerId,
+        linkId: session.linkId,
+        documentId: event.documentId,
+        page: pageNumber,
+        versionNumber,
+        end: event.time,
+        duration: event.duration,
+        eventId: event.id,
+      }).catch(() => console.warn("Investor measurement unavailable"));
+    }
+    if (!process.env.TINYBIRD_TOKEN?.trim()) return;
     await publishBuyerReading({
       event_id: event.id,
       dataroom_id: session.dataroomId,
