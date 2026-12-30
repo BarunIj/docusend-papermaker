@@ -5,13 +5,14 @@ import { ItemType } from "@prisma/client";
 import cuid from "cuid";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import {
+  type AncestorUpsertRow,
+  type PermissionUpsertRow,
   buildBulkUpsertPermissionsSql,
   buildFindAncestorFolderIdsSql,
   buildUpsertAncestorVisibilitySql,
   extractVisibleItemIds,
-  type AncestorUpsertRow,
-  type PermissionUpsertRow,
 } from "@/lib/dataroom/permissions-sql";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -24,10 +25,7 @@ export const config = {
   maxDuration: 300,
 };
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ message: "Method not allowed" });
   }
@@ -121,9 +119,8 @@ export default async function handler(
       }
 
       if (findAncestorsSql) {
-        const ancestorRows = await tx.$queryRaw<{ folder_id: string }[]>(
-          findAncestorsSql,
-        );
+        const ancestorRows =
+          await tx.$queryRaw<{ folder_id: string }[]>(findAncestorsSql);
 
         if (ancestorRows.length > 0) {
           const ancestors: AncestorUpsertRow[] = ancestorRows.map((r) => ({
@@ -149,3 +146,5 @@ export default async function handler(
     res.status(500).json({ message: "Internal server error" });
   }
 }
+
+export default withTieredRoom(handler);

@@ -1,6 +1,8 @@
 model Team {
+  vdrSyncCircuit VdrSyncCircuit?
   operationReceipts WorkspaceReceipt[]
   operationWindows WorkspaceWindow[]
+  telemetrySloWindowRows TelemetrySloWindow[]
   crmDeliveries CrmDeliveryAttempt[]
   crmEndpoints CrmWebhookEndpoint[]
   crmConnections CrmConnection[]
@@ -16,6 +18,9 @@ model Team {
   users         UserTeam[]
   userDatarooms UserDataroom[]
   documents     Document[]
+  investorAnalyticsSessionRows InvestorAnalyticsSession[]
+  investorPageDwellEventRows InvestorPageDwellEvent[]
+  investorReports InvestorReadingReport[]
   folders       Folder[]
   domains       Domain[]
   invitations   Invitation[]
@@ -26,6 +31,7 @@ model Team {
   datarooms     Dataroom[]
   agreements    Agreement[]
   viewerGroups  ViewerGroup[]
+  maReadinessScoreRows MaReadinessScore[]
   visitorGroups VisitorGroup[]
   viewers       Viewer[]
 

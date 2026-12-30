@@ -90,7 +90,10 @@ export function useTool<T>(teamId: string, slug: string) {
         );
       } finally {
         clearTimeout(timeout);
-        if (active.current === controller) setBusy(false);
+        if (active.current === controller) {
+          active.current = undefined;
+          setBusy(false);
+        }
       }
     },
     [path],
@@ -134,5 +137,9 @@ export function useTool<T>(teamId: string, slug: string) {
       </button>
     </div>
   );
-  return { data, busy, send, status, path };
+  // Background invalidations must never abort a write or replay an uncertain one.
+  const refresh = useCallback(() => {
+    if (!pending.current && !active.current) void request();
+  }, [request]);
+  return { data, busy, send, status, path, refresh };
 }

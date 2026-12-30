@@ -1,0 +1,7 @@
+# Room readiness
+
+As an administrator or eligible manager, open **Room readiness** and select an accessible room. Use **Score room** to capture its saved sector checklist and current primary versions. Follow the checklist link to adjust the requirements in the existing room editor. Its revision and physical index are the source of truth. A suggested file counts towards coverage and requires separate confirmation. The two numbers are displayed independently.
+
+Each report binds a team, parent room and snapshot digest. Archiving retains the signed record. The UI hides stale results when a file, folder, order, checklist or primary version changes. Read access is checked again on reload. Start another review after a change. The console lists up to 100 rooms and ten most recent scores. A scoring pass accepts at most 500 attachments and 500 folders. No document is sent to an external scorer.
+
+Back up the database, check imported team references and apply the new ownership migration before deploying the application. Keep the same private WORKSPACE_EVIDENCE_SECRET on every replica. Unbound legacy scores stay out of the console. Verify a known template, remove an attachment, confirm the previous score is stale, then verify a fresh score. On rollback, drain writes and restore the prior application while preserving the tables, key and receipts. Never treat an archived score as current evidence.
