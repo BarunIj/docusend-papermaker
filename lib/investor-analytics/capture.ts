@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import prisma from "@/lib/prisma";
-import { sealed } from "@/lib/workspace-operations/proof";
+import { sealed, verified } from "@/lib/workspace-operations/proof";
 
 export async function capture(s: {
   viewId: string;
@@ -13,6 +13,10 @@ export async function capture(s: {
 }) {
   const now = Date.now();
   if (
+    !Number.isSafeInteger(s.page) ||
+    s.page < 1 ||
+    !Number.isSafeInteger(s.versionNumber) ||
+    s.versionNumber < 1 ||
     !Number.isSafeInteger(s.end) ||
     !Number.isSafeInteger(s.duration) ||
     s.end > now + 1000 ||
@@ -31,6 +35,7 @@ export async function capture(s: {
         viewType: "DOCUMENT_VIEW",
       },
       select: {
+        teamId: true,
         dataroom: { select: { teamId: true, id: true } },
         dataroomViewId: true,
         viewer: {
@@ -50,6 +55,8 @@ export async function capture(s: {
       return;
     const { teamId, id: roomId } = view.dataroom;
     if (
+      (view.teamId !== null && view.teamId !== teamId) ||
+      !view.viewer.email.trim() ||
       view.viewer.teamId !== teamId ||
       (await tx.userTeam.findFirst({
         where: {
@@ -67,6 +74,14 @@ export async function capture(s: {
         dataroomId: roomId,
         verified: true,
         viewType: "DATAROOM_VIEW",
+        OR: [{ teamId }, { teamId: null }],
+        link: {
+          teamId,
+          dataroomId: roomId,
+          isArchived: false,
+          deletedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(now) } }],
+        },
         isArchived: false,
       },
     });
@@ -112,11 +127,22 @@ export async function capture(s: {
         versionId: version.id,
       },
     });
-    await tx.investorAnalyticsSession.upsert({
+    const stored = await tx.investorAnalyticsSession.upsert({
       where: { id },
       update: {},
       create: session,
     });
+    // A historical session must never receive another viewer's intervals.
+    const original = verified("reader-session", stored);
+    if (
+      original.status !== "ACTIVE" ||
+      original.viewerHash !== viewerHash ||
+      original.linkId !== view.linkId ||
+      original.roomId !== roomId ||
+      original.documentId !== view.documentId ||
+      (original.payloadJson as { parent: string }).parent !== parent.id
+    )
+      return;
     const sampleId = createHash("sha256")
       .update(JSON.stringify([id, s.eventId]))
       .digest("hex");

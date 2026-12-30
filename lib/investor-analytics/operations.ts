@@ -64,7 +64,9 @@ async function report(
   { tx, teamId }: Workspace,
   file: Awaited<ReturnType<typeof files>>[number],
 ) {
-  const since = new Date(Date.now() - 30 * 86400000);
+  const now = new Date();
+  const since = new Date(+now - 30 * 86400000);
+  const recordedAt = { gte: since, lte: now };
   const sessions = await tx.investorAnalyticsSession.findMany({
     where: {
       teamId,
@@ -72,28 +74,47 @@ async function report(
       documentId: file.documentId,
       payloadJson: { path: ["versionId"], equals: file.versionId },
       status: "ACTIVE",
+      pageEvents: { some: { teamId, recordedAt } },
     },
     take: 1001,
   });
   if (sessions.length > 1000) throw new OperationError(409, "SESSION_LIMIT");
-  const ids = sessions.map((s) => (s.payloadJson as { viewId: string }).viewId);
+  const bindings = sessions.map((row) => {
+    const s = verified("reader-session", row);
+    const { viewId, parent } = s.payloadJson as {
+      viewId: string;
+      parent: string;
+    };
+    return {
+      id: s.id,
+      viewId,
+      parent,
+      linkId: s.linkId,
+      viewerHash: s.viewerHash,
+    };
+  });
   const views = await tx.view.findMany({
     where: {
-      id: { in: ids },
+      id: { in: bindings.map((s) => s.viewId) },
+      viewType: "DOCUMENT_VIEW",
+      OR: [{ teamId }, { teamId: null }],
       verified: true,
       isArchived: false,
       dataroomId: file.roomId,
       documentId: file.documentId,
       viewer: { teamId, verified: true },
       link: {
+        teamId,
         dataroomId: file.roomId,
         isArchived: false,
         deletedAt: null,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
     },
     select: {
       id: true,
+      linkId: true,
+      viewerId: true,
       viewer: { select: { email: true } },
       dataroomViewId: true,
     },
@@ -114,30 +135,38 @@ async function report(
       isArchived: false,
       dataroomId: file.roomId,
       viewType: "DATAROOM_VIEW",
+      OR: [{ teamId }, { teamId: null }],
     },
-    select: { id: true },
+    select: { id: true, linkId: true, viewerId: true },
   });
-  const eligibleParents = new Set(parents.map((p) => p.id));
-  const eligible = new Set(
-    views
-      .filter(
-        (r) =>
-          !internal.has(r.viewer?.email.toLowerCase()) &&
-          r.dataroomViewId !== null &&
-          eligibleParents.has(r.dataroomViewId),
-      )
-      .map((r) => r.id),
-  );
-  const allowed = new Map(
-    sessions
-      .filter((s) => eligible.has((s.payloadJson as { viewId: string }).viewId))
-      .map((s) => [s.id, verified("reader-session", s).viewerHash]),
-  );
+  // A valid room visit cannot stand in for another visitor's signed session.
+  const byId = new Map(views.map((v) => [v.id, v]));
+  const byParent = new Map(parents.map((p) => [p.id, p]));
+  const allowed = new Map<string, string>();
+  for (const session of bindings) {
+    const view = byId.get(session.viewId);
+    const parent = byParent.get(session.parent);
+    const email = view?.viewer?.email.trim().toLowerCase();
+    if (
+      !view ||
+      !parent ||
+      !email ||
+      internal.has(email) ||
+      !view.viewerId ||
+      view.dataroomViewId !== session.parent ||
+      view.linkId !== session.linkId ||
+      parent.linkId !== session.linkId ||
+      parent.viewerId !== view.viewerId ||
+      sealed("reader", { teamId, email }).auditChecksum !== session.viewerHash
+    )
+      continue;
+    allowed.set(session.id, session.viewerHash);
+  }
   const events = await tx.investorPageDwellEvent.findMany({
     where: {
       sessionId: { in: [...allowed.keys()] },
       teamId,
-      recordedAt: { gte: since, lte: new Date() },
+      recordedAt,
     },
     orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
     take: 10001,

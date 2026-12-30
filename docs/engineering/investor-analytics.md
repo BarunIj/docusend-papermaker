@@ -6,6 +6,8 @@ The rolling 30-day view suppresses pages with fewer than three eligible people. 
 
 To roll back, disable measurement, drain traffic and restore the preceding application. Preserve the evidence key, original tables, receipts and backup. Test a revoked parent session before restoring access.
 
+Every read checks the original signed room visit, link and reader identity against the current document visit. An archived or reassigned visit cannot keep a page above its privacy minimum. After an identity change, use a fresh verified visit. Only sessions with intervals in the current 30-day window count toward the session limit.
+
 ## Bidirectional report refresh
 
 The optional gRPC listener uses `workers/investor-reports.proto`. Run `node --import tsx workers/investor-reports.cjs` with the application database, authentication configuration and signing secret. Bind the TLS gateway on the same isolated host. Only that gateway should have access to the loopback listener on port 3102 or INVESTOR_REPORTS_PORT. Require TLS and enforce request deadlines and connection limits at the gateway. Never expose the plaintext hop or log bearer tokens.

@@ -234,3 +234,46 @@ test("OWN-03 streams bounded report progress, revalidates the actor and shares R
     21,
   );
 });
+
+test("reassigning a verified visit cannot preserve or extend the original reader's report", async (t) => {
+  const f = await fixture(t),
+    { db, req, teamId } = f;
+  const { reader, file, room, now } = await seed(f);
+  const a = await reader(),
+    b = await reader();
+  await reader();
+  const cmd = { attachmentId: file.id };
+  await request(api, req(cmd), 201);
+  const read = async () => (await request(api, req(), 200)).reports[0];
+  const suppressed = async () => {
+    const row = await read();
+    assert.equal(row.stale, true);
+    assert.deepEqual(row.pages, []);
+    assert.equal(
+      (await request(api, req(cmd), 409)).error.code,
+      "INSUFFICIENT_COHORT",
+    );
+  };
+  const change = (id, data) => db.view.update({ where: { id }, data });
+  assert.equal((await read()).pages[0].readers, 3);
+  await change(a.child.id, { dataroomViewId: b.parent.id });
+  await suppressed();
+  await change(a.child.id, { dataroomViewId: a.parent.id });
+  await change(a.parent.id, { viewerId: b.viewer.id });
+  await suppressed();
+  await change(a.parent.id, { viewerId: a.viewer.id });
+  const different = await db.link.create({
+    data: { teamId, dataroomId: room.id, linkType: "DATAROOM_LINK" },
+  });
+  await change(a.parent.id, { linkId: different.id });
+  await suppressed();
+  await change(a.parent.id, { linkId: a.parent.linkId });
+  assert.equal((await read()).stale, false);
+  await db.viewer.update({
+    where: { id: a.viewer.id },
+    data: { email: "another-reader@example.invalid" },
+  });
+  await a.sample(1, now + 500);
+  await suppressed();
+  assert.equal(await db.investorPageDwellEvent.count({ where: { teamId } }), 3);
+});
