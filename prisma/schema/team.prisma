@@ -17,6 +17,7 @@ model Team {
   slug          String?        @unique // Optional human-readable identifier (e.g. "acme"), used for SSO login
   users         UserTeam[]
   userDatarooms UserDataroom[]
+  granularRebacPolicyRows GranularRebacPolicy[]
   documents     Document[]
   investorAnalyticsSessionRows InvestorAnalyticsSession[]
   investorPageDwellEventRows InvestorPageDwellEvent[]
