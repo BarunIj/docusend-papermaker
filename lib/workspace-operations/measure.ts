@@ -13,19 +13,30 @@ export type Observation = {
   blocked?: boolean;
 };
 
+export function traceMetrics(
+  start: number,
+  status: number,
+  units: number,
+  headSample: boolean,
+) {
+  const latencyMs = Math.max(
+    0,
+    Math.min(3600000, Math.ceil(performance.now() - start)),
+  );
+  const sampled = status >= 500 || latencyMs >= 500 || units > 1 || headSample;
+  return { latencyMs, sampled };
+}
+
 export async function measure(m: Observation) {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(m.feature)) return;
   const { teamId, feature, verb, status, units } = m;
   const id = randomUUID();
-  const latencyMs = Math.max(
-    0,
-    Math.min(3600000, Math.ceil(performance.now() - m.start)),
+  const { latencyMs, sampled } = traceMetrics(
+    m.start,
+    status,
+    units,
+    parseInt(id.slice(0, 4), 16) < 6554,
   );
-  const sampled =
-    status >= 500 ||
-    latencyMs >= 500 ||
-    units > 1 ||
-    parseInt(id.slice(0, 4), 16) < 6554;
   // Store one small measurement per event, keep traces only for samples.
   // A failing collector must not undo a committed operation or change its receipt.
   try {
