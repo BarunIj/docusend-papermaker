@@ -32,16 +32,26 @@ export async function measure(m: Observation) {
     await prisma.workspaceSpan.create({
       data: { id, teamId, feature, verb, status, units, latencyMs, sampled },
     });
-    if (status >= 500 && !m.blocked && feature !== "multi-tier-vdr") {
+  } catch {
+    console.warn("Workspace measurements unavailable");
+  }
+  // A storage outage in the span collector must not disable the cooldown.
+  if (status >= 500 && !m.blocked && feature !== "multi-tier-vdr") {
+    try {
       await prisma.$executeRaw`UPDATE "WorkspaceWindow" SET
  "failureCount"=CASE WHEN "failedSince">now()-interval '30 seconds' THEN "failureCount"+1 ELSE 1 END,
  "resumeAt"=CASE WHEN "failedSince">now()-interval '30 seconds' AND "failureCount">=4 THEN now()+interval '15 seconds' ELSE NULL END,
  "failedSince"=CASE WHEN "failedSince">now()-interval '30 seconds' THEN "failedSince" ELSE now() END
  WHERE "teamId"=${teamId} AND feature=${feature}`;
+    } catch {
+      console.warn("Workspace cooldown unavailable");
     }
-    if (id.startsWith("0"))
+  }
+  if (id.startsWith("0")) {
+    try {
       await prisma.$executeRaw`DELETE FROM "WorkspaceSpan" WHERE id IN (SELECT id FROM "WorkspaceSpan" WHERE "teamId"=${teamId} AND "observedAt"<now()-interval '24 hours' ORDER BY "observedAt" LIMIT 256)`;
-  } catch {
-    console.warn("Workspace measurements unavailable");
+    } catch {
+      console.warn("Workspace retention unavailable");
+    }
   }
 }
