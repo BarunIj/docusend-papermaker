@@ -47,9 +47,20 @@ function event(row) {
   };
 }
 
-async function deliver(
+async function deliver(db, config) {
+  const first = await sendBatch(db, config, 500);
+  if (!first.more) return first.count;
+  // A retried batch must keep its original body and idempotency key. Only
+  // claim new notices after its receipt commits, within the same 500-row cap.
+  const fresh = await sendBatch(db, config, 500 - first.count, true);
+  return first.count + fresh.count;
+}
+
+async function sendBatch(
   db,
   { teamId, url, secret, send = fetch, now = Date.now },
+  limit,
+  freshOnly = false,
 ) {
   const dest = new URL(url);
   if (
@@ -65,8 +76,8 @@ async function deliver(
   )
     throw Error("Invalid ReBAC target");
   const lease = randomUUID();
-  const held = { teamId, lease, receipt: null };
-  const batch = await db.$transaction(async (tx) => {
+  const held = { teamId, lease, receipt: null, deadAt: null };
+  const { batch, more } = await db.$transaction(async (tx) => {
     // Serialize claim only. Never hold a transaction across delivery. An
     // outstanding lease or a cooling-down head blocks this tenant alone.
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${"rebac:" + teamId},0))`;
@@ -85,11 +96,23 @@ async function deliver(
     const rows = await tx.granularRebacDelivery.findMany({
       where: { teamId, receipt: null, deadAt: null },
       orderBy: { seq: "asc" },
-      take: 500,
+      take: limit,
     });
     const batch = [];
+    let more = false;
     for (const row of rows) {
-      if (row.nextAt.getTime() > now()) break;
+      if (row.nextAt.getTime() > now() || (freshOnly && row.attempts !== 0))
+        break;
+      // A worker may have lost the reply, or crashed before recording it.
+      // Preserve that claim's boundary across both backoff and lease expiry.
+      if (
+        row.attempts !== rows[0].attempts ||
+        (row.attempts > 0 &&
+          (row.lease !== rows[0].lease || +row.nextAt !== +rows[0].nextAt))
+      ) {
+        more = row.attempts === 0;
+        break;
+      }
       batch.push(row);
     }
     if (batch.length)
@@ -101,9 +124,9 @@ async function deliver(
           attempts: { increment: 1 },
         },
       });
-    return batch;
+    return { batch, more };
   });
-  if (!batch.length) return 0;
+  if (!batch.length) return { count: 0, more: false };
   let receipt;
   try {
     const body = JSON.stringify(batch.map(event));
@@ -147,12 +170,16 @@ async function deliver(
     ]);
     throw Error("Delivery remains unacknowledged");
   }
-  const result = await db.granularRebacDelivery.updateMany({
-    where: held,
-    data: { receipt, lease: null },
+  // The digest acknowledges the entire batch. A lost or expired lease for
+  // even one row invalidates the entire local receipt.
+  return db.$transaction(async (tx) => {
+    const result = await tx.granularRebacDelivery.updateMany({
+      where: { ...held, nextAt: { gt: new Date(now()) } },
+      data: { receipt, lease: null },
+    });
+    if (result.count !== batch.length) throw Error("Lease expired");
+    return { count: result.count, more };
   });
-  if (result.count !== batch.length) throw Error("Lease expired");
-  return result.count;
 }
 async function replay(db, teamId, id) {
   if (

@@ -22,6 +22,8 @@ The command drains up to 20 batches of 500 per invocation. Schedule it at subsec
 node --import tsx workers/rebac-outbox.cjs replay "$EVENT_ID"
 ```
 
+If an acknowledgement is lost, the worker retries the original batch before claiming later notices. New arrivals receive a separate batch key. Both requests together are limited to 500 events per delivery call. An expired or partly reassigned lease rolls back the entire receipt. Keep individual event IDs so that operator replays remain safe.
+
 Verify the hex HMAC-SHA256 in x-rebac-signature over the millisecond x-rebac-timestamp, a dot and the exact CloudEvents batch body. Enforce timestamp freshness and team binding. Deduplicate each CloudEvent ID in the receiver transaction. Acknowledge only committed events, returning a 2xx response with the hex SHA-256 of the entire request body in x-rebac-receipt. A lost acknowledgment causes a redelivery. Use the event ID for deduplication because the set of events in a retry may change.
 
 The authenticated administrator snapshot includes the latest delivery ID for the selected group. GET the same route with teamId and delivery as query parameters and Accept set to text/event-stream to follow progress. The server rechecks authorization for each update, ends the stream at a terminal state or after six observations and never returns the receiver URL. For rollback, stop dispatch, retain queue rows and keep the authoritative access controls installed.

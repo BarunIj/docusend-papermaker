@@ -213,8 +213,7 @@ test("compatibility verifier and compound filters on the original policy adapter
   assert.equal(await db.granularRebacPolicy.count({ where: { teamId } }), 0);
 });
 
-test("durable ACL delivery sustains the scheduled target and supports controlled dead-letter replay", async (t) => {
-  const { deliver, replay } = require("../../workers/rebac-outbox.cjs");
+async function deliveryFixture(t) {
   const { sealed } = require("../../lib/workspace-operations/proof");
   const { randomUUID } = require("node:crypto");
   const { teamId, userId, db } = await fixture(t);
@@ -244,6 +243,105 @@ test("durable ACL delivery sustains the scheduled target and supports controlled
       trace: randomUUID(),
     });
   }
+  return { db, teamId, notice };
+}
+
+test("a lost acknowledgement keeps its batch key when a new policy revision arrives", async (t) => {
+  const { deliver } = require("../../workers/rebac-outbox.cjs");
+  const { db, teamId, notice } = await deliveryFixture(t);
+  const q = db.granularRebacDelivery;
+  await q.createMany({ data: [notice(1), notice(2)] });
+  let clock = Date.now() + 5000;
+  const calls = [],
+    effects = [],
+    seen = new Set();
+  const config = {
+    teamId,
+    url: "https://receiver.invalid/events",
+    secret: "v".repeat(32),
+    now: () => clock,
+    send: async (_url, init) => {
+      const key = init.headers["idempotency-key"];
+      calls.push({ key, body: init.body });
+      if (!seen.has(key)) {
+        effects.push(...JSON.parse(init.body).map((e) => e.data.revision));
+        seen.add(key);
+      }
+      if (calls.length === 1) throw Error("lost response");
+      return new Response(null, {
+        status: 204,
+        headers: { "x-rebac-receipt": key },
+      });
+    },
+  };
+  await assert.rejects(deliver(db, config), /unacknowledged/);
+  await q.create({ data: notice(3) });
+  assert.equal(await deliver(db, config), 0);
+  clock += 5000;
+  assert.equal(await deliver(db, config), 3);
+  assert.deepEqual(calls[1], calls[0]);
+  assert.notEqual(calls[2].key, calls[0].key);
+  assert.deepEqual(effects, [1, 2, 3]);
+  const rows = await q.findMany({ where: { teamId }, orderBy: { seq: "asc" } });
+  assert.deepEqual(
+    rows.map((r) => r.attempts),
+    [2, 2, 1],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.receipt),
+    [calls[0].key, calls[0].key, calls[2].key],
+  );
+});
+
+test("a late or partial lease acknowledgement cannot commit part of a batch", async (t) => {
+  const { deliver } = require("../../workers/rebac-outbox.cjs");
+  const { db, teamId, notice } = await deliveryFixture(t);
+  const q = db.granularRebacDelivery;
+  const first = notice(1),
+    second = notice(2);
+  await q.createMany({ data: [first, second] });
+  let clock = Date.now() + 5000;
+  const config = {
+    teamId,
+    url: "https://receiver.invalid/events",
+    secret: "v".repeat(32),
+    now: () => clock,
+    send: async (_url, init) => {
+      clock += 30001;
+      return new Response(null, {
+        status: 204,
+        headers: { "x-rebac-receipt": init.headers["idempotency-key"] },
+      });
+    },
+  };
+  await assert.rejects(deliver(db, config), /Lease expired/);
+  assert.equal(await q.count({ where: { teamId, receipt: null } }), 2);
+  await assert.rejects(
+    deliver(db, {
+      ...config,
+      send: async (_url, init) => {
+        await q.update({
+          where: { id: second.id },
+          data: { lease: "new-owner" },
+        });
+        return new Response(null, {
+          status: 204,
+          headers: { "x-rebac-receipt": init.headers["idempotency-key"] },
+        });
+      },
+    }),
+    /Lease expired/,
+  );
+  assert.equal(await q.count({ where: { teamId, receipt: null } }), 2);
+  assert.equal(
+    (await q.findUniqueOrThrow({ where: { id: second.id } })).lease,
+    "new-owner",
+  );
+});
+
+test("durable ACL delivery sustains the scheduled target and supports controlled dead-letter replay", async (t) => {
+  const { deliver, replay } = require("../../workers/rebac-outbox.cjs");
+  const { db, teamId, notice } = await deliveryFixture(t);
   const probe = notice(1);
   const q = db.granularRebacDelivery;
   await q.create({ data: { ...probe, attempts: 7 } });
