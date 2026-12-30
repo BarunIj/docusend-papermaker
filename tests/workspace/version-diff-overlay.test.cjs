@@ -160,3 +160,37 @@ test("persisted revision comparisons stay within the render budget and replay on
   assert.ok(report.pages[1].changedPixels > 0);
   assert.equal(report.pages[2].status, "Identical");
 });
+
+test("repeated headings reserve exact matches and reviews remain bound to the room", async (t) => {
+  const f = await fixture(t);
+  const original = await f.room();
+  const file = await attach(f, original, "Offer", [
+    await pdf(["Terms", "Terms"]),
+    await pdf(["Price", "Terms"]),
+  ]);
+  const body = { attachmentId: file.id, fromVersion: 1, toVersion: 2 };
+  const { target } = await request(api, f.req(body), 201);
+  const [report] = (await request(alias, f.req(), 200)).reports;
+  const [first, second] = report.pages;
+  assert.equal(first.left.lines[0].kind, "Removed");
+  assert.equal(first.right.lines[0].kind, "Added");
+  assert.equal(second.status, "Identical");
+  assert.deepEqual(second.left.lines, []);
+  assert.deepEqual(second.right.lines, []);
+  const destination = await f.room();
+  await f.db.dataroomDocument.update({
+    where: { id: file.id },
+    data: { dataroomId: destination.id },
+  });
+  await request(
+    alias,
+    f.req({ id: target, version: 1 }, undefined, f.token, "PATCH"),
+    409,
+  );
+  const row = await f.db.versionDiffOverlay.findUniqueOrThrow({
+    where: { id: target },
+  });
+  assert.equal(row.status, "READY");
+  assert.equal(row.version, 1);
+  assert.deepEqual((await request(api, f.req(), 200)).reports, []);
+});
