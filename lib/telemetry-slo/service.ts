@@ -39,18 +39,24 @@ export function adaptiveHeadTailSample(
     if (trace.isError) errorCount += 1;
     if (isHighLatency) highLatencyCount += 1;
 
-    // Tail sampling: preserve 100% of error and high-latency traces
-    if (trace.isError || isHighLatency) {
+    // Match the live collector. A multi-unit operation always retains its trace.
+    if (
+      trace.isError ||
+      isHighLatency ||
+      (trace.units ?? 0) > 1 ||
+      headSampleRate === 1
+    ) {
       sampled.push(trace);
       continue;
     }
 
+    if (headSampleRate === 0) continue;
     // Deterministic head sampling via SHA-256 hash bucket
     const bucketHex = createHash("sha256")
       .update(trace.traceId, "utf8")
       .digest("hex")
       .slice(0, 8);
-    const ratio = parseInt(bucketHex, 16) / 0xffffffff;
+    const ratio = parseInt(bucketHex, 16) / 0x100000000;
     if (ratio < headSampleRate) {
       sampled.push(trace);
     }
@@ -59,7 +65,7 @@ export function adaptiveHeadTailSample(
   latencies.sort((a, b) => a - b);
   const p95Idx = Math.min(
     latencies.length - 1,
-    Math.floor(latencies.length * 0.95),
+    Math.ceil(latencies.length * 0.95) - 1,
   );
   return {
     sampled,

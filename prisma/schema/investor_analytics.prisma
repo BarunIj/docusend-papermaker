@@ -1,0 +1,58 @@
+model InvestorAnalyticsSession {
+  roomId String?
+  @@index([teamId,roomId])
+  id              String                   @id @default(cuid())
+  teamId          String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  idempotencyKey  String
+  documentId      String
+  linkId          String
+  viewerHash      String
+  totalPages      Int
+  totalDwellMs    Int                      @default(0)
+  completionRate  Float                    @default(0)
+  status          String                   @default("ACTIVE")
+  version         Int                      @default(1)
+  auditChecksum   String
+  payloadJson     Json
+  createdByUserId String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  pageEvents      InvestorPageDwellEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@unique([teamId, id])
+  @@index([teamId, documentId, status])
+  @@map("docusend_papermaker_core_f02_state_f02")
+}
+
+model InvestorPageDwellEvent {
+  id            String                   @id @default(cuid())
+  teamId        String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sessionId     String
+  pageNumber    Int
+  dwellMs       Int
+  serverLatency Int
+  auditChecksum String
+  recordedAt    DateTime                 @default(now())
+  session       InvestorAnalyticsSession @relation(fields: [teamId, sessionId], references: [teamId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([teamId, sessionId, pageNumber])
+  @@map("docusend_papermaker_f02_page_dwell_events")
+}
+
+model InvestorReadingReport {
+  id String @id
+  teamId String
+  roomId String
+  attachmentId String
+  versionId String
+  version Int
+  state String
+  auditChecksum String
+  summary Json
+  createdAt DateTime @default(now())
+  team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
+  @@index([teamId,roomId,createdAt])
+}

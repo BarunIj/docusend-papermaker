@@ -141,3 +141,55 @@ test("legacy boundaries reject missing team, malformed JSON and unavailable stor
   assert.equal(result.status, 500);
   assert.doesNotMatch(await result.text(), /private connection/);
 });
+
+test("an ambiguous primary revision cannot count toward a diligence score", async (t) => {
+  const f = await fixture(t),
+    { db, teamId, req } = f,
+    roomId = (await f.room()).id;
+  const doc = await db.document.create({
+    data: {
+      name: "Ownership schedule.pdf",
+      file: "schedule.pdf",
+      type: "pdf",
+      ownerId: f.userId,
+      teamId,
+      versions: {
+        create: [1, 2].map((versionNumber) => ({
+          file: "schedule-" + versionNumber + ".pdf",
+          type: "pdf",
+          versionNumber,
+          isPrimary: true,
+        })),
+      },
+    },
+  });
+  await db.dataroomDocument.create({
+    data: { dataroomId: roomId, documentId: doc.id },
+  });
+  const item = {
+    id: "ownership",
+    title: "Ownership evidence",
+    section: "Corporate",
+    requirement: "required",
+    phrases: ["ownership schedule"],
+  };
+  await db.dataroomReadiness.create({
+    data: {
+      dataroomId: roomId,
+      checklist: { sector: "technology", items: [item] },
+    },
+  });
+  const issue = async () => (await request(api, req({ roomId }), 201)).target;
+  const get = async (id) =>
+    (await request(api, req(), 200)).scores.find((s) => s.id === id);
+  const first = await issue();
+  assert.equal((await get(first)).coveragePct, 0);
+  await db.documentVersion.updateMany({
+    where: { documentId: doc.id, versionNumber: 1 },
+    data: { isPrimary: false },
+  });
+  assert.equal((await get(first)).status, "STALE");
+  const current = await get(await issue());
+  assert.equal(current.coveragePct, 100);
+  assert.equal(current.report.items[0].evidence[0].number, 2);
+});

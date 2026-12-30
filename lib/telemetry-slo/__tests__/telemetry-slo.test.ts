@@ -399,3 +399,40 @@ test("R35-F11 API routes: Zod 400, 401, 403 spoofed/RBAC, 409 lock, SSE stream, 
   );
   assert.equal(delOk.status, 200);
 });
+
+test("OWN-14 preserves unit anomalies with head sampling off and uses nearest-rank p95", () => {
+  const traces = Array.from({ length: 20 }, (_, i) => ({
+    traceId: "span-" + i,
+    latencyMs: i + 1,
+    isError: i === 2,
+    units: i === 7 ? 3 : 1,
+  }));
+  const sample = adaptiveHeadTailSample(traces, 0, 20);
+  assert.deepEqual(
+    sample.sampled.map((s) => s.traceId),
+    ["span-2", "span-7", "span-19"],
+  );
+  assert.equal(sample.p95LatencyMs, 19);
+  assert.equal(adaptiveHeadTailSample([], 1, 20).p95LatencyMs, 0);
+  assert.equal(adaptiveHeadTailSample(traces, 1, 20).sampled.length, 20);
+});
+
+test("OWN-14 rejects untrusted trace attributes and fractional, negative or unsafe units", async () => {
+  const { traceSampleSchema } = await import("../schema");
+  const span = { traceId: "ordinary", latencyMs: 25, isError: false };
+  for (const fields of [
+    { units: -1 },
+    { units: 0.25 },
+    { units: Number.MAX_SAFE_INTEGER + 1 },
+    { externalEmail: "private" },
+  ]) {
+    assert.equal(
+      traceSampleSchema.safeParse({ ...span, ...fields }).success,
+      false,
+    );
+  }
+  const charged = traceSampleSchema.parse({ ...span, units: 2 });
+  assert.deepEqual(adaptiveHeadTailSample([charged, span], 0, 500).sampled, [
+    charged,
+  ]);
+});
