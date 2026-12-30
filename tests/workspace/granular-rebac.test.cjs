@@ -419,3 +419,90 @@ test("durable ACL delivery sustains the scheduled target and supports controlled
   );
   console.log("10000 committed invalidations, ms", { elapsed, maximum });
 });
+
+test("returning a moved file never resurrects withdrawn permissions during rule cleanup", async (t) => {
+  const f = await fixture(t);
+  const { db, teamId } = f,
+    dataroomId = (await f.room()).id;
+  const { id: groupId } = await db.viewerGroup.create({
+    data: { name: "Review", teamId, dataroomId },
+  });
+  const folder = await db.dataroomFolder.create({
+    data: { dataroomId, name: "Reports", path: "/Reports" },
+  });
+  const doc = await db.document.create({
+    data: {
+      teamId,
+      ownerId: f.userId,
+      name: "Budget",
+      type: "pdf",
+      file: "budget.pdf",
+    },
+  });
+  const file = await db.dataroomDocument.create({
+    data: { dataroomId, documentId: doc.id, folderId: folder.id },
+  });
+  const read = () => request(api, f.req(), 200);
+  const controls = () =>
+    db.viewerGroupAccessControls.findMany({ where: { groupId } });
+  const apply = async (resourceId, relation) =>
+    request(
+      api,
+      f.req({ groupId, token: (await read()).token, resourceId, relation }),
+      201,
+    );
+  const remove = async (id) =>
+    request(
+      api,
+      f.req(
+        { groupId, token: (await read()).token, id, version: 1 },
+        undefined,
+        f.token,
+        "DELETE",
+      ),
+      200,
+    );
+  const root = await apply(folder.id, "VIEW");
+  const child = await apply(file.id, "DOWNLOAD");
+  assert.equal((await read()).stale, false);
+  assert.equal((await controls()).length, 2);
+  const move = (folderId) =>
+    db.dataroomDocument.update({ where: { id: file.id }, data: { folderId } });
+  await move(null);
+  await move(folder.id);
+  assert.deepEqual(await controls(), []);
+  const restored = await read();
+  assert.equal(restored.stale, true);
+  assert.ok(restored.items.every((i) => i.effective === "DENY"));
+  await request(
+    api,
+    f.req(
+      {
+        groupId,
+        token: restored.token,
+        id: child.target,
+        version: 1,
+        resourceId: file.id,
+        relation: "VIEW",
+      },
+      undefined,
+      f.token,
+      "PATCH",
+    ),
+    409,
+  );
+  await remove(child.target);
+  assert.deepEqual(await controls(), []);
+  assert.equal((await read()).stale, true);
+  await remove(root.target);
+  assert.equal((await read()).stale, false);
+  await apply(folder.id, "DOWNLOAD");
+  assert.equal((await controls()).length, 2);
+  await db.viewerGroupAccessControls.updateMany({
+    where: { groupId, itemId: file.id },
+    data: { canDownload: false },
+  });
+  const changed = await read();
+  assert.equal(changed.stale, true);
+  assert.ok(changed.items.every((i) => i.effective === "DENY"));
+});

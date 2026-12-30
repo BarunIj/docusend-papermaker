@@ -6,6 +6,8 @@ Every edit uses the current signed layout, rule set, controls and revision. Movi
 
 Back up the database. Check for orphan teams, manually assigned control IDs beginning with rebac- and incompatible policy data. Resolve these before applying the team key and move triggers. Leave unverifiable imported tuples unbound and recreate from confirmed authority. Supply the same private WORKSPACE_EVIDENCE_SECRET on every replica. Smoke-test with a restricted group and an external viewer. On rollback revoke managed permissions through the tool first, retain the triggers and audit rows and roll the app back. Do not restore grants from stale exports.
 
+The tool compares signed rules with the viewer controls stored in the database. Returning a moved file to its former folder does not restore revoked access. If the controls are missing or differ, the tool reports stale permissions and blocks new grants. Removing a stale rule cannot restore another withdrawn grant. Remove stale rules before explicitly granting access again.
+
 ## Permission invalidations
 
 The folder permissions feature is F07 in issue #10. The original F08 route name stays available for existing clients. Migration 20261220000803 adds the delivery queue. Back up the database before applying it. The application writes an invalidation in the same database transaction as the policy, effective viewer controls and request receipt. The signed notice contains no filenames, links or grants. A recipient must reload current authority before it acts.

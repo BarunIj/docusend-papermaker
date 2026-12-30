@@ -161,6 +161,43 @@ function evaluate(state: State) {
     };
   });
 }
+function viewerControls(items: ReturnType<typeof evaluate>) {
+  return items
+    .filter((i) => i.effective !== "DENY")
+    .map((i) => ({
+      itemId: i.id,
+      itemType:
+        i.kind === "FILE"
+          ? ("DATAROOM_DOCUMENT" as const)
+          : ("DATAROOM_FOLDER" as const),
+      canView: true,
+      canDownload: i.effective === "DOWNLOAD",
+    }));
+}
+
+async function currentAuthority(ctx: Workspace, groupId: string, lock = false) {
+  const state = await snapshot(ctx, groupId, lock);
+  if (state.external || state.stale || !state.policies.length) return state;
+  // Moving an item back can restore the exact old layout hash. The database
+  // has already withdrawn its grants, so matching the layout alone is unsafe.
+  const stored = new Map(
+    state.controls.map((control) => [control.itemId, control]),
+  );
+  const expected = viewerControls(evaluate(state));
+  const stale =
+    expected.length !== stored.size ||
+    expected.some((grant) => {
+      const row = stored.get(grant.itemId);
+      return (
+        !row ||
+        row.itemType !== grant.itemType ||
+        row.canView !== grant.canView ||
+        row.canDownload !== grant.canDownload
+      );
+    });
+  return { ...state, stale };
+}
+
 function deliveryStatus(row: {
   receipt: string | null;
   deadAt: Date | null;
@@ -194,7 +231,7 @@ export async function read(ctx: Workspace, raw: Input) {
   const choices = await groups(ctx);
   const target = groupId ?? choices[0]?.id;
   if (!target) return { groups: choices, items: [] };
-  const s = await snapshot(ctx, target);
+  const s = await currentAuthority(ctx, target);
   const latest = await ctx.tx.granularRebacDelivery.findFirst({
     where: { teamId: ctx.teamId, policy: { principalId: target } },
     orderBy: { seq: "desc" },
@@ -234,7 +271,7 @@ export async function write(ctx: Mutation, raw: Input) {
             .extend({ token: z.string().length(64), ...ref.shape })
             .parse(raw)
         : grant.extend(ref.shape).parse(raw);
-  const s = await snapshot(ctx, cmd.groupId, true);
+  const s = await currentAuthority(ctx, cmd.groupId, true);
   if (s.external || cmd.token !== s.token)
     throw new OperationError(409, "AUTHORITY_CHANGED");
   const old =
@@ -282,16 +319,14 @@ export async function write(ctx: Mutation, raw: Input) {
   await tx.viewerGroupAccessControls.deleteMany({
     where: { groupId: s.g.id, id: { startsWith: "rebac-" } },
   });
-  const allowed = results.filter((i) => i.effective !== "DENY");
+  // Deleting a stale rule must not silently reactivate the remaining ones.
+  const allowed = s.stale ? [] : viewerControls(results);
   if (allowed.length)
     await tx.viewerGroupAccessControls.createMany({
-      data: allowed.map((i) => ({
+      data: allowed.map((grant) => ({
         id: "rebac-" + randomUUID(),
         groupId: s.g.id,
-        itemId: i.id,
-        itemType: i.kind === "FILE" ? "DATAROOM_DOCUMENT" : "DATAROOM_FOLDER",
-        canView: true,
-        canDownload: i.effective === "DOWNLOAD",
+        ...grant,
       })),
     });
   // A failed enqueue aborts the policy update and its viewer controls.
