@@ -129,3 +129,34 @@ test("preserve input and authentication failures on original adapters", async (t
     401,
   );
 });
+
+test("persisted revision comparisons stay within the render budget and replay once", async (t) => {
+  const f = await fixture(t),
+    room = await f.room();
+  const file = await attach(f, room, "Terms", [
+    await pdf(["Terms", "Price", "Appendix"]),
+    await pdf([["Terms", 310], "New price", "Appendix"]),
+  ]);
+  const payload = { attachmentId: file.id, fromVersion: 1, toVersion: 2 };
+  const key = crypto.randomUUID();
+  const created = await request(api, f.req(payload, key), 201);
+  const replay = await request(alias, f.req(payload, key), 200);
+  assert.equal(replay.target, created.target);
+  assert.equal(replay.replayed, true);
+  const rows = await f.db.versionDiffOverlay.findMany({
+    where: { teamId: f.teamId },
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, created.target);
+  const ms = rows[0].renderLatencyMs;
+  assert.ok(
+    Number.isInteger(ms) && ms >= 0 && ms < 1500,
+    "PDF comparison exceeded its 1.5 second budget",
+  );
+  console.log("Three-page PDF render ms", ms);
+  const [report] = (await request(api, f.req(), 200)).reports;
+  assert.equal(report.pages.length, 3);
+  assert.equal(report.pages[0].right.lines[0].kind, "Moved");
+  assert.ok(report.pages[1].changedPixels > 0);
+  assert.equal(report.pages[2].status, "Identical");
+});

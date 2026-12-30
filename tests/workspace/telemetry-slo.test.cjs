@@ -152,3 +152,118 @@ test("original adapter rejects an invalid window before invoking the collector",
     0,
   );
 });
+
+test("server-measured multi-unit operations keep a trace without collecting identifiers", async (t) => {
+  const { measure } = require("../../lib/workspace-operations/measure");
+  const f = await fixture(t),
+    { teamId, db } = f;
+  const feature = "billable-export";
+  await db.workspaceWindow.create({ data: { teamId, feature, count: 1 } });
+  await measure({
+    teamId,
+    feature,
+    verb: "POST",
+    start: performance.now(),
+    status: 201,
+    units: 3,
+  });
+  const span = await db.workspaceSpan.findFirstOrThrow({
+    where: { teamId, feature },
+  });
+  assert.equal(span.sampled, true);
+  assert.equal(span.units, 3);
+  const { target } = await request(
+    api,
+    f.req({ ...cmd, serviceName: feature }),
+    201,
+  );
+  const row = await db.telemetrySloWindow.findFirstOrThrow({
+    where: { teamId, id: target },
+  });
+  assert.equal(row.sampledTraces, 1);
+  assert.equal(row.payloadJson.units, 3);
+});
+
+test("a committed workspace charge retains its tail trace and replay never bills twice", async (t) => {
+  const f = await fixture(t);
+  const { teamId, db } = f;
+  const feature = "bulk-export";
+  const run = workspaceEndpoint({
+    feature,
+    read: async () => ({}),
+    write: async () => ({ target: "export", revision: 1, units: 7 }),
+  });
+  for (const status of [201, 200]) {
+    const response = await request(
+      { POST: run },
+      f.req({ units: 500 }, "bulk-export-key"),
+      status,
+    );
+    assert.equal(response.replayed, status === 200);
+    assert.equal("units" in response, false);
+  }
+  const { target } = await request(
+    api,
+    f.req({ ...cmd, serviceName: feature }),
+    201,
+  );
+  const {
+    windows: [window],
+  } = await request(
+    api,
+    f.req(undefined, undefined, f.token, "GET", "&id=" + target),
+    200,
+  );
+  assert.equal(window.totalTraces, 2);
+  assert.equal(window.report.units, 7);
+  assert.deepEqual(
+    window.report.samples.filter((s) => s.units > 0).map((s) => s.units),
+    [7],
+  );
+  assert.equal(
+    await db.workspaceReceipt.count({ where: { teamId, feature } }),
+    1,
+  );
+});
+
+test("invalid charges roll back and collector outages cannot prevent a cooldown", async (t) => {
+  const f = await fixture(t);
+  const { teamId, db } = f;
+  const feature = "invalid-meter";
+  const original = db.workspaceSpan.create;
+  db.workspaceSpan.create = async () => {
+    throw Error("collector unavailable");
+  };
+  try {
+    for (const units of [-1, 1.5, 2 ** 31, NaN, Infinity]) {
+      const run = workspaceEndpoint({
+        feature,
+        read: async () => ({}),
+        write: async ({ tx }) => {
+          await tx.team.update({
+            where: { id: teamId },
+            data: { name: "rolled back" },
+          });
+          return { target: "export", revision: 1, units };
+        },
+      });
+      const failed = await request({ POST: run }, f.req({}), 503);
+      assert.equal(failed.error.code, "INVALID_METERING_UNITS");
+    }
+    const read = workspaceEndpoint({ feature, read: async () => ({}) });
+    assert.equal(
+      (await request({ GET: read }, f.req(), 503)).error.code,
+      "SERVICE_COOLDOWN",
+    );
+  } finally {
+    db.workspaceSpan.create = original;
+  }
+  assert.equal(
+    await db.workspaceReceipt.count({ where: { teamId, feature } }),
+    0,
+  );
+  assert.notEqual(
+    (await db.team.findUniqueOrThrow({ where: { id: teamId } })).name,
+    "rolled back",
+  );
+});
