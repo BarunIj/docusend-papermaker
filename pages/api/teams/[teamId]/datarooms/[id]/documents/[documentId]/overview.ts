@@ -230,11 +230,14 @@ export default async function handle(
         isEmpty: !hasLinks && !hasViews,
       },
       limits: {
-        canAddLinks: limits?.links ? limits?.usage?.links < limits.links : true,
-        canAddDocuments: limits?.documents
-          ? limits?.usage?.documents < limits.documents
-          : true,
-        canAddUsers: limits?.users ? limits?.usage?.users < limits.users : true,
+        canAddLinks:
+          limits?.links != null ? limits?.usage?.links < limits.links : true,
+        canAddDocuments:
+          limits?.documents != null
+            ? limits?.usage?.documents < limits.documents
+            : true,
+        canAddUsers:
+          limits?.users != null ? limits?.usage?.users < limits.users : true,
       },
       featureFlags: {
         annotations: featureFlags.annotations,

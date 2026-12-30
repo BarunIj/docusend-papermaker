@@ -2,7 +2,7 @@ import { read, write } from "@/lib/granular-rebac/operations";
 import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-const operation = workspaceEndpoint({
+const run = workspaceEndpoint({
   feature: "granular-rebac",
   contract: 1,
   readers: ["ADMIN"],
@@ -10,6 +10,32 @@ const operation = workspaceEndpoint({
   read,
   write,
 });
+// A failed policy lookup must never be interpreted as an empty allow-list
+// or as acknowledgement of a write. Preserve the request's trace ID.
+async function operation(request: Request) {
+  const response = await run(request);
+  if (response.status !== 503) return response;
+  const { error } = await response.json();
+  return Response.json(
+    {
+      error: {
+        code: "OWN03_PROVIDER_UNAVAILABLE",
+        retryable: true,
+        degraded_fallback_used: true,
+        correlation_id: error.correlation_id,
+      },
+      fallback: { canView: false, canDownload: false },
+    },
+    {
+      status: 503,
+      headers: {
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "retry-after": "15",
+      },
+    },
+  );
+}
 export { operation as POST, operation as PATCH, operation as DELETE };
 
 export async function GET(request: Request) {

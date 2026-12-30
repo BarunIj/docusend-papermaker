@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { BRANDING_PREVIEW_EVENT } from "../lib/use-branding-preview-params";
 
 const previewPaths = [
-  "/nav_ppreview_demo",
-  "/room_ppreview_demo",
-  "/entrance_ppreview_demo",
+  "/preview/navigation",
+  "/preview/room",
+  "/preview/entrance",
 ];
 
 export function BrandingPreviewChrome({

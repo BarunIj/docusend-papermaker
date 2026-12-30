@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
 import { isTeamPausedById } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import { capacityError } from "@/ee/limits/usage";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth/next";
@@ -437,6 +438,8 @@ export default async function handle(
           users: {
             some: {
               userId,
+              status: "ACTIVE",
+              blockedAt: null,
             },
           },
         },
@@ -445,6 +448,12 @@ export default async function handle(
 
       if (!team) {
         return res.status(404).end("Team not found");
+      }
+
+      // The storage path validator checks shape. Bind the object to the
+      // authorized workspace again when a client finalizes a private upload.
+      if (storageType === "S3_PATH" && !fileUrl.startsWith(teamId + "/")) {
+        return res.status(403).json({ error: "Invalid workspace upload." });
       }
 
       // Check if team is paused
@@ -484,6 +493,7 @@ export default async function handle(
 
       return res.status(201).json(serializeFileSize(document));
     } catch (error) {
+      if (capacityError(error)) return errorhandler(error, res);
       log({
         message: `Failed to create document. \n\n*teamId*: _${teamId}_, \n\n*file*: ${fileUrl} \n\n ${error}`,
         type: "error",

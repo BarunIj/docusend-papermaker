@@ -506,3 +506,40 @@ test("returning a moved file never resurrects withdrawn permissions during rule 
   assert.equal(changed.stale, true);
   assert.ok(changed.items.every((i) => i.effective === "DENY"));
 });
+
+test("a degraded policy pool denies access in under 500 ms without issuing a grant or receipt", async (t) => {
+  const f = await fixture(t);
+  const { db, teamId, req } = f;
+  const where = { teamId, feature: "granular-rebac" };
+  await request(api, req(), 200);
+  await db.workspaceWindow.updateMany({
+    where,
+    data: { resumeAt: new Date(Date.now() + 15000) },
+  });
+  const key = crypto.randomUUID();
+  const start = performance.now();
+  const first = await request(alias, req({ relation: "VIEW" }, key), 503);
+  const elapsed = performance.now() - start;
+  assert.ok(elapsed < 500, "Fallback exceeded 500 ms");
+  console.log("Policy fallback ms", elapsed);
+  assert.equal(first.error.code, "OWN03_PROVIDER_UNAVAILABLE");
+  assert.equal(first.error.degraded_fallback_used, true);
+  assert.equal(first.error.retryable, true);
+  assert.match(first.error.correlation_id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(first.fallback, { canView: false, canDownload: false });
+  const second = await request(api, req(), 503);
+  assert.deepEqual(second.fallback, first.fallback);
+  assert.notEqual(second.error.correlation_id, first.error.correlation_id);
+  assert.equal(
+    await db.workspaceReceipt.count({ where: { ...where, key } }),
+    0,
+  );
+  assert.equal(await db.granularRebacDelivery.count({ where: { teamId } }), 0);
+  assert.equal(await db.granularRebacPolicy.count({ where: { teamId } }), 0);
+  await request(alias, req(undefined, undefined, "bad"), 401);
+  const other = await fixture(t);
+  await request(api, other.req(), 200);
+  await db.workspaceWindow.updateMany({ where, data: { resumeAt: null } });
+  const recovered = await request(alias, req(), 200);
+  assert.equal(recovered.fallback, undefined);
+});
