@@ -31,7 +31,7 @@ export async function read({ tx, teamId }: Workspace, raw: Input) {
     where: {
       teamId,
       feature: { not: feature },
-      observedAt: { gt: new Date(+now - 3600000), lte: now },
+      observedAt: { gte: new Date(+now - 3600000), lt: now },
       OR: valid,
     },
     distinct: ["feature"],
