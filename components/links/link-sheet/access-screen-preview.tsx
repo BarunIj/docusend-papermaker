@@ -51,7 +51,7 @@ export default function AccessScreenPreview({
       welcomeMessage: payload.welcomeMessage,
       fields: JSON.stringify(payload.fields),
     });
-    return `/custom_fields_ppreview_demo?${params.toString()}`;
+    return `/preview/access?${params.toString()}`;
   });
 
   const iframeRef = useRef<HTMLIFrameElement>(null);

@@ -1,4 +1,8 @@
 import { isTeamPaused } from "@/ee/features/billing/cancellation/lib/is-team-paused";
+import {
+  ended,
+  razorpayEnabled,
+} from "@/ee/features/billing/razorpay/subscriptions";
 import { stripeInstance } from "@/ee/stripe";
 import type { SubscriptionDiscount } from "@/ee/stripe/functions/get-subscription-item";
 import { readSubscriptionDiscount } from "@/ee/stripe/subscription-shapes";
@@ -17,6 +21,14 @@ export default withTeamApi(async ({ req, res, teamId, role }) => {
     where: { id: teamId },
     select: {
       plan: true,
+      razorpaySubscription: {
+        select: {
+          tier: true,
+          status: true,
+          cancelAtEnd: true,
+          refundedThrough: true,
+        },
+      },
       stripeId: true,
       subscriptionId: true,
       startsAt: true,
@@ -64,7 +76,24 @@ export default withTeamApi(async ({ req, res, teamId, role }) => {
     }
   }
 
+  const subscription = team.razorpaySubscription;
+  const razorpay =
+    subscription && !ended(subscription.status) && !team.subscriptionId
+      ? {
+          tier: subscription.tier,
+          status: subscription.status,
+          cancelAtEnd: subscription.cancelAtEnd,
+          refunded: Boolean(
+            subscription.refundedThrough &&
+            subscription.refundedThrough > new Date() &&
+            team.plan === "free",
+          ),
+        }
+      : null;
   return res.status(200).json({
+    canManageBilling: role === "ADMIN",
+    razorpayEnabled: razorpayEnabled() && !team.subscriptionId,
+    razorpay,
     plan: team.plan,
     startsAt: team.startsAt,
     endsAt: team.endsAt,

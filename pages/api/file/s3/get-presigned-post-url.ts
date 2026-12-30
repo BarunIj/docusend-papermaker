@@ -39,6 +39,8 @@ export default async function handler(
       users: {
         some: {
           userId: (session.user as CustomUser).id,
+          status: "ACTIVE",
+          blockedAt: null,
         },
       },
     },

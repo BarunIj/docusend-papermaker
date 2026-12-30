@@ -55,6 +55,7 @@ test("real revisions, changed pixels, moved text, dropped pages, stale versions 
   });
   const changed = (await read())[0];
   assert.ok(changed.stale);
+  assert.equal(changed.summary, null);
   assert.deepEqual(changed.pages, []);
   await request(
     api,
@@ -193,4 +194,32 @@ test("repeated headings reserve exact matches and reviews remain bound to the ro
   assert.equal(row.status, "READY");
   assert.equal(row.version, 1);
   assert.deepEqual((await request(api, f.req(), 200)).reports, []);
+});
+
+test("summaries tie unique value changes to both source pages and leave ambiguous fields unpaired", async (t) => {
+  const f = await fixture(t);
+  const file = await attach(f, await f.room(), "Terms", [
+    await pdf(["Price: USD 100", "Rate: 1%", "Rate: 2%", "Expiry"]),
+    await pdf(["Expiry", "Rate: 3%", "Rate: 4%", "Price: USD 125"]),
+  ]);
+  await request(
+    api,
+    f.req({ attachmentId: file.id, fromVersion: 1, toVersion: 2 }),
+    201,
+  );
+  const [report] = (await request(alias, f.req(), 200)).reports;
+  assert.deepEqual(report.summary, {
+    added: 3,
+    removed: 3,
+    moved: 1,
+    changes: [
+      {
+        label: "Price",
+        from: "USD 100",
+        to: "USD 125",
+        fromPage: 1,
+        toPage: 4,
+      },
+    ],
+  });
 });

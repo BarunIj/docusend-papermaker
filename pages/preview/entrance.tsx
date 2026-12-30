@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { useBrandingPreviewParams } from "@/ee/features/branding/lib/use-branding-preview-params";
+
 import { createAdaptiveSurfacePalette } from "@/lib/utils/create-adaptive-surface-palette";
 
 import { Button } from "@/components/ui/button";
@@ -49,18 +50,23 @@ export default function ViewPage() {
                   autoComplete="email"
                   autoFocus
                   className="flex w-full cursor-text rounded-md border-0 bg-black py-1.5 text-white shadow-sm ring-1 ring-inset ring-gray-600 placeholder:text-[var(--access-placeholder)] focus:ring-2 focus:ring-inset focus:ring-[var(--access-input-focus)] sm:text-sm sm:leading-6"
-                  style={{
-                    backgroundColor: palette.controlBgColor,
-                    borderColor: palette.controlBorderColor,
-                    "--access-placeholder": palette.controlPlaceholderColor,
-                    "--access-input-focus": palette.controlBorderStrongColor,
-                    color: palette.textColor,
-                  } as CSSProperties}
+                  style={
+                    {
+                      backgroundColor: palette.controlBgColor,
+                      borderColor: palette.controlBorderColor,
+                      "--access-placeholder": palette.controlPlaceholderColor,
+                      "--access-input-focus": palette.controlBorderStrongColor,
+                      color: palette.textColor,
+                    } as CSSProperties
+                  }
                   placeholder="Enter email"
                   aria-invalid="true"
                   data-1p-ignore
                 />
-                <p className="text-sm" style={{ color: palette.subtleTextColor }}>
+                <p
+                  className="text-sm"
+                  style={{ color: palette.subtleTextColor }}
+                >
                   This data will be shared with the sender.
                 </p>
               </div>

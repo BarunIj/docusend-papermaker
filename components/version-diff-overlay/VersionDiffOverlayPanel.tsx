@@ -33,6 +33,18 @@ type Data = {
     version: number;
     stale: boolean;
     status: string;
+    summary: null | {
+      added: number;
+      removed: number;
+      moved: number;
+      changes: {
+        label: string;
+        from: string;
+        to: string;
+        fromPage: number;
+        toPage: number;
+      }[];
+    };
     pages: Page[];
   }[];
 };
@@ -113,6 +125,21 @@ export default function Panel({ teamId }: { teamId: string }) {
           <h2>
             {r.name} · v{r.fromVersion} to v{r.toVersion} · {r.status}
           </h2>
+          {r.summary && (
+            <section aria-label="Text changes" className="break-words">
+              <h3>Text changes</h3>
+              <p>
+                {r.summary.added} added · {r.summary.removed} removed ·{" "}
+                {r.summary.moved} moved
+              </p>
+              {r.summary.changes.map((item) => (
+                <p key={item.label}>
+                  <strong>{item.label}</strong> {item.from} (p. {item.fromPage})
+                  → {item.to} (p. {item.toPage})
+                </p>
+              ))}
+            </section>
+          )}
           {r.stale ? (
             <p>Source changed. Compare again.</p>
           ) : (

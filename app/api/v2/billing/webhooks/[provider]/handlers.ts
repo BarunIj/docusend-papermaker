@@ -1,3 +1,5 @@
+import { razorpayEnabled } from "@/ee/features/billing/razorpay/subscriptions";
+
 import { UsageMeteringService } from "@/lib/usage-metering/service";
 import {
   BillingProvider,
@@ -52,6 +54,18 @@ export async function handleBillingWebhook(
       );
     }
 
+    // A managed subscription has one authority. Only the workspace receiver
+    // can inspect the current provider record and reconcile refunds.
+    if (provider === "RAZORPAY" && razorpayEnabled())
+      return jsonResponse(
+        {
+          error: {
+            code: "USE_WORKSPACE_RECEIVER",
+            message: "Use the configured workspace webhook.",
+          },
+        },
+        409,
+      );
     const rawBody = await request.text();
     const resolveSecret = deps?.getWebhookSecret ?? defaultGetWebhookSecret;
     const secret = resolveSecret(provider) ?? "";

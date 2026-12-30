@@ -178,6 +178,53 @@ function difference(left: Surface[], right: Surface[]) {
     throw new OperationError(422, "PREVIEW_LIMIT");
   return pages;
 }
+// Summarize only what the authenticated source proves. Pair unique labels
+// across page breaks, leaving repeated or ambiguous labels in the redline.
+function summarize(pages: ReturnType<typeof difference>) {
+  type Entry = { page: number; label: string; value: string };
+  const before = new Map<string, Entry[]>();
+  const after = new Map<string, Entry[]>();
+  let added = 0,
+    removed = 0,
+    moved = 0;
+  for (const page of pages) {
+    for (const side of [page.left, page.right]) {
+      for (const line of side?.lines ?? []) {
+        if (line.kind === "Moved") {
+          if (side === page.right) moved++;
+          continue;
+        }
+        if (side === page.left) removed++;
+        else added++;
+        const match = /^([^:]{1,80}):\s*(.{1,200})$/.exec(line.text);
+        if (!match) continue;
+        const label = match[1].trim();
+        const key = label.toLowerCase().replace(/\s+/g, " ");
+        const value = match[2].trim();
+        if (!key || !value) continue;
+        const index = side === page.left ? before : after;
+        const list = index.get(key) ?? [];
+        list.push({ page: page.number, label, value });
+        index.set(key, list);
+      }
+    }
+  }
+  const changes = [];
+  for (const [key, earlier] of before) {
+    const later = after.get(key);
+    if (earlier.length !== 1 || later?.length !== 1) continue;
+    if (earlier[0].value === later[0].value) continue;
+    changes.push({
+      label: earlier[0].label,
+      from: earlier[0].value,
+      to: later[0].value,
+      fromPage: earlier[0].page,
+      toPage: later[0].page,
+    });
+  }
+  return { added, removed, moved, changes };
+}
+
 export async function read(ctx: Workspace, raw: Input) {
   z.object({}).strict().parse(raw);
   const docs = await sources(ctx);
@@ -226,6 +273,9 @@ export async function read(ctx: Workspace, raw: Input) {
       toVersion,
       status,
       stale,
+      summary: stale
+        ? null
+        : summarize(row.deltasJson as unknown as ReturnType<typeof difference>),
       pages: stale ? [] : row.deltasJson,
     });
   }

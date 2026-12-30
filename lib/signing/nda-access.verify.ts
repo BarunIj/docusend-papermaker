@@ -110,7 +110,7 @@ test("agreement staff, assigned rooms, verified client requests and revoked acce
   });
   await db.team.createMany({
     data: [
-      { id: teamId, name: "Team" },
+      { id: teamId, name: "Team", limits: { datarooms: 2 } },
       { id: otherId, name: "Other team" },
     ],
   });

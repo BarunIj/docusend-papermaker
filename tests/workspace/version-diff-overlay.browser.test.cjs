@@ -19,6 +19,7 @@ journey(
     await refresh();
     await submit("Compare revisions");
     await page.getByText("Page 2 · Page removed").waitFor();
+    await page.getByText("1 added · 2 removed · 0 moved").waitFor();
     await page
       .getByRole("paragraph")
       .filter({ hasText: /^Added · After$/ })
