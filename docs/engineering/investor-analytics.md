@@ -6,6 +6,8 @@ The rolling 30-day view suppresses pages with fewer than three eligible people. 
 
 To roll back, disable measurement, drain traffic and restore the preceding application. Preserve the evidence key, original tables, receipts and backup. Test a revoked parent session before restoring access.
 
+Collection and reporting accept the same current PDF, including older uploads identified only by the application/pdf MIME type. Capture checks the authenticated room, parent visit, viewer, link and document again inside the transaction. If the visit changed while the event was in flight, discard that event.
+
 Every read checks the original signed room visit, link and reader identity against the current document visit. An archived or reassigned visit cannot keep a page above its privacy minimum. After an identity change, use a fresh verified visit. Only sessions with intervals in the current 30-day window count toward the session limit.
 
 ## Bidirectional report refresh

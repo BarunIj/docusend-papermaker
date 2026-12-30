@@ -3,8 +3,15 @@ import { createHash } from "node:crypto";
 import prisma from "@/lib/prisma";
 import { sealed, verified } from "@/lib/workspace-operations/proof";
 
+import { primaryPdfVersion } from "./pdf";
+
 export async function capture(s: {
   viewId: string;
+  roomId: string;
+  parentId: string;
+  viewerId: string;
+  linkId: string;
+  documentId: string;
   page: number;
   versionNumber: number;
   end: number;
@@ -13,6 +20,12 @@ export async function capture(s: {
 }) {
   const now = Date.now();
   if (
+    !s.viewId ||
+    !s.roomId ||
+    !s.parentId ||
+    !s.viewerId ||
+    !s.linkId ||
+    !s.documentId ||
     !Number.isSafeInteger(s.page) ||
     s.page < 1 ||
     !Number.isSafeInteger(s.versionNumber) ||
@@ -29,7 +42,15 @@ export async function capture(s: {
   await prisma.$transaction(async (tx) => {
     const view = await tx.view.findFirst({
       where: {
+        // Recheck the exact identity authenticated before the asynchronous
+        // handoff. A reassigned visit cannot claim the previous reader's event.
         id: s.viewId,
+        dataroomId: s.roomId,
+        dataroomViewId: s.parentId,
+        viewerId: s.viewerId,
+        linkId: s.linkId,
+        documentId: s.documentId,
+        dataroom: { isFrozen: false },
         isArchived: false,
         verified: true,
         viewType: "DOCUMENT_VIEW",
@@ -89,9 +110,9 @@ export async function capture(s: {
     const version = await tx.documentVersion.findFirst({
       where: {
         documentId: view.documentId,
-        document: { teamId },
+        document: { teamId, datarooms: { some: { dataroomId: roomId } } },
         versionNumber: s.versionNumber,
-        isPrimary: true,
+        ...primaryPdfVersion,
         numPages: { gte: s.page },
       },
       select: { id: true, numPages: true },

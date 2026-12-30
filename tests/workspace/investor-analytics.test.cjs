@@ -277,3 +277,71 @@ test("reassigning a verified visit cannot preserve or extend the original reader
   await suppressed();
   assert.equal(await db.investorPageDwellEvent.count({ where: { teamId } }), 3);
 });
+
+test("MIME-only PDFs use the same capture and report eligibility checks", async (t) => {
+  const f = await fixture(t);
+  const { doc, file, reader } = await seed(f);
+  const where = { documentId: doc.id, isPrimary: true };
+  await f.db.documentVersion.updateMany({
+    where,
+    data: { type: null, contentType: "application/pdf" },
+  });
+  await reader();
+  await reader();
+  await reader();
+  const count = () =>
+    f.db.investorPageDwellEvent.count({ where: { teamId: f.teamId } });
+  assert.equal(await count(), 3);
+  const cmd = { attachmentId: file.id };
+  await request(api, f.req(cmd), 201);
+  const active = await request(api, f.req(), 200);
+  assert.deepEqual(
+    active.documents.map((item) => item.id),
+    [file.id],
+  );
+  assert.deepEqual(active.reports[0].pages, [
+    { pageNumber: 1, readers: 3, dwellMs: 15000 },
+  ]);
+  await f.db.documentVersion.updateMany({
+    where,
+    data: { contentType: "text/plain" },
+  });
+  await reader();
+  assert.equal(await count(), 3);
+  assert.deepEqual((await request(api, f.req(), 200)).reports, []);
+  await request(api, f.req(cmd), 404);
+});
+
+test("capture rejects a visit reassigned after the reading route verified its session", async (t) => {
+  const { capture } = require("../../lib/investor-analytics/capture");
+  const f = await fixture(t);
+  const { doc, reader, link, room, now } = await seed(f);
+  const current = await reader();
+  process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED = "false";
+  const previous = await reader();
+  process.env.INVESTOR_PAGE_MEASUREMENT_ENABLED = "true";
+  const input = {
+    viewId: previous.child.id,
+    parentId: previous.parent.id,
+    roomId: room.id,
+    viewerId: previous.viewer.id,
+    linkId: link.id,
+    documentId: doc.id,
+    versionNumber: 1,
+    page: 1,
+    duration: 5000,
+    end: now,
+    eventId: "delayed",
+  };
+  await f.db.view.updateMany({
+    where: { id: { in: [previous.child.id, previous.parent.id] } },
+    data: { viewerId: current.viewer.id },
+  });
+  const count = () =>
+    f.db.investorPageDwellEvent.count({ where: { teamId: f.teamId } });
+  assert.equal(await count(), 1);
+  await capture(input);
+  assert.equal(await count(), 1);
+  await capture({ ...input, viewerId: current.viewer.id, eventId: "fresh" });
+  assert.equal(await count(), 2);
+});

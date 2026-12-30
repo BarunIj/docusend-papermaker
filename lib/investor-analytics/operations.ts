@@ -10,6 +10,8 @@ import {
 } from "@/lib/workspace-operations/endpoint";
 import { sealed, verified } from "@/lib/workspace-operations/proof";
 
+import { primaryPdfVersion } from "./pdf";
+
 const domain = "investor-analytics";
 const ref = z
   .object({ id: z.string().uuid(), version: z.number().int().positive() })
@@ -25,7 +27,7 @@ async function files(
       dataroom: { teamId, isFrozen: false, ...visibleRooms(role, writing) },
       document: {
         teamId,
-        versions: { some: { isPrimary: true, type: "pdf" } },
+        versions: { some: primaryPdfVersion },
       },
     },
     select: {
