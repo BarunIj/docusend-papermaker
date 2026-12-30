@@ -1,4 +1,5 @@
 model Team {
+  vdrSyncCircuit VdrSyncCircuit?
   operationReceipts WorkspaceReceipt[]
   operationWindows WorkspaceWindow[]
   crmDeliveries CrmDeliveryAttempt[]

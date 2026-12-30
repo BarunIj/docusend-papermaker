@@ -3,6 +3,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { authOptions } from "@/pages/api/auth/[...nextauth]";
 import { getServerSession } from "next-auth/next";
 
+import { withTieredRoom } from "@/lib/api/auth/with-session-team";
 import { teamPlanIsDataroomPlusTier } from "@/lib/billing/team-plan-custom-messaging";
 import { getFeatureFlags } from "@/lib/featureFlags";
 import prisma from "@/lib/prisma";
@@ -16,10 +17,7 @@ export const config = {
   maxDuration: 300,
 };
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse,
-) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ message: "Method not allowed" });
   }
@@ -82,9 +80,7 @@ export default async function handler(
 
     // Check if user has access: feature flag enabled OR datarooms-plus plan
     const featureFlags = await getFeatureFlags({ teamId });
-    const hasDataroomsPlusPlan = teamPlanIsDataroomPlusTier(
-      dataroom.team.plan,
-    );
+    const hasDataroomsPlusPlan = teamPlanIsDataroomPlusTier(dataroom.team.plan);
 
     if (!featureFlags.dataroomIndex && !hasDataroomsPlusPlan) {
       return res.status(403).json({
@@ -121,3 +117,5 @@ export default async function handler(
     });
   }
 }
+
+export default withTieredRoom(handler);
