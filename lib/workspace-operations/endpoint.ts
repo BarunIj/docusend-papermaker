@@ -11,6 +11,8 @@ import {
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
 import prisma from "@/lib/prisma";
 
+import { type Observation, measure } from "./measure";
+
 export class OperationError extends Error {
   constructor(
     readonly status: number,
@@ -24,10 +26,16 @@ export type Workspace = AuthenticatedTeamContext & {
   tx: Prisma.TransactionClient;
 };
 export type Mutation = Workspace & { key: string; method: string };
-export type Acknowledgement = { target: string; revision: number };
+export type Acknowledgement = {
+  target: string;
+  revision: number;
+  // Trusted server-side cost. Only committed writes contribute to usage.
+  units?: number;
+};
 export type Input = Record<string, unknown>;
 
 type Operation = {
+  contract?: 1;
   feature: string;
   readers?: TeamMemberRole[];
   writers?: TeamMemberRole[];
@@ -85,6 +93,8 @@ function result(value: unknown, status = 200) {
 
 export function workspaceEndpoint(spec: Operation) {
   return async function run(request: Request): Promise<Response> {
+    const start = performance.now();
+    let metric: Observation | undefined;
     try {
       const url = new URL(request.url);
       const { method } = request;
@@ -122,16 +132,36 @@ export function workspaceEndpoint(spec: Operation) {
       const { feature } = spec;
       // One shared row per team and feature, independent of server instance.
       // Charge malformed domain commands and replays too, even on rollback.
-      const [window] = await prisma.$queryRaw<{ count: number }[]>`
+      const [window] = await prisma.$queryRaw<
+        { count: number; blocked: boolean }[]
+      >`
         INSERT INTO "WorkspaceWindow" ("teamId","feature","start","count") VALUES (${teamId},${feature},now(),1)
         ON CONFLICT ("teamId","feature") DO UPDATE SET
         "count" = CASE WHEN "WorkspaceWindow"."start" <= now() - interval '1 minute' THEN 1 ELSE LEAST("WorkspaceWindow"."count"+1,121) END,
         "start" = CASE WHEN "WorkspaceWindow"."start" <= now() - interval '1 minute' THEN now() ELSE "WorkspaceWindow"."start" END
-        RETURNING "count"`;
+        RETURNING "count", "resumeAt" > now() AS blocked`;
+      metric = {
+        teamId,
+        feature,
+        verb: method,
+        start,
+        status: 503,
+        units: 0,
+        blocked: window.blocked,
+      };
+      if (window.blocked) throw new OperationError(503, "SERVICE_COOLDOWN");
+      if (
+        spec.contract &&
+        body.schemaVersion !== undefined &&
+        body.schemaVersion !== (read ? "1" : 1)
+      )
+        throw new OperationError(400, "SCHEMA_VERSION");
+      if (spec.contract) delete body.schemaVersion;
       if (window.count > 120)
         throw new OperationError(429, "RATE_LIMIT_EXCEEDED");
 
-      return await prisma.$transaction(async (tx) => {
+      let committedUnits = 0;
+      const response = await prisma.$transaction(async (tx) => {
         // Serialize writes for a workspace feature before checking the receipt.
         // FOR SHARE also prevents membership revocation racing the commit.
         if (!read)
@@ -158,10 +188,16 @@ export function workspaceEndpoint(spec: Operation) {
             replayed: true,
           });
         }
-        const { target, revision } = await spec.write(
-          { ...auth, tx, key, method },
-          body,
-        );
+        const {
+          target,
+          revision,
+          units = 1,
+        } = await spec.write({ ...auth, tx, key, method }, body);
+        // WorkspaceSpan.units is a PostgreSQL integer. Refuse an invalid
+        // charge before the mutation or its receipt can commit.
+        if (!Number.isInteger(units) || units < 0 || units > 2_147_483_647)
+          throw new OperationError(503, "INVALID_METERING_UNITS");
+        committedUnits = units;
         await tx.workspaceReceipt.create({
           data: { ...where, digest, actorId: auth.userId, target, revision },
         });
@@ -170,6 +206,9 @@ export function workspaceEndpoint(spec: Operation) {
           method === "POST" ? 201 : 200,
         );
       });
+      metric.status = response.status;
+      metric.units = committedUnits;
+      return response;
     } catch (err) {
       const [status, code] =
         err instanceof OperationError
@@ -184,6 +223,7 @@ export function workspaceEndpoint(spec: Operation) {
                     ["P2002", "P2025", "P2034"].includes(err.code)
                   ? [409, "VERSION_CONFLICT"]
                   : [503, "STORAGE_UNAVAILABLE"];
+      if (metric) metric.status = status;
       return result(
         {
           error: {
@@ -194,6 +234,8 @@ export function workspaceEndpoint(spec: Operation) {
         },
         status,
       );
+    } finally {
+      if (metric) await measure(metric);
     }
   };
 }

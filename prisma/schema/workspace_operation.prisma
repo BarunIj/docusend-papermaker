@@ -16,6 +16,10 @@ model WorkspaceReceipt {
 }
 
 model WorkspaceWindow {
+  spans WorkspaceSpan[]
+  failedSince DateTime?
+  failureCount Int @default(0)
+  resumeAt DateTime?
   teamId  String
   feature String
   start   DateTime @default(now())

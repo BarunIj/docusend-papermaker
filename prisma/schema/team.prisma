@@ -2,6 +2,7 @@ model Team {
   vdrSyncCircuit VdrSyncCircuit?
   operationReceipts WorkspaceReceipt[]
   operationWindows WorkspaceWindow[]
+  telemetrySloWindowRows TelemetrySloWindow[]
   crmDeliveries CrmDeliveryAttempt[]
   crmEndpoints CrmWebhookEndpoint[]
   crmConnections CrmConnection[]
