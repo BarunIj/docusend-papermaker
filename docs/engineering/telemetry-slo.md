@@ -8,6 +8,8 @@ The server measures authenticated calls after the team rate check. Service names
 
 A period includes its start and excludes its end. Client errors and telemetry queries do not affect the measured budget. The snapshot uses every observed eligible request for the 95th percentile and cumulative duration buckets. It retains an approximately 10% sample plus every server error, request at or above 500 ms and multi-unit anomaly. Error budget remaining is the fraction of allowed failures left, clamped at zero. No traffic, over 7,200 observations or an unknown service gives no report. The daily cleanup runs in small opportunistic batches. Arrange a scheduled retention sweep for inactive teams.
 
+A server operation can return an integer `units` count from its write handler. The default is one per committed change. Reads, failed writes and receipt replays cost zero. The endpoint never reads this count from the request. Every charge above one retains a trace. A negative, fractional or out-of-range charge aborts the transaction. The cooldown can still open if span storage fails.
+
 ## Deployment and recovery
 
 Back up the database and reconcile unmatched team identifiers before applying the forward migration. Generate the Prisma client. Configure the same private WORKSPACE_EVIDENCE_SECRET on all application workers. Preserve the key securely with backups. Changing it without a verified transition invalidates previous reports. The room service also needs its own VDR_AUDIT_HMAC_SECRET.
