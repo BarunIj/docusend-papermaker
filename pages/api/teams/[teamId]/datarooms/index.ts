@@ -16,6 +16,7 @@ export const config = {
 };
 
 const DATAROOM_PLANS = [
+  "agency",
   "business",
   "datarooms",
   "datarooms-plus",

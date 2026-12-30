@@ -1,6 +1,8 @@
 import { NextApiResponse } from "next";
 import { NextResponse } from "next/server";
 
+import { capacityError } from "@/ee/limits/usage";
+
 import { PapermarkApiError } from "@/lib/api/errors";
 
 function sanitizeError(err: unknown) {
@@ -19,6 +21,8 @@ function sanitizeError(err: unknown) {
 }
 
 export function errorhandler(err: unknown, res: NextApiResponse) {
+  const limit = capacityError(err);
+  if (limit) return res.status(402).json(limit);
   if (err instanceof PapermarkApiError) {
     return res
       .status(err.statusCode)
@@ -39,6 +43,8 @@ export function errorhandler(err: unknown, res: NextApiResponse) {
  * rather than write to one.
  */
 export function errorResponse(err: unknown) {
+  const limit = capacityError(err);
+  if (limit) return NextResponse.json(limit, { status: 402 });
   if (err instanceof PapermarkApiError) {
     return NextResponse.json(
       { error: err.message, code: err.code },

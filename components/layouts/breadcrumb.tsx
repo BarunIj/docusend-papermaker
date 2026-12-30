@@ -261,6 +261,8 @@ const SettingsBreadcrumb = () => {
         return "Presets";
       case "/settings/billing":
         return "Billing";
+      case "/settings/billing/upgrade":
+        return "Compare plans";
       case "/settings/billing/invoices":
         return "Invoices";
       case "/settings/tokens":

@@ -1,3 +1,4 @@
+import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 
 import { useEffect, useRef } from "react";
@@ -7,6 +8,7 @@ import DataroomTemplates from "@/ee/features/templates/components/dataroom-templ
 import { sendGTMEvent } from "@next/third-parties/google";
 import { ArrowLeft as ArrowLeftIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
+import { getToken } from "next-auth/jwt";
 import { useSession } from "next-auth/react";
 
 import { CustomUser } from "@/lib/types";
@@ -24,6 +26,29 @@ import Next from "@/components/welcome/next";
 import NotionForm from "@/components/welcome/notion-form";
 import Select from "@/components/welcome/select";
 import Upload from "@/components/welcome/upload";
+
+// A static export under middleware replays the same route during hydration.
+// On a cold server that CSS request can wait behind the initial session API
+// and time out. Resolve the protected entry once, including onboarding queries.
+// Keep the token and user record out of page props.
+export const getServerSideProps: GetServerSideProps = async ({
+  req,
+  res,
+  resolvedUrl,
+}) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+  if (!token?.email) {
+    const next = resolvedUrl.startsWith("/welcome?") ? resolvedUrl : "/welcome";
+    return {
+      redirect: {
+        destination: "/login?next=" + encodeURIComponent(next),
+        permanent: false,
+      },
+    };
+  }
+  return { props: {} };
+};
 
 export default function Welcome() {
   const router = useRouter();
@@ -60,7 +85,10 @@ export default function Welcome() {
   const isDataroomAIGenerate = router.query.type === "dataroom-ai-generate";
 
   const skipButtonText =
-    isDataroomUpload || isDataroomChoice || isDataroomTemplates || isDataroomAIGenerate
+    isDataroomUpload ||
+    isDataroomChoice ||
+    isDataroomTemplates ||
+    isDataroomAIGenerate
       ? "Skip to dataroom"
       : "Skip to dashboard";
   const skipButtonPath =
@@ -72,7 +100,7 @@ export default function Welcome() {
   return (
     <>
       <GTMComponent />
-      <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center overflow-x-hidden overflow-y-auto py-10">
+      <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center overflow-y-auto overflow-x-hidden py-10">
         <AnimatePresence mode="wait">
           {router.query.type ? (
             <>
