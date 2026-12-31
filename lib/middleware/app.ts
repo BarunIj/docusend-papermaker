@@ -9,7 +9,10 @@ function isProtocolRelativePath(path: string) {
   return path[1] === "/" || path[1] === "\\";
 }
 
-function normalizeNextPath(nextPath: string | null, requestUrl: string): string {
+function normalizeNextPath(
+  nextPath: string | null,
+  requestUrl: string,
+): string {
   if (!nextPath) {
     return DEFAULT_AUTH_REDIRECT_PATH;
   }
@@ -101,12 +104,15 @@ export default async function AppMiddleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // AUTHENTICATED if the user was created in the last 10 seconds, redirect to "/welcome"
+  // Offer onboarding only at the default post-login entry. Explicit paths
+  // such as a fast checkout return must survive even with no Referer header.
   if (
     token?.email &&
     token?.user?.createdAt &&
     new Date(token?.user?.createdAt).getTime() > Date.now() - 10000 &&
-    path !== "/welcome" &&
+    (path === "/" ||
+      path === DEFAULT_AUTH_REDIRECT_PATH ||
+      (path === LOGIN_PATH && !url.searchParams.has("next"))) &&
     !isInvited
   ) {
     return NextResponse.redirect(new URL("/welcome", req.url));

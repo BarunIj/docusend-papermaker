@@ -2,11 +2,14 @@ import { z } from "zod";
 
 import { TelemetrySloError } from "./types";
 
-export const traceSampleSchema = z.object({
-  traceId: z.string().trim().min(1).max(128),
-  latencyMs: z.number().int().min(0).max(300_000),
-  isError: z.boolean(),
-});
+export const traceSampleSchema = z
+  .object({
+    traceId: z.string().trim().min(1).max(128),
+    latencyMs: z.number().int().min(0).max(300_000),
+    isError: z.boolean(),
+    units: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  })
+  .strict();
 
 export const createTelemetrySloSchema = z.object({
   serviceName: z.string().trim().min(1).max(128),

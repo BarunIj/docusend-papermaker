@@ -1,4 +1,5 @@
 import { useRouter } from "next/router";
+
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { CustomField } from "@prisma/client";
@@ -45,7 +46,11 @@ export default function CustomFieldsPreviewDemo() {
 
   // First paint: hydrate from the URL the parent baked the initial state into.
   useEffect(() => {
-    if (!router.isReady || bootstrappedRef.current || messageReceivedRef.current)
+    if (
+      !router.isReady ||
+      bootstrappedRef.current ||
+      messageReceivedRef.current
+    )
       return;
     bootstrappedRef.current = true;
     const {

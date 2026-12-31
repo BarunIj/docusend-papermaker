@@ -3,6 +3,7 @@ import type {
   convertKeynoteToPdfTask,
 } from "@/ee/features/conversions/lib/trigger/convert-files";
 import { tasks } from "@trigger.dev/sdk";
+import { waitUntil } from "@vercel/functions";
 
 import { validateExternalDocumentUrl } from "@/lib/api/documents/validate-external-url";
 import { DocumentData } from "@/lib/documents/create-document";
@@ -214,7 +215,7 @@ export const processDocument = async ({
 
   // skip triggering convert-pdf-to-image job for "notion" / "excel" documents
   if (type === "pdf") {
-    await convertPdfToImageRoute.trigger(
+    const conversion = convertPdfToImageRoute.trigger(
       {
         documentId: document.id,
         documentVersionId: document.versions[0].id,
@@ -231,6 +232,17 @@ export const processDocument = async ({
         concurrencyKey: teamId,
       },
     );
+    // The original PDF can be opened immediately. A queue outage after the
+    // atomic document/link insert must not prompt a duplicate upload.
+    if (createLink) {
+      waitUntil(
+        conversion.catch(() => {
+          console.error("Failed to enqueue PDF conversion", document.id);
+        }),
+      );
+    } else {
+      await conversion;
+    }
   }
 
   if (type === "sheet" && enableExcelAdvancedMode) {
@@ -250,7 +262,7 @@ export const processDocument = async ({
   }
 
   // Send webhooks
-  await Promise.all([
+  const notifications = Promise.all([
     !isExternalUpload &&
       sendDocumentCreatedWebhook({
         teamId,
@@ -268,5 +280,17 @@ export const processDocument = async ({
       }),
   ]);
 
+  if (createLink && type === "pdf") {
+    waitUntil(
+      notifications.catch(() => {
+        console.error(
+          "Failed to deliver document creation webhooks",
+          document.id,
+        );
+      }),
+    );
+  } else {
+    await notifications;
+  }
   return document;
 };

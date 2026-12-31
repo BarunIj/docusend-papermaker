@@ -55,6 +55,7 @@ test("real revisions, changed pixels, moved text, dropped pages, stale versions 
   });
   const changed = (await read())[0];
   assert.ok(changed.stale);
+  assert.equal(changed.summary, null);
   assert.deepEqual(changed.pages, []);
   await request(
     api,
@@ -128,4 +129,97 @@ test("preserve input and authentication failures on original adapters", async (t
       .status,
     401,
   );
+});
+
+test("persisted revision comparisons stay within the render budget and replay once", async (t) => {
+  const f = await fixture(t),
+    room = await f.room();
+  const file = await attach(f, room, "Terms", [
+    await pdf(["Terms", "Price", "Appendix"]),
+    await pdf([["Terms", 310], "New price", "Appendix"]),
+  ]);
+  const payload = { attachmentId: file.id, fromVersion: 1, toVersion: 2 };
+  const key = crypto.randomUUID();
+  const created = await request(api, f.req(payload, key), 201);
+  const replay = await request(alias, f.req(payload, key), 200);
+  assert.equal(replay.target, created.target);
+  assert.equal(replay.replayed, true);
+  const rows = await f.db.versionDiffOverlay.findMany({
+    where: { teamId: f.teamId },
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, created.target);
+  const ms = rows[0].renderLatencyMs;
+  assert.ok(
+    Number.isInteger(ms) && ms >= 0 && ms < 1500,
+    "PDF comparison exceeded its 1.5 second budget",
+  );
+  console.log("Three-page PDF render ms", ms);
+  const [report] = (await request(api, f.req(), 200)).reports;
+  assert.equal(report.pages.length, 3);
+  assert.equal(report.pages[0].right.lines[0].kind, "Moved");
+  assert.ok(report.pages[1].changedPixels > 0);
+  assert.equal(report.pages[2].status, "Identical");
+});
+
+test("repeated headings reserve exact matches and reviews remain bound to the room", async (t) => {
+  const f = await fixture(t);
+  const original = await f.room();
+  const file = await attach(f, original, "Offer", [
+    await pdf(["Terms", "Terms"]),
+    await pdf(["Price", "Terms"]),
+  ]);
+  const body = { attachmentId: file.id, fromVersion: 1, toVersion: 2 };
+  const { target } = await request(api, f.req(body), 201);
+  const [report] = (await request(alias, f.req(), 200)).reports;
+  const [first, second] = report.pages;
+  assert.equal(first.left.lines[0].kind, "Removed");
+  assert.equal(first.right.lines[0].kind, "Added");
+  assert.equal(second.status, "Identical");
+  assert.deepEqual(second.left.lines, []);
+  assert.deepEqual(second.right.lines, []);
+  const destination = await f.room();
+  await f.db.dataroomDocument.update({
+    where: { id: file.id },
+    data: { dataroomId: destination.id },
+  });
+  await request(
+    alias,
+    f.req({ id: target, version: 1 }, undefined, f.token, "PATCH"),
+    409,
+  );
+  const row = await f.db.versionDiffOverlay.findUniqueOrThrow({
+    where: { id: target },
+  });
+  assert.equal(row.status, "READY");
+  assert.equal(row.version, 1);
+  assert.deepEqual((await request(api, f.req(), 200)).reports, []);
+});
+
+test("summaries tie unique value changes to both source pages and leave ambiguous fields unpaired", async (t) => {
+  const f = await fixture(t);
+  const file = await attach(f, await f.room(), "Terms", [
+    await pdf(["Price: USD 100", "Rate: 1%", "Rate: 2%", "Expiry"]),
+    await pdf(["Expiry", "Rate: 3%", "Rate: 4%", "Price: USD 125"]),
+  ]);
+  await request(
+    api,
+    f.req({ attachmentId: file.id, fromVersion: 1, toVersion: 2 }),
+    201,
+  );
+  const [report] = (await request(alias, f.req(), 200)).reports;
+  assert.deepEqual(report.summary, {
+    added: 3,
+    removed: 3,
+    moved: 1,
+    changes: [
+      {
+        label: "Price",
+        from: "USD 100",
+        to: "USD 125",
+        fromPage: 1,
+        toPage: 4,
+      },
+    ],
+  });
 });

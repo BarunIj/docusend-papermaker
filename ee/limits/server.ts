@@ -14,8 +14,6 @@ import {
   TPlanLimits,
 } from "./constants";
 
-// Function to determine if a plan is free or free+drtrial
-const isFreePlan = (plan: string) => plan === "free" || plan === "free+drtrial";
 const isTrialPlan = (plan: string) => plan.includes("drtrial");
 
 // Function to get the base plan from a plan string
@@ -25,6 +23,7 @@ const planLimitsMap: Record<string, TPlanLimits> = {
   free: FREE_PLAN_LIMITS,
   pro: PRO_PLAN_LIMITS,
   business: BUSINESS_PLAN_LIMITS,
+  agency: BUSINESS_PLAN_LIMITS,
   datarooms: DATAROOMS_PLAN_LIMITS,
   "datarooms-plus": DATAROOMS_PLUS_PLAN_LIMITS,
   "datarooms-premium": DATAROOMS_PREMIUM_PLAN_LIMITS,
@@ -34,8 +33,15 @@ const planLimitsMap: Record<string, TPlanLimits> = {
 const optionalNumericLimitSchema = z
   .preprocess(
     (value) =>
-      value === null ? Infinity : value !== undefined ? Number(value) : undefined,
-    z.number(),
+      value === null
+        ? Infinity
+        : typeof value === "string" && /^[0-9]{1,15}$/.test(value)
+          ? Number(value)
+          : value,
+    z
+      .number()
+      .nonnegative()
+      .refine((n) => n === Infinity || Number.isSafeInteger(n)),
   )
   .optional();
 
@@ -59,8 +65,8 @@ const normalizeFileSizeLimits = (fileSizeLimits?: TFileSizeLimits) => {
 
 export const configSchema = z.object({
   datarooms: optionalNumericLimitSchema,
-  links: optionalNumericLimitSchema.default(50),
-  documents: optionalNumericLimitSchema.default(50),
+  links: optionalNumericLimitSchema,
+  documents: optionalNumericLimitSchema,
   users: optionalNumericLimitSchema,
   domains: optionalNumericLimitSchema,
   customDomainOnPro: z.boolean().optional(),
@@ -104,9 +110,11 @@ export async function getLimits({
       _count: {
         select: {
           documents: true,
-          links: true,
+          links: { where: { deletedAt: null } },
+          datarooms: true,
+          domains: true,
           users: true,
-          invitations: true,
+          invitations: { where: { expires: { gt: new Date() } } },
         },
       },
     },
@@ -116,73 +124,37 @@ export async function getLimits({
     throw new Error("Team not found");
   }
 
-  const documentCount = team._count.documents;
-  const linkCount = team._count.links;
-  const userCount = team._count.users + team._count.invitations;
+  const { documents, links, datarooms, domains, users, invitations } =
+    team._count;
+  return {
+    ...resolvePlanLimits(team.plan, team.limits),
+    usage: { documents, links, datarooms, domains, users: users + invitations },
+  };
+}
 
-  // parse the limits json with zod and return the limits
-  // {datarooms: 1, users: 1, domains: 1, customDomainOnPro: boolean, customDomainInDataroom: boolean}
-
-  try {
-    const parsedData = configSchema.parse(team.limits);
-
-    const basePlan = getBasePlan(team.plan);
-    const isTrial = isTrialPlan(team.plan);
-    const defaultLimits = planLimitsMap[basePlan] || FREE_PLAN_LIMITS;
-    const mergedFileSizeLimits = {
-      ...(normalizeFileSizeLimits(defaultLimits.fileSizeLimits) ?? {}),
-      ...(parsedData.fileSizeLimits ?? {}),
-    };
-    const hasMergedFileSizeLimits = Object.values(mergedFileSizeLimits).some(
-      (value) => value !== undefined,
-    );
-    const mergedLimits = {
-      ...defaultLimits,
-      ...parsedData,
-      ...(hasMergedFileSizeLimits
-        ? { fileSizeLimits: mergedFileSizeLimits }
-        : {}),
-    };
-
-    // Adjust limits based on the plan if they're at the default value
-    if (isFreePlan(team.plan)) {
-      return {
-        ...mergedLimits,
-        usage: { documents: documentCount, links: linkCount, users: userCount },
-        ...(isTrial && {
-          users: 3,
-          datarooms: Math.max(parsedData.datarooms ?? defaultLimits?.datarooms ?? 0, 1),
-        }),
-      };
-    } else {
-      return {
-        ...mergedLimits,
-        // if account is paid, but link and document limits are not set, then set them to Infinity
-        links: parsedData.links === 50 ? Infinity : parsedData.links,
-        documents:
-          parsedData.documents === 50 ? Infinity : parsedData.documents,
-        users: parsedData.users ?? (defaultLimits?.users === null ? Infinity : defaultLimits?.users),
-        domains: parsedData.domains ?? (defaultLimits?.domains === null ? Infinity : defaultLimits?.domains),
-        datarooms: parsedData.datarooms ?? (defaultLimits?.datarooms === null ? Infinity : defaultLimits?.datarooms),
-        usage: { documents: documentCount, links: linkCount, users: userCount },
-      };
-    }
-  } catch (error) {
-    // if no limits set or parsing fails, return default limits based on the plan
-    const basePlan = getBasePlan(team.plan);
-    const isTrial = isTrialPlan(team.plan);
-    const defaultLimits = planLimitsMap[basePlan] || FREE_PLAN_LIMITS;
-    return {
-      ...defaultLimits,
-      users: defaultLimits.users === null ? Infinity : defaultLimits.users,
-      domains: defaultLimits.domains === null ? Infinity : defaultLimits.domains,
-      datarooms: defaultLimits.datarooms === null ? Infinity : defaultLimits.datarooms,
-      conversationsInDataroom: false,
-      usage: { documents: documentCount, links: linkCount, users: userCount },
-      ...(isTrial && {
-        users: 3,
-        datarooms: Math.max(defaultLimits?.datarooms ?? 0, 1),
-      }),
-    };
-  }
+// Missing values inherit the plan. Explicit zero blocks creation and null
+// represents unlimited capacity, serialized as null on the wire.
+export function resolvePlanLimits(plan: string, overrides: unknown) {
+  const defaults = planLimitsMap[getBasePlan(plan)] ?? FREE_PLAN_LIMITS;
+  const parsed = configSchema.safeParse(overrides);
+  const custom = parsed.success ? parsed.data : {};
+  const resolved = { ...defaults, ...custom };
+  const trial =
+    isTrialPlan(plan) && ["free", "pro"].includes(getBasePlan(plan));
+  const rooms = resolved.datarooms ?? Infinity;
+  const files = {
+    ...normalizeFileSizeLimits(defaults.fileSizeLimits),
+    ...custom.fileSizeLimits,
+  };
+  return {
+    ...resolved,
+    links: resolved.links ?? Infinity,
+    documents: resolved.documents ?? Infinity,
+    users: trial
+      ? Math.max(resolved.users ?? Infinity, 3)
+      : (resolved.users ?? Infinity),
+    domains: resolved.domains ?? Infinity,
+    datarooms: trial ? Math.max(rooms, 1) : rooms,
+    ...(Object.keys(files).length ? { fileSizeLimits: files } : {}),
+  };
 }

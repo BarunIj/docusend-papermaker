@@ -39,7 +39,8 @@ export async function loadReadinessRoom(
               versions: {
                 where: { isPrimary: true },
                 orderBy: [{ versionNumber: "desc" }, { id: "asc" }],
-                take: 1,
+                // The scorer needs a second row to distinguish a single primary from an ambiguous upload.
+                take: 2,
                 select: { id: true, versionNumber: true, updatedAt: true },
               },
             },

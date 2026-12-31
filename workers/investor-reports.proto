@@ -1,0 +1,22 @@
+syntax = "proto3";
+package signet.r35.reading.v1;
+service Reading {
+  rpc Refresh(stream ReportRequest) returns (stream ReportProgress);
+}
+message ReportRequest {
+  uint32 schema_version = 1;
+  string key = 2;
+  string attachment_id = 3;
+}
+message ReportProgress {
+  uint32 schema_version = 1;
+  string key = 2;
+  string phase = 3;
+  uint32 status = 4;
+  string report_id = 5;
+  uint32 revision = 6;
+  bool replayed = 7;
+  string error_code = 8;
+  string event_type = 9;
+  bool retryable = 10;
+}

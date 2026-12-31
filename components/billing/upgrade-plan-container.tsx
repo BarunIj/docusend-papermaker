@@ -31,6 +31,7 @@ export default function UpgradePlanContainer() {
   const { currentTeamId } = useTeam();
   const {
     plan,
+    razorpay,
     isFree,
     isDataroomsPlus,
     isDataroomsPremium,
@@ -204,6 +205,10 @@ export default function UpgradePlanContainer() {
   );
 
   const ButtonList = () => {
+    if (razorpay)
+      return (
+        <Button onClick={goToUpgrade}>Manage Razorpay subscription</Button>
+      );
     if (isFree) {
       return (
         <UpgradeButton
@@ -220,7 +225,10 @@ export default function UpgradePlanContainer() {
     if (isCancelled) {
       return (
         <>
-          <Button onClick={handleReactivateSubscription} loading={unpauseLoading}>
+          <Button
+            onClick={handleReactivateSubscription}
+            loading={unpauseLoading}
+          >
             Reactivate subscription
           </Button>
           <Button variant="outline" onClick={goToInvoices}>
@@ -303,7 +311,10 @@ export default function UpgradePlanContainer() {
         <div className="flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center sm:p-6">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-              {planTitle} Plan
+              {razorpay?.tier === "agency" && plan === "business"
+                ? "Agency"
+                : planTitle}{" "}
+              Plan
             </h2>
             {!isCancelled && startsAt && endsAt && isBillingCycleCurrent() && (
               <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -357,9 +368,7 @@ export default function UpgradePlanContainer() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {ButtonList()}
-          </div>
+          <div className="flex shrink-0 items-center gap-2">{ButtonList()}</div>
         </div>
       </div>
 

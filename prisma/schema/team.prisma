@@ -17,7 +17,11 @@ model Team {
   slug          String?        @unique // Optional human-readable identifier (e.g. "acme"), used for SSO login
   users         UserTeam[]
   userDatarooms UserDataroom[]
+  granularRebacPolicyRows GranularRebacPolicy[]
   documents     Document[]
+  investorAnalyticsSessionRows InvestorAnalyticsSession[]
+  investorPageDwellEventRows InvestorPageDwellEvent[]
+  investorReports InvestorReadingReport[]
   folders       Folder[]
   smartFolderIndexBatchRows SmartFolderIndexBatch[]
   domains       Domain[]
@@ -29,6 +33,7 @@ model Team {
   datarooms     Dataroom[]
   agreements    Agreement[]
   viewerGroups  ViewerGroup[]
+  maReadinessScoreRows MaReadinessScore[]
   visitorGroups VisitorGroup[]
   viewers       Viewer[]
 
@@ -56,6 +61,7 @@ model Team {
   taskLists TaskList[]
   tasks     Task[]
 
+  razorpaySubscription RazorpaySubscription?
   plan           String    @default("free")
   stripeId       String?   @unique // Stripe customer ID
   subscriptionId String?   @unique // Stripe subscription ID
@@ -154,4 +160,20 @@ model UserTeam {
   @@id([userId, teamId])
   @@index([userId])
   @@index([teamId])
+}
+
+// Separate from Stripe IDs so Stripe portal and renewal jobs never receive
+// another provider's subscription identifier.
+model RazorpaySubscription {
+  teamId         String    @id
+  team           Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  subscriptionId String    @unique
+  planId         String
+  tier           String
+  status         String
+  checkoutUrl    String?
+  expiresAt      DateTime
+  cancelAtEnd    Boolean   @default(false)
+  paidThrough    DateTime?
+  refundedThrough DateTime?
 }

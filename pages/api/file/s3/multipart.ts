@@ -76,6 +76,8 @@ export default async function handler(
         users: {
           some: {
             userId,
+            status: "ACTIVE",
+            blockedAt: null,
           },
         },
       },

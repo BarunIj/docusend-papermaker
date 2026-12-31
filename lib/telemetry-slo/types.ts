@@ -8,6 +8,7 @@ export interface TelemetryTraceSample {
   traceId: string;
   latencyMs: number;
   isError: boolean;
+  units?: number;
 }
 
 export interface TelemetrySloWindowRecord {

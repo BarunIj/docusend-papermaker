@@ -52,7 +52,11 @@ export const createDocument = async ({
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error);
+    throw new Error(
+      typeof error === "string"
+        ? error
+        : (error.error ?? error.message ?? "Upload failed."),
+    );
   }
 
   return response;

@@ -61,22 +61,41 @@ test("501 primary PDFs are processed incrementally and retry of a committed chun
   const f = await fixture(t),
     { db, teamId, req } = f,
     roomId = (await f.room()).id;
-  const source = await save(f, await pdf(["Trademark and patent"]));
+  const sample = await pdf(["Trademark and patent"]);
   const ids = Array.from({ length: 501 }, (_, i) => teamId + "-" + i);
+  // Provision this bulk workspace through the normal capacity policy.
+  await db.team.update({
+    where: { id: teamId },
+    data: { limits: { users: 9, datarooms: 4, documents: ids.length } },
+  });
+  const copies = [];
+  for (let i = 0; i < ids.length; i++) copies.push(await save(f, sample));
   await db.document.createMany({
-    data: ids.map((id) => ({
+    data: ids.map((id, i) => ({
       id,
       ownerId: f.userId,
       teamId,
       name: "File " + id,
-      ...source,
+      ...copies[i],
       type: "pdf",
     })),
   });
+  await assert.rejects(
+    db.document.create({
+      data: {
+        ownerId: f.userId,
+        teamId,
+        name: "Beyond capacity",
+        type: "pdf",
+        ...(await save(f, sample)),
+      },
+    }),
+    /WORKSPACE_LIMIT:documents/,
+  );
   await db.documentVersion.createMany({
-    data: ids.map((documentId) => ({
+    data: ids.map((documentId, i) => ({
       documentId,
-      ...source,
+      ...copies[i],
       type: "pdf",
       versionNumber: 1,
       isPrimary: true,
@@ -85,6 +104,7 @@ test("501 primary PDFs are processed incrementally and retry of a committed chun
   await db.dataroomDocument.createMany({
     data: ids.map((documentId) => ({ documentId, dataroomId: roomId })),
   });
+  const start = performance.now();
   const { target: id } = await request(api, req({ roomId }), 201);
   const row = () =>
     db.smartFolderIndexBatch.findUniqueOrThrow({ where: { id } });
@@ -98,10 +118,16 @@ test("501 primary PDFs are processed incrementally and retry of a committed chun
       "PATCH",
     );
   await request(api, step(), 200);
+  const committed = await row();
   assert.ok((await request(alias, step(), 200)).replayed);
   current = await row();
   assert.equal(current.version, 2);
-  while (current.status === "INDEXING") {
+  assert.deepEqual(current.payloadJson, committed.payloadJson);
+  for (
+    let batch = 2;
+    batch < ids.length && current.status === "INDEXING";
+    batch++
+  ) {
     const old = current;
     await request(
       api,
@@ -115,10 +141,41 @@ test("501 primary PDFs are processed incrementally and retry of a committed chun
     );
     current = await row();
     assert.ok(current.numberedTreeJson.length > old.numberedTreeJson.length);
+    assert.ok(
+      current.numberedTreeJson.length - old.numberedTreeJson.length <= 20,
+    );
+    assert.ok(current.payloadJson.processingMs >= old.payloadJson.processingMs);
   }
   assert.equal(current.status, "PENDING_REVIEW");
   assert.equal(new Set(current.numberedTreeJson.map((v) => v.file)).size, 501);
   assert.equal(current.numberedTreeJson.at(-1).position, 501);
+  assert.ok(current.numberedTreeJson.every((entry) => entry.category === 5));
+  const elapsed = performance.now() - start;
+  t.diagnostic(
+    "501 PDFs including checkpoint replay: " + elapsed.toFixed(1) + " ms",
+  );
+  assert.ok(elapsed < 60000, "Indexing 501 PDFs exceeded the 60-second budget");
+  assert.ok(current.payloadJson.processingMs > 0);
+  assert.equal(
+    current.processingSecs,
+    Math.floor(current.payloadJson.processingMs / 1000),
+  );
+  await request(
+    alias,
+    req(
+      { id, version: current.version, action: "approve" },
+      undefined,
+      f.token,
+      "PATCH",
+    ),
+    200,
+  );
+  const approved = await row();
+  assert.equal(approved.status, "APPROVED");
+  assert.equal(
+    approved.payloadJson.processingMs,
+    current.payloadJson.processingMs,
+  );
 });
 test("original persistence uses tenant and revision filters", async (t) => {
   const { teamId, userId } = await fixture(t);

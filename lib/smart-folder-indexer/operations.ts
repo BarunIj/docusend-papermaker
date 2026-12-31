@@ -220,6 +220,12 @@ export async function write(ctx: Mutation, raw: Input) {
     if ((await inventory(ctx, roomId)).source !== source)
       throw new OperationError(409, "INDEX_CHANGED");
   }
+  // Keep fractional seconds across committed chunks. Review time and retries
+  // must not count as classification work. Old batches stored whole seconds.
+  const prior = old?.payloadJson as { processingMs?: number } | undefined;
+  const processingMs =
+    (prior?.processingMs ?? (old?.processingSecs ?? 0) * 1000) +
+    (!v || edit?.action === "next" ? Math.max(0, Date.now() - start) : 0);
   const record = sealed(domain, {
     id: old?.id ?? randomUUID(),
     teamId,
@@ -227,11 +233,10 @@ export async function write(ctx: Mutation, raw: Input) {
     idempotencyKey: old?.idempotencyKey ?? ctx.key,
     numberedTreeJson: rows,
     fileCount: files.length,
-    processingSecs:
-      (old?.processingSecs ?? 0) + Math.floor((Date.now() - start) / 1000),
+    processingSecs: Math.floor(processingMs / 1000),
     status,
     version: (v?.version ?? 0) + 1,
-    payloadJson: { source },
+    payloadJson: { source, processingMs },
     createdByUserId: ctx.userId,
   });
   if (v)

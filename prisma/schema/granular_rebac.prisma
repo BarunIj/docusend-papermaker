@@ -1,0 +1,47 @@
+model GranularRebacPolicy {
+  deliveries GranularRebacDelivery[]
+  roomId String?
+  @@index([teamId,roomId])
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  idempotencyKey  String   @map("idempotency_key")
+  resourceType    String   @map("resource_type")
+  resourceId      String   @map("resource_id")
+  principalId     String   @map("principal_id")
+  relation        String
+  permissionMask  Int      @map("permission_mask")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f07_team_idempotency")
+  @@index([teamId, resourceType, resourceId])
+  @@map("docusend_papermaker_core_f07_state_f07")
+}
+
+// Immutable identifiers and an invalidation only. Consumers refetch current authority.
+model GranularRebacDelivery {
+  seq BigInt @id @default(autoincrement())
+  id String @unique @default(uuid())
+  teamId String
+  policyKey String
+  policy GranularRebacPolicy @relation(fields: [teamId, policyKey],references:[teamId,idempotencyKey],onDelete:Cascade)
+  target String
+  revision Int
+  actorId String
+  trace String
+  auditChecksum String
+  createdAt DateTime @default(now())
+  nextAt DateTime @default(now())
+  attempts Int @default(0)
+  lease String?
+  receipt String?
+  deadAt DateTime?
+  @@unique([teamId, target, revision])
+  @@index([teamId, receipt, deadAt, seq])
+}

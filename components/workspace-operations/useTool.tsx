@@ -11,7 +11,7 @@ export const card =
 export const group = "grid min-w-0 gap-4 sm:grid-cols-2";
 
 type Command = { key: string; body: string; method: string };
-export function useTool<T>(teamId: string, slug: string) {
+export function useTool<T>(teamId: string, slug: string, readQuery = "") {
   const path =
     "/api/v2/docusend_papermaker/" +
     slug +
@@ -35,7 +35,7 @@ export function useTool<T>(teamId: string, slug: string) {
       setNotice("");
       try {
         const run = async (op?: Command) => {
-          const res = await fetch(path, {
+          const res = await fetch(op ? path : path + readQuery, {
             signal: controller.signal,
             cache: "no-store",
             ...(op
@@ -96,7 +96,7 @@ export function useTool<T>(teamId: string, slug: string) {
         }
       }
     },
-    [path],
+    [path, readQuery],
   );
   useEffect(() => {
     setData(undefined);

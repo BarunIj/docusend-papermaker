@@ -26,7 +26,12 @@ export type Workspace = AuthenticatedTeamContext & {
   tx: Prisma.TransactionClient;
 };
 export type Mutation = Workspace & { key: string; method: string };
-export type Acknowledgement = { target: string; revision: number };
+export type Acknowledgement = {
+  target: string;
+  revision: number;
+  // Trusted server-side cost. Only committed writes contribute to usage.
+  units?: number;
+};
 export type Input = Record<string, unknown>;
 
 type Operation = {
@@ -155,7 +160,7 @@ export function workspaceEndpoint(spec: Operation) {
       if (window.count > 120)
         throw new OperationError(429, "RATE_LIMIT_EXCEEDED");
 
-      let charged = false;
+      let committedUnits = 0;
       const response = await prisma.$transaction(async (tx) => {
         // Serialize writes for a workspace feature before checking the receipt.
         // FOR SHARE also prevents membership revocation racing the commit.
@@ -183,11 +188,16 @@ export function workspaceEndpoint(spec: Operation) {
             replayed: true,
           });
         }
-        const { target, revision } = await spec.write(
-          { ...auth, tx, key, method },
-          body,
-        );
-        charged = true;
+        const {
+          target,
+          revision,
+          units = 1,
+        } = await spec.write({ ...auth, tx, key, method }, body);
+        // WorkspaceSpan.units is a PostgreSQL integer. Refuse an invalid
+        // charge before the mutation or its receipt can commit.
+        if (!Number.isInteger(units) || units < 0 || units > 2_147_483_647)
+          throw new OperationError(503, "INVALID_METERING_UNITS");
+        committedUnits = units;
         await tx.workspaceReceipt.create({
           data: { ...where, digest, actorId: auth.userId, target, revision },
         });
@@ -197,7 +207,7 @@ export function workspaceEndpoint(spec: Operation) {
         );
       });
       metric.status = response.status;
-      metric.units = charged ? 1 : 0;
+      metric.units = committedUnits;
       return response;
     } catch (err) {
       const [status, code] =

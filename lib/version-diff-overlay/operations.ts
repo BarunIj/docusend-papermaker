@@ -73,28 +73,40 @@ function difference(left: Surface[], right: Surface[]) {
     after = right.flatMap((p) => p.lines);
   if (before.length + after.length > 1600)
     throw new OperationError(422, "LINE_LIMIT");
-  const labels = (index: number, side: Surface[], other: typeof before) => {
+  // Reserve unchanged lines first. A repeated heading on an earlier page
+  // must never consume a later page's exact match.
+  type Line = (typeof before)[number];
+  const unchanged = new Set<Line>();
+  const moved = new Set<Line>();
+  const remaining = [...after];
+  for (const line of before) {
+    const index = remaining.findIndex(
+      (other) =>
+        other.page === line.page &&
+        other.text === line.text &&
+        String(other.box) === String(line.box),
+    );
+    if (index === -1) continue;
+    unchanged.add(line);
+    unchanged.add(remaining.splice(index, 1)[0]);
+  }
+  for (const line of before) {
+    if (unchanged.has(line)) continue;
+    const index = remaining.findIndex((other) => other.text === line.text);
+    if (index === -1) continue;
+    moved.add(line);
+    moved.add(remaining.splice(index, 1)[0]);
+  }
+  const labels = (index: number, side: Surface[]) => {
     const page = side[index];
     if (!page) return null;
-    const lines = page.lines.flatMap((l) => {
-      const same = other.findIndex(
-        (o) =>
-          o.text === l.text &&
-          o.page === l.page &&
-          String(o.box) === String(l.box),
-      );
-      const match =
-        same >= 0 ? same : other.findIndex((o) => o.text === l.text);
-      if (match >= 0) other.splice(match, 1);
-      if (same >= 0) return [];
-      return [
-        {
-          box: l.box,
-          text: l.text,
-          kind: match >= 0 ? "Moved" : side === left ? "Removed" : "Added",
-        },
-      ];
-    });
+    const lines = page.lines
+      .filter((line) => !unchanged.has(line))
+      .map((line) => ({
+        box: line.box,
+        text: line.text,
+        kind: moved.has(line) ? "Moved" : side === left ? "Removed" : "Added",
+      }));
     return { width: page.width, height: page.height, image: page.image, lines };
   };
   const pages = Array.from(
@@ -102,8 +114,8 @@ function difference(left: Surface[], right: Surface[]) {
     (_, i) => {
       const a = left[i],
         b = right[i];
-      const l = labels(i, left, after),
-        r = labels(i, right, before);
+      const l = labels(i, left),
+        r = labels(i, right);
       let changed = 0,
         minX = Infinity,
         minY = Infinity,
@@ -166,6 +178,53 @@ function difference(left: Surface[], right: Surface[]) {
     throw new OperationError(422, "PREVIEW_LIMIT");
   return pages;
 }
+// Summarize only what the authenticated source proves. Pair unique labels
+// across page breaks, leaving repeated or ambiguous labels in the redline.
+function summarize(pages: ReturnType<typeof difference>) {
+  type Entry = { page: number; label: string; value: string };
+  const before = new Map<string, Entry[]>();
+  const after = new Map<string, Entry[]>();
+  let added = 0,
+    removed = 0,
+    moved = 0;
+  for (const page of pages) {
+    for (const side of [page.left, page.right]) {
+      for (const line of side?.lines ?? []) {
+        if (line.kind === "Moved") {
+          if (side === page.right) moved++;
+          continue;
+        }
+        if (side === page.left) removed++;
+        else added++;
+        const match = /^([^:]{1,80}):\s*(.{1,200})$/.exec(line.text);
+        if (!match) continue;
+        const label = match[1].trim();
+        const key = label.toLowerCase().replace(/\s+/g, " ");
+        const value = match[2].trim();
+        if (!key || !value) continue;
+        const index = side === page.left ? before : after;
+        const list = index.get(key) ?? [];
+        list.push({ page: page.number, label, value });
+        index.set(key, list);
+      }
+    }
+  }
+  const changes = [];
+  for (const [key, earlier] of before) {
+    const later = after.get(key);
+    if (earlier.length !== 1 || later?.length !== 1) continue;
+    if (earlier[0].value === later[0].value) continue;
+    changes.push({
+      label: earlier[0].label,
+      from: earlier[0].value,
+      to: later[0].value,
+      fromPage: earlier[0].page,
+      toPage: later[0].page,
+    });
+  }
+  return { added, removed, moved, changes };
+}
+
 export async function read(ctx: Workspace, raw: Input) {
   z.object({}).strict().parse(raw);
   const docs = await sources(ctx);
@@ -214,6 +273,9 @@ export async function read(ctx: Workspace, raw: Input) {
       toVersion,
       status,
       stale,
+      summary: stale
+        ? null
+        : summarize(row.deltasJson as unknown as ReturnType<typeof difference>),
       pages: stale ? [] : row.deltasJson,
     });
   }
@@ -241,6 +303,8 @@ export async function write(ctx: Mutation, raw: Input) {
   const file = (await sources(ctx, true)).find((d) => d.id === attachmentId);
   if (!file) throw new OperationError(404, "FILE_MISSING");
   if (old) {
+    if (file.dataroomId !== old.roomId || file.document.id !== old.documentId)
+      throw new OperationError(409, "STALE_RESULT");
     if (
       method === "PATCH" &&
       (old.status !== "READY" ||
