@@ -318,6 +318,27 @@ const nextConfig = {
       "lodash",
     ],
     outputFileTracingIncludes: {
+      // The workspace PDF reader uses native ESM to keep MuPDF's WASM
+      // beside its loader. Trace both route names for each PDF consumer.
+      ...Object.fromEntries(
+        [
+          "version-diff-overlay",
+          "redline-version-diff-visual-overlay",
+          "smart-folder-indexer",
+          "smart-folder-auto-classification-numbered-indexer",
+          "metric-drift-scanner",
+          "cross-document-contradiction-metric-drift-scanner",
+          "page-anchored-qa",
+          "inline-page-anchored-q-a-bidder-isolated-threads",
+        ].map((route) => [
+          `/api/v2/docusend_papermaker/${route}`,
+          [
+            "./node_modules/mupdf/package.json",
+            "./node_modules/mupdf/dist/*.js",
+            "./node_modules/mupdf/dist/*.wasm",
+          ],
+        ]),
+      ),
       "/api/mupdf/*": ["./node_modules/mupdf/dist/*.wasm"],
       "/api/teams/*/datarooms/*/conversations/*/diligence-draft": [
         "./node_modules/mupdf/dist/*.wasm",
