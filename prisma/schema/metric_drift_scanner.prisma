@@ -1,0 +1,20 @@
+model MetricDriftScan {
+  id               String   @id @default(cuid())
+  teamId           String   @map("team_id")
+  idempotencyKey   String   @map("idempotency_key")
+  metricName       String   @map("metric_name")
+  sourceDocId      String   @map("source_doc_id")
+  comparisonDocId  String   @map("comparison_doc_id")
+  variancePct      Float    @map("variance_pct")
+  status           String   @default("CONTRADICTION")
+  version          Int      @default(1)
+  auditChecksum    String   @map("audit_checksum")
+  payloadJson      Json     @map("payload_json")
+  createdByUserId  String   @map("created_by_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f44_team_idempotency")
+  @@index([teamId, metricName])
+  @@map("docusend_papermaker_metric_drift_scans_f44")
+}
