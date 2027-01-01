@@ -1,0 +1,23 @@
+model ExperimentAssignment {
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  flagKey         String   @map("flag_key")
+  subjectKey      String   @map("subject_key")
+  variant         String   @default("control")
+  rolloutPct      Int      @default(50) @map("rollout_pct")
+  bucketScore     Int      @default(0) @map("bucket_score")
+  status          String   @default("ACTIVE")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f25_team_idempotency")
+  @@index([teamId, flagKey])
+  @@unique([teamId, flagKey, subjectKey, version],map:"uq_f25_revision")
+  @@map("docusend_papermaker_experiment_assignments_f25")
+}
