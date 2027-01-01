@@ -1,15 +1,19 @@
-import { PortfolioBenchmarkPanel } from "@/components/portfolio-benchmark/portfolio-benchmark-panel";
+import Panel from "@/components/portfolio-benchmark/portfolio-benchmark-panel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature78Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F78</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Cross-Room Portfolio Benchmark & Telemetry</h1>
-      </header>
-      <PortfolioBenchmarkPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Portfolio benchmarks"
+      path="/docusend/r35-f78-portfolio-benchmark"
+      roles={["ADMIN"]}
+    >
+      {({ teamId }) => <Panel teamId={teamId} />}
+    </WorkspacePage>
   );
 }

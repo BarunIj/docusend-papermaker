@@ -1,5 +1,7 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createPortfolioBenchmarkHandlers } from "../../../app/api/v2/docusend_papermaker/portfolio-benchmark/handlers";
 import {
   EnvConfigError,
   InMemoryPortfolioBenchmarkRepository,
@@ -9,7 +11,6 @@ import {
   resolveSigningSecret,
   verifyHmacHex,
 } from "../index";
-import { createPortfolioBenchmarkHandlers } from "../../../app/api/v2/docusend_papermaker/portfolio-benchmark/handlers";
 
 const TEST_SECRET = "test-portfolio-benchmark-secret-key-2026-01";
 
@@ -78,7 +79,7 @@ test("resolveSigningSecret fails closed with EnvConfigError when unset", () => {
           "DOCUSEND_SIGNING_SECRET",
           "NEXTAUTH_SECRET",
         ],
-        {},
+        { NODE_ENV: "test" },
       ),
     (err: unknown) => {
       assert.ok(err instanceof EnvConfigError);

@@ -1,6 +1,7 @@
 model PortfolioBenchmarkCohort {
   id                    String   @id @default(cuid())
   teamId                String
+  team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
   cohortName            String
   fundingStage          String
   sector                String
@@ -22,12 +23,14 @@ model PortfolioBenchmarkCohort {
   usageEvents PortfolioBenchmarkUsageEvent[]
 
   @@unique([teamId, idempotencyKey])
+  @@unique([teamId,id])
   @@index([teamId, fundingStage, sector])
 }
 
 model PortfolioBenchmarkUsageEvent {
   id             String   @id @default(cuid())
   teamId         String
+  team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
   cohortId       String?
   actorId        String
   eventType      String
@@ -37,8 +40,26 @@ model PortfolioBenchmarkUsageEvent {
   metadataJson   Json     @default("{}")
   createdAt      DateTime @default(now())
 
-  cohort PortfolioBenchmarkCohort? @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  cohort PortfolioBenchmarkCohort? @relation(fields: [teamId,cohortId], references: [teamId,id], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([teamId, idempotencyKey])
   @@index([teamId, createdAt])
+}
+
+model PortfolioContribution {
+  id String @id
+  teamId String
+  team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
+  roomId String
+  attachmentId String
+  documentId String
+  revisionId String
+  fundingStage String
+  sector String
+  closed Boolean
+  version Int @default(1)
+  auditChecksum String
+  updatedAt DateTime @updatedAt
+  @@unique([teamId,roomId])
+  @@unique([teamId,documentId])
 }

@@ -54,6 +54,4 @@ CREATE INDEX IF NOT EXISTS "PortfolioBenchmarkUsageEvent_teamId_createdAt_idx" O
 CREATE UNIQUE INDEX IF NOT EXISTS "PortfolioBenchmarkUsageEvent_teamId_idempotencyKey_key" ON "PortfolioBenchmarkUsageEvent"("teamId", "idempotencyKey");
 
 -- AddForeignKey
-DO $$
-BEGIN
-  ALTER TABLE "PortfolioBenchmarkUsageEvent" ADD CONSTRAINT "PortfolioBenchmarkUsageEvent_cohortId_fkey" FOREIGN KEY ("cohortId") REFERENCES "PortfolioBenchmarkCohort"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PortfolioBenchmarkUsageEvent" ADD CONSTRAINT "PortfolioBenchmarkUsageEvent_cohortId_fkey" FOREIGN KEY ("cohortId") REFERENCES "PortfolioBenchmarkCohort"("id") ON DELETE CASCADE ON UPDATE CASCADE;
