@@ -9,7 +9,10 @@ export const FEATURE_FLAGS_EVENT_SOURCE =
   "/api/v2/docusend_papermaker/feature-flags" as const;
 
 export type ExperimentAssignmentStatus =
-  "ACTIVE" | "PAUSED" | "ROLLED_OUT" | "DEGRADED";
+  | "ACTIVE"
+  | "PAUSED"
+  | "ROLLED_OUT"
+  | "DEGRADED";
 
 export interface ExperimentAssignmentRecord {
   id: string;
