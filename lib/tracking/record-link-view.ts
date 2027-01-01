@@ -2,6 +2,7 @@ import { NextRequest, userAgent } from "next/server";
 
 import { geolocation, ipAddress } from "@vercel/functions";
 
+import { captureNetworkEvidence } from "@/lib/ghost-buyer-alert/network";
 import { recordLinkViewTB } from "@/lib/tinybird";
 import { isBot } from "@/lib/utils/user-agent";
 
@@ -103,6 +104,24 @@ export async function recordLinkView({
   };
 
   const [, ,] = await Promise.all([
+    // Use only the platform address already eligible for collection.
+    // Never trust a caller-supplied ASN, confidence or forwarded address.
+    process.env.VERCEL === "1" &&
+    geo.country &&
+    !isEuCountry &&
+    !ua.isBot &&
+    !isPaused &&
+    dataroomId &&
+    !documentId &&
+    clickData.ip_address &&
+    req.headers.get("x-vercel-forwarded-for") === clickData.ip_address
+      ? captureNetworkEvidence(
+          { viewId, teamId, linkId, dataroomId },
+          clickData.ip_address,
+          ua.ua,
+          req.headers,
+        )
+      : null,
     // record link view in Tinybird
     recordLinkViewTB(clickData),
 

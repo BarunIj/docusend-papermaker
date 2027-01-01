@@ -16,6 +16,8 @@ import {
 } from "@/lib/workspace-operations/endpoint";
 import { sealed, verified } from "@/lib/workspace-operations/proof";
 
+import { networkEnabled } from "./network";
+
 const domain = "ghost-buyer-alert";
 
 const room = z.object({ roomId: z.string().min(1).max(128) }).strict();
@@ -103,7 +105,26 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
   const staff = new Set(users.map((u) => u.user.email?.trim().toLowerCase()));
   const visitors = new Set<string>(),
     invited = new Set<string>();
-  const downloads = new Map<string, Set<string>>();
+  const requireNetwork = networkEnabled(teamId);
+  const signals = requireNetwork
+    ? await tx.ghostNetworkEvidence.findMany({
+        where: {
+          teamId,
+          dataroomId,
+          viewId: { in: visits.map((v) => v.id) },
+          expiresAt: { gt: new Date(Math.max(Date.now(), +until)) },
+        },
+      })
+    : [];
+  const byView = new Map(
+    signals.map((row) => [row.viewId, verified("ghost-network", row)]),
+  );
+  type Download = {
+    domain: string;
+    at: number;
+    signal: (typeof signals)[number] | undefined;
+  };
+  const downloads = new Map<string, Download[]>();
   const evidence: string[] = [];
   for (const v of visits) {
     const email = v.viewer!.email.trim().toLowerCase(),
@@ -138,22 +159,69 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
       v.downloadedAt >= v.viewedAt &&
       v.downloadedAt <= until
     ) {
-      const domains = downloads.get(v.linkId) ?? new Set<string>();
-      domains.add(d);
-      downloads.set(v.linkId, domains);
+      const signal = byView.get(v.id);
+      if (
+        requireNetwork &&
+        (!signal ||
+          signal.linkId !== v.linkId ||
+          signal.vpn ||
+          signal.confidence < 0.75)
+      )
+        continue;
+      const group = downloads.get(v.linkId) ?? [];
+      group.push({ domain: d, at: +v.downloadedAt, signal });
+      downloads.set(v.linkId, group);
     }
   }
   if (visitors.size < 3) return null;
-  const review = [...downloads].some(
-    ([link, domains]) => invited.has(link) && domains.size >= 2,
-  );
+  let trigger = 0,
+    confidence = 0;
+  const proof: string[] = [];
+  for (const [link, group] of downloads) {
+    if (!invited.has(link)) continue;
+    group.sort((a, b) => a.at - b.at);
+    for (let i = 1; i < group.length; i++) {
+      const current = group[i];
+      const earlier = group
+        .slice(0, i)
+        .find(
+          (other) =>
+            other.domain !== current.domain &&
+            (!requireNetwork ||
+              (other.signal &&
+                current.signal &&
+                other.signal.addressTag !== current.signal.addressTag &&
+                (other.signal.networkTag !== current.signal.networkTag ||
+                  other.signal.agentTag !== current.signal.agentTag))),
+        );
+      if (!earlier) continue;
+      if (current.at > trigger) {
+        trigger = current.at;
+        confidence = Math.min(
+          current.signal?.confidence ?? 0,
+          earlier.signal?.confidence ?? 0,
+        );
+      }
+      if (earlier.signal && current.signal)
+        proof.push(earlier.signal.auditChecksum, current.signal.auditChecksum);
+      break;
+    }
+  }
+  const review = trigger > 0;
   return {
     asOf: until.toISOString(),
     visitors: visitors.size,
     visits: evidence.length,
     review,
-    evidence: sealed("visit-window", { teamId, dataroomId, evidence })
-      .auditChecksum,
+    confidence,
+    triggeredAt: trigger || null,
+    evidence: sealed("visit-window", {
+      teamId,
+      dataroomId,
+      evidence,
+      proof,
+      requireNetwork,
+    }).auditChecksum,
   };
 }
 function mailSettings() {
@@ -195,8 +263,10 @@ async function deliver(r: Recipient, now: Date) {
     dataroomId,
     createdByUserId: ownerId,
     idempotencyKey,
-    asnConfidence: 0,
-    alertLatencyMin: 0,
+    asnConfidence: value.confidence,
+    alertLatencyMin: value.triggeredAt
+      ? Math.floor((+now - value.triggeredAt) / 60000)
+      : 0,
     status: value.review ? "REVIEW" : "SUMMARY",
     payloadJson: value,
     version: (previous?.version ?? 0) + 1,
@@ -291,6 +361,9 @@ async function sendReview(
   });
 }
 export async function runDueDigests(now = new Date()) {
+  await prisma.ghostNetworkEvidence.deleteMany({
+    where: { expiresAt: { lte: now } },
+  });
   // Lock one recipient per transaction. A stopped or revoked schedule cannot
   // be delivered by a second worker holding an older queue snapshot.
   const batch = await prisma.ghostDigestSchedule.findMany({
@@ -411,6 +484,7 @@ export async function read(
             visitors: latest.visitors,
             visits: latest.visits,
             review: latest.review,
+            networkCorroborated: latest.review && latest.confidence >= 0.75,
             asOf: latest.asOf,
           };
       }

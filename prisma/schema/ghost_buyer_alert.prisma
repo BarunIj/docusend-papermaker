@@ -41,3 +41,20 @@ model GhostAlertMailReceipt {
   auditChecksum String
   @@index([teamId, sentAt])
 }
+
+model GhostNetworkEvidence {
+  viewId String @id
+  teamId String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  dataroomId String
+  linkId String
+  addressTag String
+  agentTag String
+  networkTag String
+  confidence Float
+  vpn Boolean
+  expiresAt DateTime
+  auditChecksum String
+  @@index([teamId, dataroomId, linkId])
+  @@index([expiresAt])
+}

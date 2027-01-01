@@ -18,6 +18,7 @@ type Data = {
     version: number;
     digest: {
       review: boolean;
+      networkCorroborated: boolean;
       visitors: number;
       visits: number;
       asOf: string;
@@ -111,6 +112,12 @@ export default function Panel({ teamId }: { teamId: string }) {
                         ? "Review possible forwarding"
                         : "No corroborated signal"}
                     </p>
+                    {s.digest.networkCorroborated && (
+                      <p>
+                        Distinct networks or devices corroborate this activity.
+                        Confirm with the invited reader.
+                      </p>
+                    )}
                     <time>{s.digest.asOf}</time>
                   </>
                 ) : (

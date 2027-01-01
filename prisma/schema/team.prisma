@@ -59,6 +59,7 @@ model Team {
   ghostBuyerAlertRows GhostBuyerAlert[]
   ghostDigestSchedules GhostDigestSchedule[]
   ghostAlertMailReceipts GhostAlertMailReceipt[]
+  ghostNetworkEvidence GhostNetworkEvidence[]
   workflows Workflow[]
   portfolioBenchmarkCohortRows PortfolioBenchmarkCohort[]
   portfolioBenchmarkUsageEventRows PortfolioBenchmarkUsageEvent[]

@@ -356,3 +356,94 @@ test("opt-in mail rechecks verified ownership, deduplicates a retry and honors r
   await runDueDigests();
   assert.equal(calls.length, 2);
 });
+
+test("authenticated network evidence suppresses VPNs, shared clients and stale or modified records", async (t) => {
+  const {
+    captureNetworkEvidence,
+  } = require("../../lib/ghost-buyer-alert/network");
+  const f = await fixture(t),
+    { db, teamId, req } = f,
+    roomId = (await f.room()).id;
+  const visit = await recordVisits(f, roomId);
+  const keys = ["GHOST_ALERT_NETWORK_TEAMS", "GHOST_ALERT_ASN_RANGES"];
+  for (const key of keys) {
+    const old = process.env[key];
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+  }
+  process.env.GHOST_ALERT_NETWORK_TEAMS = teamId;
+  const ranges = [
+    { cidr: "192.0.2.0/24", asn: 64501, confidence: 0.91, vpn: false },
+    { cidr: "192.0.2.10/32", asn: 64501, confidence: 1, vpn: true },
+    { cidr: "203.0.113.0/24", asn: 64502, confidence: 0.74, vpn: false },
+    { cidr: "2001:db8::/32", asn: 64503, confidence: 0.75, vpn: false },
+  ];
+  process.env.GHOST_ALERT_ASN_RANGES = JSON.stringify(ranges);
+  const record = async (view, ip, agent, headers = {}, team = teamId) =>
+    captureNetworkEvidence(
+      {
+        viewId: view.id,
+        teamId: team,
+        dataroomId: roomId,
+        linkId: view.linkId,
+      },
+      ip,
+      agent,
+      new Headers(headers),
+    );
+  await visit("invite@investor.example", true);
+  const one = await visit("first@one.example");
+  const two = await visit("second@two.example");
+  const vpn = await visit("vpn@tunnel.example");
+  const weak = await visit("unknown@weak.example");
+  await record(one, "192.0.2.1", "Browser A", {}, "unrelated");
+  await record(one, "192.0.2.1", "Browser A", { dnt: "1" });
+  await record(one, "192.0.2.1", "Browser A", { "sec-gpc": "1" });
+  await record(one, "broken", "Browser A");
+  await record(one, "198.51.100.1", "Browser A");
+  assert.equal(await db.ghostNetworkEvidence.count({ where: { teamId } }), 0);
+  await record(one, "192.0.2.1", "Browser A");
+  await record(two, "192.0.2.2", "Browser A");
+  await record(vpn, "192.0.2.10", "Browser B");
+  await record(weak, "203.0.113.2", "Browser C");
+  const read = async () => (await request(api, req(), 200)).schedules[0].digest;
+  await request(api, req({ roomId }), 201);
+  assert.equal((await read()).review, false);
+  const opted = await visit("hidden@hidden.example", false, true);
+  await record(opted, "2001:db8::2", "Browser D");
+  assert.equal(await db.ghostNetworkEvidence.count({ where: { teamId } }), 4);
+  const last = await visit("outside@outside.example");
+  await record(last, "2001:db8::1", "Browser B");
+  await record(last, "192.0.2.10", "Browser C");
+  const where = { viewId: last.id };
+  const fact = await db.ghostNetworkEvidence.findUniqueOrThrow({ where });
+  assert.equal(fact.confidence, 0.75);
+  assert.doesNotMatch(JSON.stringify(fact), /2001:db8|Browser B|outside@/);
+  await db.ghostDigestSchedule.updateMany({
+    where: { teamId },
+    data: { nextRun: new Date(1) },
+  });
+  const now = new Date(Date.now() + 10 * 60000);
+  await runDueDigests(now);
+  const digest = await read();
+  assert.equal(digest.review, true);
+  assert.equal(digest.networkCorroborated, true);
+  assert.doesNotMatch(
+    JSON.stringify(digest),
+    /addressTag|agentTag|networkTag|64503/,
+  );
+  const row = await db.ghostBuyerAlert.findFirstOrThrow({
+    where: { teamId, status: "REVIEW" },
+  });
+  assert.equal(row.asnConfidence, 0.75);
+  assert.ok(row.alertLatencyMin >= 10 && row.alertLatencyMin < 15);
+  await db.ghostNetworkEvidence.update({ where, data: { confidence: 1 } });
+  assert.equal((await request(api, req(), 409)).error.code, "EVIDENCE_CHANGED");
+  await db.ghostNetworkEvidence.update({ where, data: { confidence: 0.75 } });
+  await db.view.update({ where: { id: last.id }, data: { isArchived: true } });
+  assert.equal(await read(), null);
+  await runDueDigests(new Date(Date.now() + 86400000));
+  assert.equal(await db.ghostNetworkEvidence.count({ where: { teamId } }), 0);
+});
