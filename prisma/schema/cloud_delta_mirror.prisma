@@ -1,0 +1,43 @@
+model CloudDeltaMirrorJob {
+  id                    String   @id @default(cuid())
+  teamId                String
+  dataroomId            String
+  provider              String
+  sourceUri             String
+  oauthScopesJson       Json     @default("[]")
+  status                String   @default("ACTIVE")
+  lastChecksumHex       String
+  retryCount            Int      @default(0)
+  nextRetryAt           DateTime?
+  materialChangesJson   Json     @default("[]")
+  dependencyGraphJson   Json     @default("[]")
+  idempotencyKey        String?
+  version               Int      @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  usageEvents CloudDeltaMirrorUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, provider])
+}
+
+model CloudDeltaMirrorUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  jobId          String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  job CloudDeltaMirrorJob? @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
