@@ -1,0 +1,42 @@
+model LpBatchRoomRun {
+  id                  String   @id @default(cuid())
+  teamId              String
+  fundName            String
+  quarterLabel        String
+  status              String   @default("DRY_RUN")
+  manifestChecksumHex String
+  lpCount             Int      @default(0)
+  dryRunVerified      Boolean  @default(false)
+  lpAllocationsJson   Json     @default("[]")
+  coverNotesJson      Json     @default("[]")
+  committedAt         DateTime?
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents LpBatchRoomUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, quarterLabel])
+}
+
+model LpBatchRoomUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  runId          String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  run LpBatchRoomRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
