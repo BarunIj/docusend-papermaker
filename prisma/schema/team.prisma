@@ -23,6 +23,7 @@ model Team {
   investorPageDwellEventRows InvestorPageDwellEvent[]
   investorReports InvestorReadingReport[]
   folders       Folder[]
+  smartFolderIndexBatchRows SmartFolderIndexBatch[]
   domains       Domain[]
   invitations   Invitation[]
   sentEmails    SentEmail[]
