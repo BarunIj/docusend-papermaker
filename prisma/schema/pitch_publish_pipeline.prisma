@@ -1,0 +1,43 @@
+model PitchPublishPipeline {
+  id                  String   @id @default(cuid())
+  teamId              String
+  dataroomId          String
+  linkSlug            String
+  title               String
+  sourceTool          String   @default("PRESENTON")
+  status              String   @default("PUBLISHED")
+  activeRevision      Int      @default(1)
+  bundleChecksumHex   String
+  teaserSummary       String
+  revisionHistoryJson Json     @default("[]")
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents PitchPublishUsageEvent[]
+
+  @@unique([teamId, linkSlug])
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+  @@index([teamId, dataroomId])
+}
+
+model PitchPublishUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  pipelineId     String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  pipeline PitchPublishPipeline? @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
