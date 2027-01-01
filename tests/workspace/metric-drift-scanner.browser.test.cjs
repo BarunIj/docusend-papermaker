@@ -1,5 +1,10 @@
 const assert = require("node:assert/strict");
 const { journey } = require("./exercise.cjs");
+require("./pdf-runtime.cjs")(
+  "metric-drift-scanner",
+  "cross-document-contradiction-metric-drift-scanner",
+);
+
 journey(
   "r35-f44-metric-drift-scanner",
   "Metric comparisons",
