@@ -152,3 +152,70 @@ test("publishing and metering commit together, stale leases and selective replay
     "DEAD_LETTER",
   );
 });
+
+test("versioned publication rejects expired links and recovers with the same key after a configuration outage", async (t) => {
+  const { db, teamId, userId, req } = await fixture(t);
+  const doc = await db.document.create({
+    data: {
+      teamId,
+      ownerId: userId,
+      name: "Review",
+      type: "pdf",
+      file: "review.pdf",
+    },
+  });
+  const link = await db.link.create({
+    data: {
+      teamId,
+      documentId: doc.id,
+      ownerId: userId,
+      expiresAt: new Date(0),
+    },
+  });
+  const oldTargets = process.env.DOCUSEND_WORKFLOW_TARGETS;
+  const oldSecret = process.env.DOCUSEND_CLOUDEVENTS_SIGNING_SECRET;
+  t.after(() => {
+    if (oldTargets === undefined) delete process.env.DOCUSEND_WORKFLOW_TARGETS;
+    else process.env.DOCUSEND_WORKFLOW_TARGETS = oldTargets;
+    if (oldSecret === undefined)
+      delete process.env.DOCUSEND_CLOUDEVENTS_SIGNING_SECRET;
+    else process.env.DOCUSEND_CLOUDEVENTS_SIGNING_SECRET = oldSecret;
+  });
+  process.env.DOCUSEND_CLOUDEVENTS_SIGNING_SECRET = secret;
+  process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify(config);
+  const key = randomUUID();
+  const send = (schemaVersion = 1) =>
+    req({ linkId: link.id, schemaVersion }, key);
+  await call(send(2), 400, alias);
+  await call(send(), 404);
+  assert.equal((await call(req(), 200)).links.length, 0);
+  await db.link.update({ where: { id: link.id }, data: { expiresAt: null } });
+  process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify([
+    { name: "crm", url: "http://invalid.test" },
+  ]);
+  const failure = await call(send(), 503, alias);
+  assert.equal(failure.error.code, "OWN05_PROVIDER_UNAVAILABLE");
+  assert.equal(failure.error.degraded_fallback_used, true);
+  assert.equal(failure.fallback.delivery, "UNCONFIRMED");
+  assert.equal(await db.cloudEventsOutbox.count({ where: { teamId } }), 0);
+  assert.equal(await db.workspaceReceipt.count({ where: { teamId, key } }), 0);
+  process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify(config);
+  const ack = await call(send(), 201, alias);
+  assert.equal((await call(send(), 200)).target, ack.target);
+  assert.equal(
+    await db.outboxDelivery.count({ where: { eventId: ack.target } }),
+    2,
+  );
+  const { publishLink } = require("../../lib/cloudevents-outbox/operations");
+  const times = [];
+  for (let i = 0; i < 5; i++) {
+    await db.$transaction(async (tx) => {
+      const start = performance.now();
+      await publishLink(tx, teamId, userId, link.id, randomUUID());
+      times.push(performance.now() - start);
+    });
+  }
+  times.sort((a, b) => a - b);
+  console.log("Enqueue median ms", times[2]);
+  assert.ok(times[2] < 50, "Median enqueue time must be under 50 ms");
+});

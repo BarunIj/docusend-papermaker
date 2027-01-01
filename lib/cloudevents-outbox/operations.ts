@@ -40,9 +40,14 @@ const config = z
   )
   .max(8);
 function consumers() {
-  const targets = config.parse(
-    JSON.parse(process.env.DOCUSEND_WORKFLOW_TARGETS ?? "[]"),
-  );
+  let targets: z.infer<typeof config>;
+  try {
+    targets = config.parse(
+      JSON.parse(process.env.DOCUSEND_WORKFLOW_TARGETS ?? "[]"),
+    );
+  } catch {
+    throw new OperationError(503, "INVALID_CONSUMER_CONFIGURATION");
+  }
   if (
     new Set(targets.map((c) => c.name)).size !== targets.length ||
     new Set(targets.map((c) => c.url)).size !== targets.length
@@ -95,6 +100,7 @@ export async function read({ tx, teamId, userId }: Workspace, query: Input) {
     where: {
       teamId,
       ownerId: userId,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
       isArchived: false,
       deletedAt: null,
       documentId: { not: null },
@@ -130,6 +136,7 @@ export async function write(
       where: {
         teamId,
         id: linkId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
         ownerId: userId,
         isArchived: false,
         deletedAt: null,

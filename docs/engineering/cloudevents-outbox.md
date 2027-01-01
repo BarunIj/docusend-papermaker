@@ -11,3 +11,5 @@ node --import tsx workers/publish-workflows.cjs
 ```
 
 Verify the HMAC-SHA256 hex digest of the raw request bytes in X-DocuSend-Signature. Durably deduplicate Idempotency-Key at the receiver before committing a side effect. Return 2xx only on a committed receipt or a known duplicate. A crash after delivery can resend the same HTTP request. The worker uses a 30-second lease and a five-second request timeout. Three attempts per consumer use bounded jitter. Check dead letters and provider capacity before replay. A missing destination will exhaust its retries. Stop workers before reverting the application. Drain or archive the queue and retain its event and delivery rows for reconciliation.
+
+The workspace API accepts contract version 1 and excludes expired links. When configuration or storage fails, HTTP 503 reports an unconfirmed publication. Retry the original request with the same key after restoring service. Outbound outages leave per-consumer deliveries durable. A successful enqueue is not proof of receipt.
