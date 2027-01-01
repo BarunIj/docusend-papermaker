@@ -1,0 +1,60 @@
+model GhostBuyerAlert {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  idempotencyKey  String   @map("idempotency_key")
+  dataroomId      String   @map("dataroom_id")
+  asnConfidence   Float    @map("asn_confidence")
+  alertLatencyMin Int      @default(4) @map("alert_latency_min")
+  status          String   @default("OPEN")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f45_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_ghost_buyer_alerts_f45")
+}
+model GhostDigestSchedule {
+ emailConsent String?
+ teamId String
+ dataroomId String
+ ownerId String
+ nextRun DateTime
+ active Boolean @default(true)
+ version Int @default(1)
+ team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
+ @@id([teamId,dataroomId,ownerId])
+ @@index([active,nextRun])
+}
+
+model GhostAlertMailReceipt {
+  id String @id
+  teamId String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  alertId String
+  sentAt DateTime
+  providerId String
+  auditChecksum String
+  @@index([teamId, sentAt])
+}
+
+model GhostNetworkEvidence {
+  viewId String @id
+  teamId String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  dataroomId String
+  linkId String
+  addressTag String
+  agentTag String
+  networkTag String
+  confidence Float
+  vpn Boolean
+  expiresAt DateTime
+  auditChecksum String
+  @@index([teamId, dataroomId, linkId])
+  @@index([expiresAt])
+}
