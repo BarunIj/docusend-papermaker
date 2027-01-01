@@ -62,7 +62,7 @@ async function files(
       : [],
   );
 }
-async function report(
+export async function report(
   { tx, teamId }: Workspace,
   file: Awaited<ReturnType<typeof files>>[number],
 ) {

@@ -56,6 +56,9 @@ model Team {
   links     Link[]
   views     View[]
   workflows Workflow[]
+  portfolioBenchmarkCohortRows PortfolioBenchmarkCohort[]
+  portfolioBenchmarkUsageEventRows PortfolioBenchmarkUsageEvent[]
+  portfolioContributions PortfolioContribution[]
 
   // request list (task system)
   taskLists TaskList[]
