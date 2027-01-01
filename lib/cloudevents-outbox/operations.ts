@@ -50,7 +50,9 @@ function consumers() {
   }
   if (
     new Set(targets.map((c) => c.name)).size !== targets.length ||
-    new Set(targets.map((c) => c.url)).size !== targets.length
+    // The fetch client normalizes host case, default ports, and dot segments.
+    // Compare the same destinations here to avoid duplicate side effects.
+    new Set(targets.map((c) => new URL(c.url).href)).size !== targets.length
   )
     throw new OperationError(503, "DUPLICATE_CONSUMER");
   return targets;

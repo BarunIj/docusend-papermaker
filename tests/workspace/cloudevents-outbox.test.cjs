@@ -77,6 +77,15 @@ test("publishing and metering commit together, stale leases and selective replay
     repo.recordUsageAndIncrement(data),
     /DUPLICATE_CONSUMER/,
   );
+  process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify([
+    config[0],
+    { name: "second", url: "https://NOTIFY.example.invalid:443/path/.." },
+  ]);
+  await assert.rejects(
+    repo.recordUsageAndIncrement(data),
+    /DUPLICATE_CONSUMER/,
+  );
+  assert.equal(await db.cloudEventsOutbox.count({ where: { teamId } }), 0);
   assert.equal(await db.link.count({ where: { teamId } }), 0);
   assert.equal(await db.usageMeterEvent.count({ where: { teamId } }), 0);
   process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify(config);
@@ -92,6 +101,16 @@ test("publishing and metering commit together, stale leases and selective replay
     assert.equal(body.id, event.id);
     assert.equal(body.data.linkId, published.linkId);
     assert.equal(body.specversion, "1.0");
+    assert.equal(
+      body.type,
+      "com.signet.r35.r03_cloudevents_durable_workflow_bridge.v1",
+    );
+    assert.equal(body.source, "/teams/" + teamId);
+    assert.equal(body.subject, "links/" + published.linkId);
+    assert.equal(body.data.teamId, teamId);
+    assert.equal(body.data.actor, userId);
+    assert.equal(body.data.trace, event.id);
+    assert.equal(opts.redirect, "error");
     assert.equal(
       opts.headers["X-DocuSend-Signature"],
       createHmac("sha256", secret).update(opts.body).digest("hex"),
