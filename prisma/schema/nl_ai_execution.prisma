@@ -1,0 +1,42 @@
+model NlAiExecutionPlan {
+  id                   String   @id @default(cuid())
+  teamId               String
+  dataroomId           String?
+  promptText           String
+  status               String   @default("AWAITING_HITL_APPROVAL")
+  requiresHitlApproval Boolean  @default(true)
+  approvedByUserId     String?
+  approvedAt           DateTime?
+  frozenAt             DateTime?
+  guardrailsJson       Json     @default("{}")
+  stepsDagJson         Json     @default("[]")
+  planSignatureHex     String
+  idempotencyKey       String?
+  version              Int      @default(1)
+  deletedAt            DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  usageEvents NlAiExecutionUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+}
+
+model NlAiExecutionUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  planId         String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  plan NlAiExecutionPlan? @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
