@@ -150,3 +150,52 @@ test("the original public contract also refuses invalid confidence values", () =
     false,
   );
 });
+
+test("the next run leaves scheduler headroom and a manual refresh replaces stale evidence", async (t) => {
+  const f = await fixture(t),
+    { db, teamId, req } = f,
+    roomId = (await f.room()).id;
+  const link = await db.link.create({
+    data: { teamId, dataroomId: roomId, linkType: "DATAROOM_LINK" },
+  });
+  const visit = async (i) => {
+    const viewer = await db.viewer.create({
+      data: {
+        email: "reader" + i + "@investor.invalid",
+        teamId,
+        verified: true,
+      },
+    });
+    await db.view.create({
+      data: {
+        linkId: link.id,
+        teamId,
+        dataroomId: roomId,
+        viewerId: viewer.id,
+        verified: true,
+        viewType: "DATAROOM_VIEW",
+        viewedAt: new Date(Date.now() - 90000),
+      },
+    });
+  };
+  for (let i = 0; i < 3; i++) await visit(i);
+  await request(api, req({ roomId }), 201);
+  const read = async () => (await request(api, req(), 200)).schedules[0];
+  const first = await read();
+  assert.equal(first.digest.visitors, 3);
+  assert.ok(Date.parse(first.nextRun) - Date.now() + 60000 < 900000);
+  await visit(3);
+  assert.equal((await read()).digest, null);
+  await request(
+    api,
+    req({ roomId, version: 1 }, undefined, f.token, "PATCH"),
+    200,
+  );
+  const fresh = await read();
+  assert.equal(fresh.digest.visitors, 4);
+  if (
+    Math.floor(Date.parse(first.digest.asOf) / 600000) ===
+    Math.floor(Date.parse(fresh.digest.asOf) / 600000)
+  )
+    assert.equal(await db.ghostBuyerAlert.count({ where: { teamId } }), 1);
+});

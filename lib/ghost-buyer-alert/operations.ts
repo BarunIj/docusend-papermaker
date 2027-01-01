@@ -20,7 +20,8 @@ const domain = "ghost-buyer-alert";
 
 const room = z.object({ roomId: z.string().min(1).max(128) }).strict();
 const schedule = room.extend({ version: z.number().int().positive() });
-const quarter = 900000;
+// Leave headroom for the one-minute scheduler inside the 15-minute alert budget.
+const cadenceMs = 10 * 60_000;
 type Recipient = {
   tx: Workspace["tx"];
   teamId: string;
@@ -158,11 +159,16 @@ async function deliver(r: Recipient, now: Date) {
   const { tx, teamId, dataroomId, ownerId } = r;
   const value = await summary(r, now);
   if (!value) return;
-  const idempotencyKey = [ownerId, dataroomId, Math.floor(+now / quarter)].join(
-    ":",
-  );
+  const idempotencyKey = [
+    ownerId,
+    dataroomId,
+    Math.floor(+now / cadenceMs),
+  ].join(":");
+  const where = { teamId_idempotencyKey: { teamId, idempotencyKey } };
+  const previous = await tx.ghostBuyerAlert.findUnique({ where });
+  if (previous) verified(domain, previous);
   const data = sealed(domain, {
-    id: randomUUID(),
+    id: previous?.id ?? randomUUID(),
     teamId,
     dataroomId,
     createdByUserId: ownerId,
@@ -171,12 +177,12 @@ async function deliver(r: Recipient, now: Date) {
     alertLatencyMin: 0,
     status: value.review ? "REVIEW" : "SUMMARY",
     payloadJson: value,
-    version: 1,
+    version: (previous?.version ?? 0) + 1,
   });
   await tx.ghostBuyerAlert.upsert({
-    where: { teamId_idempotencyKey: { teamId, idempotencyKey } },
+    where,
     create: data,
-    update: {},
+    update: data,
   });
 }
 export async function runDueDigests(now = new Date()) {
@@ -193,7 +199,7 @@ export async function runDueDigests(now = new Date()) {
     const claimed = await prisma.$transaction(async (tx) => {
       const claim = await tx.ghostDigestSchedule.updateMany({
         where: { ...key, active: true, nextRun: { lte: now } },
-        data: { nextRun: new Date(+now + quarter) },
+        data: { nextRun: new Date(+now + cadenceMs) },
       });
       if (!claim.count) return false;
       const r = { ...key, tx };
@@ -284,7 +290,7 @@ export async function write(
   const data = {
     active,
     version: (old?.version ?? 0) + 1,
-    nextRun: new Date(+now + quarter),
+    nextRun: new Date(+now + cadenceMs),
   };
   await tx.ghostDigestSchedule.upsert({
     where,
