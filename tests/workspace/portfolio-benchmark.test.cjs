@@ -135,3 +135,39 @@ test("database rejects a foreign usage parent and cascade removes only the match
   assert.ok(await repo.deleteCohortCascade(teamId, id));
   assert.deepEqual(await repo.listUsageEvents(teamId), []);
 });
+
+test("MIME-only decks are eligible, but replacing their PDF or moving rooms invalidates consent", async (t) => {
+  const f = await fixture(t),
+    { db, req } = f;
+  const { doc, file, reader, room } = await seed(f);
+  const where = { documentId: doc.id, isPrimary: true };
+  await db.documentVersion.updateMany({
+    where,
+    data: { type: null, contentType: "application/pdf" },
+  });
+  for (let i = 0; i < 3; i++) await reader();
+  const cmd = {
+    attachmentId: file.id,
+    sector: "Technology",
+    fundingStage: "SEED",
+    closed: false,
+  };
+  await request(api, req(cmd), 201);
+  const read = async () => (await request(api, req(), 200)).contributions[0];
+  assert.equal((await read()).stale, false);
+  const move = async (dataroomId) =>
+    db.dataroomDocument.update({
+      where: { id: file.id },
+      data: { dataroomId },
+    });
+  await move((await f.room()).id);
+  assert.equal((await read()).stale, true);
+  assert.equal((await read()).name, "Unavailable source");
+  await move(room.id);
+  await db.documentVersion.updateMany({
+    where,
+    data: { contentType: "text/plain" },
+  });
+  assert.equal((await read()).stale, true);
+  assert.deepEqual((await request(api, req(), 200)).benchmarks, []);
+});

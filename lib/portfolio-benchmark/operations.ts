@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { report } from "@/lib/investor-analytics/operations";
+import { primaryPdfVersion } from "@/lib/investor-analytics/pdf";
 import { visibleRooms } from "@/lib/multi-tier-vdr/access";
 import {
   type Input,
@@ -37,7 +38,7 @@ async function sources({ tx, teamId, role }: Workspace) {
   const list = await tx.dataroomDocument.findMany({
     where: {
       dataroom: { teamId, isFrozen: false, ...visibleRooms(role, true) },
-      document: { teamId },
+      document: { teamId, versions: { some: primaryPdfVersion } },
     },
     orderBy: { id: "asc" },
     take: 200,
@@ -51,7 +52,7 @@ async function sources({ tx, teamId, role }: Workspace) {
           versions: {
             where: { isPrimary: true },
             take: 2,
-            select: { id: true, type: true, numPages: true },
+            select: { id: true, numPages: true },
           },
         },
       },
@@ -59,12 +60,7 @@ async function sources({ tx, teamId, role }: Workspace) {
   });
   return list.flatMap((r) => {
     const v = r.document.versions[0];
-    if (
-      r.document.versions.length !== 1 ||
-      v.type !== "pdf" ||
-      !v.numPages ||
-      v.numPages < 1
-    )
+    if (r.document.versions.length !== 1 || !v.numPages || v.numPages < 1)
       return [];
     return [
       {
@@ -215,7 +211,12 @@ export async function read(ctx: Workspace, raw: Input) {
   });
   const contributions = enrolled.map((row) => {
     const r = verified(domain, row);
-    const f = files.find((v) => v.id === r.attachmentId);
+    const f = files.find(
+      (v) =>
+        v.id === r.attachmentId &&
+        v.roomId === r.roomId &&
+        v.documentId === r.documentId,
+    );
     return {
       id: r.id,
       version: r.version,
