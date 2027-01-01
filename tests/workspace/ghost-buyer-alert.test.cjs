@@ -98,12 +98,14 @@ test("permitted visits, corroboration, opt-outs, corrected evidence and concurre
   assert.equal(await count(), 0);
   assert.deepEqual(await read(), []);
   await request(api, req({ roomId }), 201);
+  assert.equal(await count(), 1);
   await due();
   await db.userTeam.update({
     where: { userId_teamId: { teamId, userId } },
     data: { blockedAt: new Date() },
   });
   await runDueDigests();
+  assert.equal(await count(), 0);
   assert.equal(
     await db.ghostDigestSchedule.count({ where: { teamId, active: true } }),
     0,
@@ -198,4 +200,51 @@ test("the next run leaves scheduler headroom and a manual refresh replaces stale
     Math.floor(Date.parse(fresh.digest.asOf) / 600000)
   )
     assert.equal(await db.ghostBuyerAlert.count({ where: { teamId } }), 1);
+});
+
+test("a failed schedule rolls back without blocking another team", async (t) => {
+  const first = await fixture(t);
+  const second = await fixture(t);
+  const { db } = first;
+  const room = await first.room();
+  const other = await second.room();
+  for (const [f, r] of [
+    [first, room],
+    [second, other],
+  ]) {
+    await request(api, f.req({ roomId: r.id }), 201);
+    await db.ghostDigestSchedule.updateMany({
+      where: { teamId: f.teamId },
+      data: { nextRun: new Date(f === first ? 1 : 2) },
+    });
+  }
+  const link = await db.link.create({
+    data: {
+      teamId: first.teamId,
+      dataroomId: room.id,
+      linkType: "DATAROOM_LINK",
+    },
+  });
+  const viewer = await db.viewer.create({
+    data: { teamId: first.teamId, verified: true, email: "guest@fund.invalid" },
+  });
+  await db.view.createMany({
+    data: Array.from({ length: 2001 }, () => ({
+      viewerId: viewer.id,
+      linkId: link.id,
+      teamId: first.teamId,
+      dataroomId: room.id,
+      verified: true,
+      viewType: "DATAROOM_VIEW",
+      viewedAt: new Date(Date.now() - 60000),
+    })),
+  });
+  const now = new Date();
+  await assert.rejects(runDueDigests(now), /Failed digest schedules: 1/);
+  const find = (teamId) =>
+    db.ghostDigestSchedule.findFirstOrThrow({ where: { teamId } });
+  assert.equal(+(await find(first.teamId)).nextRun, 1);
+  assert.ok((await find(second.teamId)).nextRun > now);
+  await db.view.deleteMany({ where: { teamId: first.teamId } });
+  assert.equal(await runDueDigests(now), 1);
 });

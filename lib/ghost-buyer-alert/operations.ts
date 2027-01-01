@@ -194,25 +194,42 @@ export async function runDueDigests(now = new Date()) {
     orderBy: { nextRun: "asc" },
   });
   let done = 0;
+  let failed = 0;
   for (const { teamId, ownerId, dataroomId } of batch) {
     const key = { teamId, ownerId, dataroomId };
-    const claimed = await prisma.$transaction(async (tx) => {
-      const claim = await tx.ghostDigestSchedule.updateMany({
-        where: { ...key, active: true, nextRun: { lte: now } },
-        data: { nextRun: new Date(+now + cadenceMs) },
-      });
-      if (!claim.count) return false;
-      const r = { ...key, tx };
-      if (await permitted(r)) await deliver(r, now);
-      else
-        await tx.ghostDigestSchedule.updateMany({
-          where: key,
-          data: { active: false, version: { increment: 1 } },
+    try {
+      const claimed = await prisma.$transaction(async (tx) => {
+        const claim = await tx.ghostDigestSchedule.updateMany({
+          where: { ...key, active: true, nextRun: { lte: now } },
+          data: { nextRun: new Date(+now + cadenceMs) },
         });
-      return true;
-    });
-    if (claimed) done++;
+        if (!claim.count) return false;
+        const r = { ...key, tx };
+        if (await permitted(r)) await deliver(r, now);
+        else {
+          await tx.ghostDigestSchedule.updateMany({
+            where: key,
+            data: { active: false, version: { increment: 1 } },
+          });
+          await tx.ghostBuyerAlert.deleteMany({
+            where: {
+              teamId,
+              dataroomId,
+              createdByUserId: ownerId,
+              status: { in: ["SUMMARY", "REVIEW"] },
+            },
+          });
+        }
+        return true;
+      });
+      if (claimed) done++;
+    } catch {
+      // The failed claim rolled back. Keep processing other teams and report
+      // a failed worker invocation without logging recipient identifiers.
+      failed++;
+    }
   }
+  if (failed) throw new Error("Failed digest schedules: " + failed);
   return done;
 }
 export async function read(
