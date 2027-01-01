@@ -50,6 +50,7 @@ model Team {
   annotations       DocumentAnnotation[] // Annotations created by team members
   versionDiffOverlayRows VersionDiffOverlay[]
   redactionJobs     DocumentRedactionJob[] // Redaction jobs owned by this team
+  metricDriftScanRows MetricDriftScan[]
 
   installedIntegrations InstalledIntegration[]
   cloudeventsoutboxRecords CloudEventsOutbox[]

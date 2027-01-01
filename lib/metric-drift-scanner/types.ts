@@ -17,10 +17,19 @@ export const SIGNING_SECRET_ENV_VARS = [
 ] as const;
 
 export type MetricDriftStatus =
-  "CONTRADICTION" | "CONSISTENT" | "REVIEWED" | "DEGRADED";
+  | "CONTRADICTION"
+  | "CONSISTENT"
+  | "REVIEWED"
+  | "DEGRADED";
 
 export type MetricCurrency =
-  "USD" | "EUR" | "GBP" | "INR" | "CAD" | "AUD" | "JPY";
+  | "USD"
+  | "EUR"
+  | "GBP"
+  | "INR"
+  | "CAD"
+  | "AUD"
+  | "JPY";
 
 export type MetricPeriod = "ANNUAL" | "QUARTERLY" | "MONTHLY";
 
