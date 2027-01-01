@@ -218,6 +218,21 @@ test("versioned publication rejects expired links and recovers with the same key
   assert.equal(failure.fallback.delivery, "UNCONFIRMED");
   assert.equal(await db.cloudEventsOutbox.count({ where: { teamId } }), 0);
   assert.equal(await db.workspaceReceipt.count({ where: { teamId, key } }), 0);
+  // Fetch strips even an empty fragment. Neither URL may create a second
+  // delivery to the same HTTP request target under another consumer name.
+  for (const fragment of ["#", "#section"]) {
+    process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify([
+      config[0],
+      { name: "alias", url: config[0].url + fragment },
+    ]);
+    const result = await call(send(), 503, alias);
+    assert.equal(result.error.code, "OWN05_PROVIDER_UNAVAILABLE");
+    assert.equal(await db.cloudEventsOutbox.count({ where: { teamId } }), 0);
+    assert.equal(
+      await db.workspaceReceipt.count({ where: { teamId, key } }),
+      0,
+    );
+  }
   process.env.DOCUSEND_WORKFLOW_TARGETS = JSON.stringify(config);
   const ack = await call(send(), 201, alias);
   assert.equal((await call(send(), 200)).target, ack.target);

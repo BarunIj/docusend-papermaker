@@ -1,6 +1,6 @@
 # F13 · Workflow delivery
 
-Back up and migrate before enabling DOCUSEND_WORKFLOW_TARGETS. Supply a server-owned JSON array of distinct HTTPS destinations with stable name and url properties. Use only trusted endpoints approved to process all configured workspaces. Never reassign a consumer name. Set DOCUSEND_CLOUDEVENTS_SIGNING_SECRET independently of the authentication secret. With targets unset, new links work without outbound delivery.
+Back up and migrate before enabling DOCUSEND_WORKFLOW_TARGETS. Supply a server-owned JSON array of distinct HTTPS destinations with stable name and url properties. Use only trusted endpoints approved to process all configured workspaces. Never reassign a consumer name. Remove URL fragments, including an empty trailing `#`, because receivers never see them. A literal hash in a path must be encoded as `%23`. Set DOCUSEND_CLOUDEVENTS_SIGNING_SECRET independently of the authentication secret. With targets unset, new links work without outbound delivery.
 
 A committed first link produces a CloudEvents 1.0 envelope in the same PostgreSQL transaction. An administrator can also queue a specific owned live link from Workflow deliveries. The API accepts POST with linkId and an Idempotency-Key. An administrator may PATCH a terminal event with id and version to retry failed consumers only. No client can mark an event delivered. Browser status shows the most recent 50 records.
 

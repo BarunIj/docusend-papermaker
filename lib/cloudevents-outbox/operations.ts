@@ -32,7 +32,11 @@ const config = z
           .refine((s) => {
             const u = new URL(s);
             return (
-              u.protocol === "https:" && !u.username && !u.password && !u.hash
+              u.protocol === "https:" &&
+              !u.username &&
+              !u.password &&
+              // URL.hash is empty for a trailing #, which fetch strips too.
+              !u.href.includes("#")
             );
           }),
       })
