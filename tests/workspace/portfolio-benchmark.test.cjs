@@ -7,6 +7,35 @@ const alias = require("../../app/api/v2/docusend_papermaker/cross-room-portfolio
 test("a single opt-in per current room, 19 to 20 threshold, outliers and immediate revocation", async (t) => {
   const f = await fixture(t),
     { db, teamId, req } = f;
+  // Provision the twenty rooms through the same capacity policy as production.
+  await db.team.update({
+    where: { id: teamId },
+    data: { limits: { users: 9, datarooms: 20 } },
+  });
+  const vars = [
+    "PORTFOLIO_POSTHOG_PROJECT_KEY",
+    "PORTFOLIO_TELEMETRY_SECRET",
+    "PORTFOLIO_TELEMETRY_TEAMS",
+  ];
+  const old = vars.map((k) => process.env[k]);
+  t.after(() =>
+    vars.forEach((k, i) => {
+      if (old[i] === undefined) delete process.env[k];
+      else process.env[k] = old[i];
+    }),
+  );
+  process.env.PORTFOLIO_POSTHOG_PROJECT_KEY = "test-only";
+  process.env.PORTFOLIO_TELEMETRY_SECRET = crypto.randomUUID();
+  process.env.PORTFOLIO_TELEMETRY_TEAMS = teamId;
+  const events = [];
+  const capture = t.mock.method(globalThis, "fetch", async (url, options) => {
+    events.push({
+      url,
+      body: JSON.parse(options.body),
+      redirect: options.redirect,
+    });
+    return new Response(null, { status: 204 });
+  });
   const cmd = (id) => ({
     attachmentId: id,
     fundingStage: "SEED",
@@ -42,7 +71,47 @@ test("a single opt-in per current room, 19 to 20 threshold, outliers and immedia
     for (let j = 0; j < 3; j++) final = await s.reader();
     await request(api, req({ ...cmd(s.file.id), closed: i <= 10 }), 201);
   }
+  assert.equal(events.length, 0);
+  const privateRead = (headers) =>
+    request(alias, req(undefined, undefined, f.token, "GET", "", headers), 200);
+  await privateRead({ dnt: "1" });
+  await privateRead({ "sec-gpc": "1" });
+  process.env.PORTFOLIO_TELEMETRY_TEAMS = "other-team";
+  await read();
+  assert.equal(events.length, 0);
+  process.env.PORTFOLIO_TELEMETRY_TEAMS = teamId;
   const [metric] = await read();
+  assert.equal(events.length, 1);
+  const { url, body, redirect } = events[0];
+  assert.equal(url, "https://us.i.posthog.com/capture/");
+  assert.equal(redirect, "error");
+  assert.equal(body.event, "portfolio_benchmark_viewed");
+  assert.match(body.properties.distinct_id, /^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(body.properties).sort(), [
+    "$geoip_disable",
+    "$process_person_profile",
+    "distinct_id",
+  ]);
+  for (const field of [
+    teamId,
+    f.userId,
+    f.email,
+    file.id,
+    "Technology",
+    "SEED",
+    "medianDwellSeconds",
+  ])
+    assert.equal(JSON.stringify(body).includes(field), false);
+  await read();
+  assert.equal(
+    events[1].body.properties.distinct_id,
+    body.properties.distinct_id,
+  );
+  capture.mock.mockImplementation(async () => {
+    throw new Error("offline");
+  });
+  assert.deepEqual((await read())[0], metric);
+  delete process.env.PORTFOLIO_POSTHOG_PROJECT_KEY;
   assert.deepEqual(metric, {
     sector: "Technology",
     fundingStage: "SEED",
