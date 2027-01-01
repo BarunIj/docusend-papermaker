@@ -5,10 +5,7 @@ const api = require("../../app/api/v2/docusend_papermaker/ghost-buyer-alert/rout
 const alias = require("../../app/api/v2/docusend_papermaker/executive-diligence-digest-ghost-buyer-alert/route");
 
 const { runDueDigests } = require("../../lib/ghost-buyer-alert/operations");
-test("permitted visits, corroboration, opt-outs, corrected evidence and concurrent worker retries", async (t) => {
-  const f = await fixture(t),
-    { req, db, teamId, userId } = f,
-    roomId = (await f.room()).id;
+async function recordVisits({ db, teamId, userId }, roomId) {
   const link = await db.link.create({
     data: {
       teamId,
@@ -51,6 +48,13 @@ test("permitted visits, corroboration, opt-outs, corrected evidence and concurre
       },
     });
   }
+  return visit;
+}
+test("permitted visits, corroboration, opt-outs, corrected evidence and concurrent worker retries", async (t) => {
+  const f = await fixture(t),
+    { req, db, teamId, userId } = f,
+    roomId = (await f.room()).id;
+  const visit = await recordVisits(f, roomId);
   await visit("owner@buyer.example", true);
   await visit("observer@buyer.example");
   await visit(f.email);
@@ -247,4 +251,108 @@ test("a failed schedule rolls back without blocking another team", async (t) => 
   assert.ok((await find(second.teamId)).nextRun > now);
   await db.view.deleteMany({ where: { teamId: first.teamId } });
   assert.equal(await runDueDigests(now), 1);
+});
+
+test("opt-in mail rechecks verified ownership, deduplicates a retry and honors revocation", async (t) => {
+  const f = await fixture(t);
+  const { db, req, teamId, userId } = f;
+  const roomId = (await f.room()).id;
+  const visit = await recordVisits(f, roomId);
+  await visit("owner@buyer.example", true);
+  await visit("reader@another.example");
+  await visit("reader@second.example");
+  const env = ["GHOST_ALERT_RESEND_KEY", "GHOST_ALERT_FROM"];
+  for (const key of env) {
+    const original = process.env[key];
+    delete process.env[key];
+    t.after(() => {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    });
+  }
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, options });
+    return calls.length === 1
+      ? new Response(null, { status: 503 })
+      : Response.json({ id: "accepted-1" });
+  });
+  const subscribe = () => req({ roomId, email: true });
+  const due = () =>
+    db.ghostDigestSchedule.updateMany({
+      where: { teamId },
+      data: { nextRun: new Date(1) },
+    });
+  assert.equal(
+    (await request(api, subscribe(), 409)).error.code,
+    "MAIL_DISABLED",
+  );
+  process.env.GHOST_ALERT_RESEND_KEY = "mock-only";
+  process.env.GHOST_ALERT_FROM = "alerts@example.test";
+  assert.equal(
+    (await request(api, subscribe(), 409)).error.code,
+    "VERIFIED_EMAIL_REQUIRED",
+  );
+  await db.user.update({
+    where: { id: userId },
+    data: { emailVerified: new Date() },
+  });
+  await request(alias, subscribe(), 201);
+  assert.equal(
+    (await request(api, req(), 200)).schedules[0].emailEnabled,
+    true,
+  );
+  assert.equal(calls.length, 0);
+  await due();
+  const before = Date.now();
+  await assert.rejects(runDueDigests(), /Failed digest schedules/);
+  const retry = await db.ghostDigestSchedule.findFirstOrThrow({
+    where: { teamId },
+  });
+  assert.ok(
+    +retry.nextRun >= before + 60000 && +retry.nextRun <= Date.now() + 60000,
+  );
+  assert.equal(await db.ghostAlertMailReceipt.count({ where: { teamId } }), 0);
+  await due();
+  await Promise.all([runDueDigests(), runDueDigests()]);
+  await due();
+  await runDueDigests();
+  assert.equal(calls.length, 2);
+  const receipt = await db.ghostAlertMailReceipt.findFirstOrThrow({
+    where: { teamId },
+  });
+  assert.equal(receipt.providerId, "accepted-1");
+  for (const { url, options } of calls) {
+    assert.equal(url, "https://api.resend.com/emails");
+    assert.equal(options.headers["Idempotency-Key"], receipt.id);
+    assert.deepEqual(JSON.parse(options.body).to, [f.email]);
+    assert.doesNotMatch(
+      options.body,
+      /buyer\.example|another\.example|second\.example/,
+    );
+    assert.ok(!options.body.includes(roomId));
+  }
+  await visit("new@fourth.example");
+  await db.user.update({
+    where: { id: userId },
+    data: { email: "changed-" + f.email },
+  });
+  await due();
+  await runDueDigests();
+  assert.equal(calls.length, 2);
+  await db.user.update({ where: { id: userId }, data: { email: f.email } });
+  await request(
+    api,
+    req({ roomId, version: 1 }, undefined, f.token, "DELETE"),
+    200,
+  );
+  assert.equal(
+    (await db.ghostDigestSchedule.findFirstOrThrow({ where: { teamId } }))
+      .emailConsent,
+    null,
+  );
+  await request(api, req({ roomId }), 201);
+  await due();
+  await runDueDigests();
+  assert.equal(calls.length, 2);
 });

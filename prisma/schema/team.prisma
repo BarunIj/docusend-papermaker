@@ -58,6 +58,7 @@ model Team {
   views     View[]
   ghostBuyerAlertRows GhostBuyerAlert[]
   ghostDigestSchedules GhostDigestSchedule[]
+  ghostAlertMailReceipts GhostAlertMailReceipt[]
   workflows Workflow[]
   portfolioBenchmarkCohortRows PortfolioBenchmarkCohort[]
   portfolioBenchmarkUsageEventRows PortfolioBenchmarkUsageEvent[]

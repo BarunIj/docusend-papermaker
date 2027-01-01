@@ -9,10 +9,12 @@ import {
 } from "@/components/workspace-operations/useTool";
 
 type Data = {
+  mailAvailable: boolean;
   rooms: { id: string; name: string }[];
   schedules: {
     roomId: string;
     nextRun: string;
+    emailEnabled: boolean;
     version: number;
     digest: {
       review: boolean;
@@ -27,6 +29,7 @@ export default function Panel({ teamId }: { teamId: string }) {
     teamId,
     "ghost-buyer-alert",
   );
+  const [email, setEmail] = useState(false);
   const [id, setId] = useState("");
   const choices = data?.rooms.filter(
     (r) => !data.schedules.some((s) => s.roomId === r.id),
@@ -52,7 +55,10 @@ export default function Panel({ teamId }: { teamId: string }) {
                   <select
                     className={field}
                     value={roomId}
-                    onChange={(e) => setId(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(false);
+                      setId(e.target.value);
+                    }}
                   >
                     {choices?.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -61,10 +67,23 @@ export default function Panel({ teamId }: { teamId: string }) {
                     ))}
                   </select>
                 </label>
+                {data.mailAvailable && (
+                  <label className="block">
+                    <input
+                      type="checkbox"
+                      checked={email}
+                      onChange={(e) => setEmail(e.target.checked)}
+                    />{" "}
+                    Email possible forwarding alerts to my verified address
+                  </label>
+                )}
                 <button
                   className={action}
                   disabled={busy}
-                  onClick={() => send({ roomId })}
+                  onClick={() => {
+                    send({ roomId, email: data.mailAvailable && email });
+                    setEmail(false);
+                  }}
                 >
                   Schedule digest
                 </button>
@@ -76,6 +95,11 @@ export default function Panel({ teamId }: { teamId: string }) {
                   {data.rooms.find((r) => r.id === s.roomId)?.name} · Digest
                   enabled
                 </h2>
+                {s.emailEnabled && (
+                  <p>
+                    Forwarding emails enabled. Stop this digest to unsubscribe.
+                  </p>
+                )}
                 {s.digest ? (
                   <>
                     <p>

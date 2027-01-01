@@ -19,6 +19,7 @@ model GhostBuyerAlert {
   @@map("docusend_papermaker_ghost_buyer_alerts_f45")
 }
 model GhostDigestSchedule {
+ emailConsent String?
  teamId String
  dataroomId String
  ownerId String
@@ -28,4 +29,15 @@ model GhostDigestSchedule {
  team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
  @@id([teamId,dataroomId,ownerId])
  @@index([active,nextRun])
+}
+
+model GhostAlertMailReceipt {
+  id String @id
+  teamId String
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  alertId String
+  sentAt DateTime
+  providerId String
+  auditChecksum String
+  @@index([teamId, sentAt])
 }

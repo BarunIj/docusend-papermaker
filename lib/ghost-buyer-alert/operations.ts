@@ -19,6 +19,7 @@ import { sealed, verified } from "@/lib/workspace-operations/proof";
 const domain = "ghost-buyer-alert";
 
 const room = z.object({ roomId: z.string().min(1).max(128) }).strict();
+const subscribe = room.extend({ email: z.boolean().optional() });
 const schedule = room.extend({ version: z.number().int().positive() });
 // Leave headroom for the one-minute scheduler inside the 15-minute alert budget.
 const cadenceMs = 10 * 60_000;
@@ -155,6 +156,27 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
       .auditChecksum,
   };
 }
+function mailSettings() {
+  const token = process.env.GHOST_ALERT_RESEND_KEY?.trim();
+  const from = z.string().email().safeParse(process.env.GHOST_ALERT_FROM);
+  return token && from.success ? { token, from: from.data } : null;
+}
+async function recipient({ tx, teamId, dataroomId, ownerId }: Recipient) {
+  const user = await tx.user.findUnique({
+    where: { id: ownerId },
+    select: { email: true, emailVerified: true },
+  });
+  const email = user?.email?.trim().toLowerCase();
+  if (!user?.emailVerified || !email || !z.string().email().safeParse(email))
+    return null;
+  const consent = sealed("ghost-mail-consent", {
+    teamId,
+    dataroomId,
+    ownerId,
+    email,
+  }).auditChecksum;
+  return { email, consent };
+}
 async function deliver(r: Recipient, now: Date) {
   const { tx, teamId, dataroomId, ownerId } = r;
   const value = await summary(r, now);
@@ -179,10 +201,93 @@ async function deliver(r: Recipient, now: Date) {
     payloadJson: value,
     version: (previous?.version ?? 0) + 1,
   });
-  await tx.ghostBuyerAlert.upsert({
+  return tx.ghostBuyerAlert.upsert({
     where,
     create: data,
     update: data,
+  });
+}
+// Serialize consent changes with the last permission check and a bounded send.
+// Reuse the provider key after an ambiguous acknowledgement or local rollback.
+async function sendReview(
+  key: Omit<Recipient, "tx">,
+  alertId: string,
+  version: number,
+) {
+  const { teamId, dataroomId, ownerId } = key;
+  await prisma.$transaction(async (tx) => {
+    const locked = await tx.ghostDigestSchedule.updateMany({
+      where: { ...key, active: true, version, emailConsent: { not: null } },
+      data: { version },
+    });
+    if (!locked.count) return;
+    const r = { ...key, tx };
+    if (!(await permitted(r))) return;
+    const schedule = await tx.ghostDigestSchedule.findUniqueOrThrow({
+      where: { teamId_dataroomId_ownerId: key },
+    });
+    const address = await recipient(r);
+    if (!address || address.consent !== schedule.emailConsent) return;
+    const row = await tx.ghostBuyerAlert.findFirst({
+      where: {
+        id: alertId,
+        teamId,
+        dataroomId,
+        createdByUserId: ownerId,
+        status: "REVIEW",
+      },
+    });
+    if (!row) return;
+    const saved = verified(domain, row).payloadJson as { asOf: string };
+    const fresh = await summary(r, new Date(saved.asOf));
+    if (
+      !fresh?.review ||
+      sealed("summary", fresh).auditChecksum !==
+        sealed("summary", saved).auditChecksum
+    )
+      return;
+    const id = sealed("ghost-mail-receipt-id", {
+      consent: address.consent,
+      evidence: fresh.evidence,
+    }).auditChecksum;
+    const receipt = await tx.ghostAlertMailReceipt.findUnique({
+      where: { id },
+    });
+    if (receipt) {
+      verified("ghost-mail-receipt", receipt);
+      return;
+    }
+    const config = mailSettings();
+    if (!config) throw new Error("Mail unavailable");
+    const result = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + config.token,
+        "content-type": "application/json",
+        "Idempotency-Key": id,
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(1500),
+      body: JSON.stringify({
+        from: config.from,
+        to: [address.email],
+        subject: "Review possible link forwarding",
+        text: "Sign in to DocuSend and open Buyer activity alerts to review the signal. To stop these emails, select Stop digest for the room.",
+      }),
+    });
+    if (!result.ok) throw new Error("Mail unavailable");
+    const sent = z
+      .object({ id: z.string().min(1).max(200) })
+      .parse(await result.json());
+    await tx.ghostAlertMailReceipt.create({
+      data: sealed("ghost-mail-receipt", {
+        id,
+        teamId,
+        alertId,
+        sentAt: new Date(),
+        providerId: sent.id,
+      }),
+    });
   });
 }
 export async function runDueDigests(now = new Date()) {
@@ -195,21 +300,32 @@ export async function runDueDigests(now = new Date()) {
   });
   let done = 0;
   let failed = 0;
-  for (const { teamId, ownerId, dataroomId } of batch) {
+  for (const { teamId, ownerId, dataroomId, version } of batch) {
     const key = { teamId, ownerId, dataroomId };
     try {
       const claimed = await prisma.$transaction(async (tx) => {
         const claim = await tx.ghostDigestSchedule.updateMany({
-          where: { ...key, active: true, nextRun: { lte: now } },
+          where: { ...key, active: true, version, nextRun: { lte: now } },
           data: { nextRun: new Date(+now + cadenceMs) },
         });
         if (!claim.count) return false;
         const r = { ...key, tx };
-        if (await permitted(r)) await deliver(r, now);
-        else {
+        if (await permitted(r)) {
+          const alert = await deliver(r, now);
+          if (alert?.status === "REVIEW") {
+            const schedule = await tx.ghostDigestSchedule.findUniqueOrThrow({
+              where: { teamId_dataroomId_ownerId: key },
+            });
+            if (schedule.emailConsent) return alert.id;
+          }
+        } else {
           await tx.ghostDigestSchedule.updateMany({
             where: key,
-            data: { active: false, version: { increment: 1 } },
+            data: {
+              active: false,
+              emailConsent: null,
+              version: { increment: 1 },
+            },
           });
           await tx.ghostBuyerAlert.deleteMany({
             where: {
@@ -222,6 +338,23 @@ export async function runDueDigests(now = new Date()) {
         }
         return true;
       });
+      if (typeof claimed === "string") {
+        try {
+          await sendReview(key, claimed, version);
+        } catch {
+          await prisma.ghostDigestSchedule.updateMany({
+            where: {
+              ...key,
+              active: true,
+              version,
+              nextRun: new Date(+now + cadenceMs),
+            },
+            data: { nextRun: new Date(+now + 60000) },
+          });
+          failed++;
+          continue;
+        }
+      }
       if (claimed) done++;
     } catch {
       // The failed claim rolled back. Keep processing other teams and report
@@ -282,15 +415,21 @@ export async function read(
           };
       }
     }
-    schedules.push({ roomId: dataroomId, nextRun, version, digest });
+    schedules.push({
+      roomId: dataroomId,
+      nextRun,
+      version,
+      digest,
+      emailEnabled: !!s.emailConsent,
+    });
   }
-  return { rooms, schedules };
+  return { rooms, schedules, mailAvailable: !!mailSettings() };
 }
 export async function write(
   { tx, teamId, userId: ownerId, method }: Mutation,
   raw: Input,
 ) {
-  const cmd = method === "POST" ? room.parse(raw) : schedule.parse(raw);
+  const cmd = method === "POST" ? subscribe.parse(raw) : schedule.parse(raw);
   const key = { teamId, dataroomId: cmd.roomId, ownerId };
   const r = { ...key, tx };
   if (!(await permitted(r))) throw new OperationError(404, "ROOM_UNAVAILABLE");
@@ -303,9 +442,18 @@ export async function write(
       : !old?.active || !("version" in cmd) || cmd.version !== old.version
   )
     throw new OperationError(409, "SCHEDULE_CHANGED");
+  let emailConsent =
+    active && method !== "POST" ? (old?.emailConsent ?? null) : null;
+  if ("email" in cmd && cmd.email) {
+    if (!mailSettings()) throw new OperationError(409, "MAIL_DISABLED");
+    const address = await recipient(r);
+    if (!address) throw new OperationError(409, "VERIFIED_EMAIL_REQUIRED");
+    emailConsent = address.consent;
+  }
   const now = new Date();
   const data = {
     active,
+    emailConsent,
     version: (old?.version ?? 0) + 1,
     nextRun: new Date(+now + cadenceMs),
   };
