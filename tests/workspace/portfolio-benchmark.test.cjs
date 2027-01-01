@@ -171,3 +171,42 @@ test("MIME-only decks are eligible, but replacing their PDF or moving rooms inva
   assert.equal((await read()).stale, true);
   assert.deepEqual((await request(api, req(), 200)).benchmarks, []);
 });
+
+test("refresh cannot transfer consent to another document on the same attachment", async (t) => {
+  const f = await fixture(t);
+  const { db, req, teamId } = f;
+  const original = await seed(f);
+  const replacement = await seed(f);
+  for (let i = 0; i < 3; i++) await original.reader();
+  const { target } = await request(
+    api,
+    req({
+      attachmentId: original.file.id,
+      sector: "Technology",
+      fundingStage: "SEED",
+      closed: false,
+    }),
+    201,
+  );
+  await db.dataroomDocument.update({
+    where: { id: original.file.id },
+    data: { documentId: replacement.doc.id },
+  });
+  const command = (method) =>
+    req({ id: target, version: 1 }, undefined, f.token, method);
+  await request(alias, command("PATCH"), 404);
+  const [value] = (await request(api, req(), 200)).contributions;
+  assert.equal(value.name, "Unavailable source");
+  assert.equal(value.stale, true);
+  const saved = await db.portfolioContribution.findUniqueOrThrow({
+    where: { id: target },
+  });
+  assert.equal(saved.documentId, original.doc.id);
+  assert.equal(saved.version, 1);
+  assert.equal(
+    await db.portfolioBenchmarkUsageEvent.count({ where: { teamId } }),
+    1,
+  );
+  await request(api, command("DELETE"), 200);
+  assert.equal(await db.portfolioContribution.count({ where: { teamId } }), 0);
+});

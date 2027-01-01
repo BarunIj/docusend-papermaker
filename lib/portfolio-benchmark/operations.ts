@@ -277,7 +277,10 @@ export async function write(ctx: Mutation, raw: Input) {
   }
   const cmd = old ?? choice.parse(raw);
   const file = files.find((f) => f.id === cmd.attachmentId);
-  if (!file || (old && file.roomId !== old.roomId))
+  if (
+    !file ||
+    (old && (file.roomId !== old.roomId || file.documentId !== old.documentId))
+  )
     throw new OperationError(404, "ATTACHMENT_MISSING");
   if (
     !old &&
