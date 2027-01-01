@@ -1,0 +1,22 @@
+model CloudEventsOutbox {
+  id              String    @id @default(cuid())
+  teamId          String    @map("team_id")
+  idempotencyKey  String    @map("idempotency_key")
+  eventType       String    @map("event_type")
+  source          String
+  subject         String
+  attemptCount    Int       @default(0) @map("attempt_count")
+  maxAttempts     Int       @default(3) @map("max_attempts")
+  status          String    @default("PENDING")
+  version         Int       @default(1)
+  auditChecksum   String    @map("audit_checksum")
+  payloadJson     Json      @map("payload_json")
+  createdByUserId String    @map("created_by_user_id")
+  deliveredAt     DateTime? @map("delivered_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f13_team_idempotency")
+  @@index([teamId, status])
+  @@map("docusend_papermaker_cloudevents_outbox_f13")
+}
