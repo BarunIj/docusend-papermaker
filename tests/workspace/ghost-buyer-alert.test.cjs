@@ -1,0 +1,152 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { fixture, request, exercise } = require("./exercise.cjs");
+const api = require("../../app/api/v2/docusend_papermaker/ghost-buyer-alert/route");
+const alias = require("../../app/api/v2/docusend_papermaker/executive-diligence-digest-ghost-buyer-alert/route");
+
+const { runDueDigests } = require("../../lib/ghost-buyer-alert/operations");
+test("permitted visits, corroboration, opt-outs, corrected evidence and concurrent worker retries", async (t) => {
+  const f = await fixture(t),
+    { req, db, teamId, userId } = f,
+    roomId = (await f.room()).id;
+  const link = await db.link.create({
+    data: {
+      teamId,
+      dataroomId: roomId,
+      linkType: "DATAROOM_LINK",
+      allowDownload: true,
+    },
+  });
+  const time = Date.now() - 90000;
+  async function visit(email, invite = false, disabled = false) {
+    const viewer = await db.viewer.create({
+      data: {
+        teamId,
+        verified: true,
+        email,
+        notificationPreferences: disabled
+          ? { dataroom: { [roomId]: { enabled: false } } }
+          : {},
+      },
+    });
+    if (invite)
+      await db.viewerInvitation.create({
+        data: {
+          linkId: link.id,
+          viewerId: viewer.id,
+          invitedBy: userId,
+          sentAt: new Date(time - 1000),
+        },
+      });
+    return db.view.create({
+      data: {
+        teamId,
+        dataroomId: roomId,
+        linkId: link.id,
+        viewerId: viewer.id,
+        viewedAt: new Date(time),
+        verified: true,
+        viewType: "DATAROOM_VIEW",
+        downloadedAt: new Date(time + 1000),
+      },
+    });
+  }
+  await visit("owner@buyer.example", true);
+  await visit("observer@buyer.example");
+  await visit(f.email);
+  await visit("private@other.example", false, true);
+  const read = async () => (await request(api, req(), 200)).schedules;
+  const count = () => db.ghostBuyerAlert.count({ where: { teamId } });
+  const due = () =>
+    db.ghostDigestSchedule.updateMany({
+      where: { teamId },
+      data: { nextRun: new Date(1) },
+    });
+  await request(api, req({ roomId: "foreign" }), 404);
+  await exercise(t, f, api, alias, { roomId }, () =>
+    db.ghostDigestSchedule.count({ where: { teamId } }),
+  );
+  assert.equal((await read())[0].digest, null);
+  assert.equal(await count(), 0);
+  await visit("second@buyer.example");
+  const change = (version, m = "PATCH") =>
+    req({ roomId, version }, undefined, f.token, m);
+  await request(api, change(1), 200);
+  await request(api, change(1), 409);
+  assert.deepEqual((await read())[0].digest.review, false);
+  const external = await visit("third@another.example");
+  await due();
+  const then = new Date(Date.now() + 920000);
+  const done = await Promise.all([runDueDigests(then), runDueDigests(then)]);
+  assert.equal(
+    done.reduce((a, b) => a + b),
+    1,
+  );
+  await due();
+  await runDueDigests(then);
+  assert.equal(await count(), 2);
+  const digest = (await read())[0].digest;
+  assert.equal(digest.visitors, 4);
+  assert.equal(digest.review, true);
+  assert.doesNotMatch(JSON.stringify(digest), /@|email|viewerId/);
+  await db.view.update({
+    where: { id: external.id },
+    data: { isArchived: true },
+  });
+  assert.equal((await read())[0].digest, null);
+  await request(api, change(2, "DELETE"), 200);
+  assert.equal(await count(), 0);
+  assert.deepEqual(await read(), []);
+  await request(api, req({ roomId }), 201);
+  await due();
+  await db.userTeam.update({
+    where: { userId_teamId: { teamId, userId } },
+    data: { blockedAt: new Date() },
+  });
+  await runDueDigests();
+  assert.equal(
+    await db.ghostDigestSchedule.count({ where: { teamId, active: true } }),
+    0,
+  );
+});
+test("preserve input and authentication failures on original adapters", async (t) => {
+  const h = require("../../app/api/v2/docusend_papermaker/ghost-buyer-alert/handlers");
+  const f = await fixture(t);
+  process.env.DOCUSEND_SIGNING_SECRET = process.env.WORKSPACE_EVIDENCE_SECRET;
+  await request({ GET: h.handleGetGhostBuyerAlert }, f.req(), 200);
+  for (const handler of [
+    h.handlePostGhostBuyerAlert,
+    h.handlePatchGhostBuyerAlert,
+  ]) {
+    for (const body of ["{", "{}"]) {
+      const r = await handler(
+        new Request("http://localhost", { method: "POST", body }),
+      );
+      assert.equal(r.status, 400);
+    }
+  }
+  assert.equal((await h.handleDeleteGhostBuyerAlert(f.req())).status, 400);
+  assert.equal(
+    (await h.handleGetGhostBuyerAlert(new Request("http://localhost"))).status,
+    400,
+  );
+  assert.equal(
+    (await h.handleGetGhostBuyerAlert(f.req(undefined, undefined, "bad")))
+      .status,
+    401,
+  );
+});
+test("the original public contract also refuses invalid confidence values", () => {
+  const {
+    createGhostBuyerAlertSchema,
+  } = require("../../lib/ghost-buyer-alert");
+  assert.equal(
+    createGhostBuyerAlertSchema.safeParse({
+      teamId: "tenant",
+      dataroomId: "r",
+      idempotencyKey: "request-key",
+      asnConfidence: 1.25,
+    }).success,
+    false,
+  );
+});

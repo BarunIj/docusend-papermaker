@@ -1,24 +1,18 @@
-import {
-  handleDeleteGhostBuyerAlert,
-  handleGetGhostBuyerAlert,
-  handlePatchGhostBuyerAlert,
-  handlePostGhostBuyerAlert,
-} from "./handlers";
+import { read, write } from "@/lib/ghost-buyer-alert/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleGetGhostBuyerAlert(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handlePostGhostBuyerAlert(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handlePatchGhostBuyerAlert(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDeleteGhostBuyerAlert(request);
-}
+const operation = workspaceEndpoint({
+  feature: "ghost-buyer-alert",
+  contract: 1,
+  readers: ["ADMIN"],
+  writers: ["ADMIN"],
+  read,
+  write,
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};

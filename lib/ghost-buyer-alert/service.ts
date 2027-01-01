@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import { signGhostBuyerChecksum } from "./crypto";
 import type { GhostBuyerAlertRepository } from "./repository";
 import type {

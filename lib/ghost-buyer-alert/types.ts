@@ -1,5 +1,9 @@
 export type GhostBuyerAlertStatus =
-  "OPEN" | "VPN_SUPPRESSED" | "ACKNOWLEDGED" | "DISMISSED" | "DEGRADED";
+  | "OPEN"
+  | "VPN_SUPPRESSED"
+  | "ACKNOWLEDGED"
+  | "DISMISSED"
+  | "DEGRADED";
 
 export interface GhostBuyerAlertRecord {
   id: string;

@@ -1,6 +1,7 @@
 model GhostBuyerAlert {
   id              String   @id @default(cuid())
   teamId          String   @map("team_id")
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   idempotencyKey  String   @map("idempotency_key")
   dataroomId      String   @map("dataroom_id")
   asnConfidence   Float    @map("asn_confidence")
@@ -16,4 +17,15 @@ model GhostBuyerAlert {
   @@unique([teamId, idempotencyKey], map: "uq_f45_team_idempotency")
   @@index([teamId, dataroomId])
   @@map("docusend_papermaker_ghost_buyer_alerts_f45")
+}
+model GhostDigestSchedule {
+ teamId String
+ dataroomId String
+ ownerId String
+ nextRun DateTime
+ active Boolean @default(true)
+ version Int @default(1)
+ team Team @relation(fields:[teamId],references:[id],onDelete:Cascade)
+ @@id([teamId,dataroomId,ownerId])
+ @@index([active,nextRun])
 }
