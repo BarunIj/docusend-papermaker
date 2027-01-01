@@ -1,0 +1,42 @@
+model DealSignalSubscription {
+  id                  String   @id @default(cuid())
+  teamId              String
+  targetUrl           String
+  workflowBusTarget   String   @default("R03_N8N")
+  status              String   @default("ACTIVE")
+  minDwellSeconds     Int      @default(120)
+  maxRetries          Int      @default(5)
+  retryCount          Int      @default(0)
+  deadLetterCount     Int      @default(0)
+  lastSignatureHex    String
+  deadLetterQueueJson Json     @default("[]")
+  signalFilterJson    Json     @default("{}")
+  idempotencyKey      String?
+  version             Int      @default(1)
+  deletedAt           DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  usageEvents DealSignalUsageEvent[]
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, status])
+}
+
+model DealSignalUsageEvent {
+  id             String   @id @default(cuid())
+  teamId         String
+  subscriptionId String?
+  actorId        String
+  eventType      String
+  units          Int      @default(1)
+  idempotencyKey String
+  eventHash      String
+  metadataJson   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  subscription DealSignalSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, idempotencyKey])
+  @@index([teamId, createdAt])
+}
