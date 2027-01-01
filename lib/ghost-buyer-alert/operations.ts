@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import {
   extractEmailDomain,
   isEmailMatched,
-  isGenericDomain,
+  isGenericEmail,
 } from "@/lib/utils/email-domain";
 import {
   type Input,
@@ -98,6 +98,27 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
     take: 2001,
   });
   if (visits.length > 2000) throw new OperationError(409, "WINDOW_LIMIT");
+  // Single-file and bulk downloads are recorded on child document visits.
+  // Bind them to this exact viewer, link and room. Aggregate in PostgreSQL so
+  // a large bulk download can only contribute one timestamp per room visit.
+  const children = await tx.$queryRaw<{ id: string; at: Date }[]>`
+    SELECT parent.id, MIN(child."downloadedAt") AS "at"
+    FROM "View" parent
+    JOIN "View" child ON child."dataroomViewId" = parent.id
+      AND child."teamId" = parent."teamId"
+      AND child."dataroomId" = parent."dataroomId"
+      AND child."linkId" = parent."linkId"
+      AND child."viewerId" = parent."viewerId"
+    JOIN "Document" doc ON doc.id = child."documentId" AND doc."teamId" = parent."teamId"
+    JOIN "DataroomDocument" attachment ON attachment."documentId" = doc.id
+      AND attachment."dataroomId" = parent."dataroomId"
+    WHERE parent.id = ANY(${visits.map((v) => v.id)}::text[])
+      AND parent."teamId" = ${teamId} AND parent."dataroomId" = ${dataroomId}
+      AND parent."viewType" = 'DATAROOM_VIEW' AND parent.verified AND NOT parent."isArchived"
+      AND child."viewType" = 'DOCUMENT_VIEW' AND child.verified AND NOT child."isArchived"
+      AND child."downloadedAt" BETWEEN parent."viewedAt" AND ${until}
+    GROUP BY parent.id`;
+  const firstDownload = new Map(children.map((child) => [child.id, child.at]));
   const users = await tx.userTeam.findMany({
     where: { teamId },
     select: { user: { select: { email: true } } },
@@ -152,12 +173,13 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
       invited.add(v.linkId);
       continue;
     }
+    const downloadedAt = firstDownload.get(v.id) ?? v.downloadedAt;
     if (
-      !isGenericDomain(d) &&
+      !isGenericEmail(email) &&
       link.allowDownload &&
-      v.downloadedAt &&
-      v.downloadedAt >= v.viewedAt &&
-      v.downloadedAt <= until
+      downloadedAt &&
+      downloadedAt >= v.viewedAt &&
+      downloadedAt <= until
     ) {
       const signal = byView.get(v.id);
       if (
@@ -169,7 +191,7 @@ async function summary({ tx, teamId, dataroomId }: Recipient, until: Date) {
       )
         continue;
       const group = downloads.get(v.linkId) ?? [];
-      group.push({ domain: d, at: +v.downloadedAt, signal });
+      group.push({ domain: d, at: +downloadedAt, signal });
       downloads.set(v.linkId, group);
     }
   }

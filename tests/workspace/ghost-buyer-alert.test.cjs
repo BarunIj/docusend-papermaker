@@ -447,3 +447,128 @@ test("authenticated network evidence suppresses VPNs, shared clients and stale o
   await runDueDigests(new Date(Date.now() + 86400000));
   assert.equal(await db.ghostNetworkEvidence.count({ where: { teamId } }), 0);
 });
+
+test("consumer mailboxes count as readers but cannot establish an organization pair", async (t) => {
+  const f = await fixture(t);
+  const roomId = (await f.room()).id;
+  const visit = await recordVisits(f, roomId);
+  await visit("invited@fund.example", true);
+  await visit("guest@Gmail.com");
+  await visit("guest@outlook.com");
+  await visit("guest@alpha.example");
+  await request(api, f.req({ roomId }), 201);
+  const digest = (await request(alias, f.req(), 200)).schedules[0].digest;
+  assert.equal(digest.visitors, 4);
+  assert.equal(digest.review, false);
+  assert.equal(
+    await f.db.ghostBuyerAlert.count({
+      where: { teamId: f.teamId, status: "REVIEW" },
+    }),
+    0,
+  );
+});
+
+test("single and bulk document downloads must match the verified room visit and current attachment", async (t) => {
+  const f = await fixture(t);
+  const { db, teamId, req } = f;
+  const room = await f.room();
+  const { attach, pdf } = require("./source-fixture.cjs");
+  const file = await attach(f, room, "Terms.pdf", [await pdf(["Terms"])]);
+  const roomId = room.id;
+  const visit = await recordVisits(f, roomId);
+  const invited = await visit("invited@fund.example", true);
+  const first = await visit("reader@alpha.example");
+  const second = await visit("reader@beta.example");
+  // The actual download handlers write DOCUMENT_VIEW rows, leaving the room visit untouched.
+  await db.view.updateMany({ where: { teamId }, data: { downloadedAt: null } });
+  const download = (parent, fields) =>
+    db.view.create({
+      data: {
+        teamId,
+        dataroomId: roomId,
+        linkId: parent.linkId,
+        dataroomViewId: parent.id,
+        viewerId: parent.viewerId,
+        viewType: "DOCUMENT_VIEW",
+        documentId: file.documentId,
+        verified: true,
+        downloadType: "SINGLE",
+        downloadedAt: new Date(Date.now() - 5000),
+        ...fields,
+      },
+    });
+  await download(first);
+  await download(second, { viewerId: invited.viewerId });
+  await download(second, { verified: false });
+  await download(second, { isArchived: true });
+  await download(second, { downloadedAt: new Date(+second.viewedAt - 1) });
+  const another = await db.link.create({
+    data: {
+      teamId,
+      dataroomId: roomId,
+      linkType: "DATAROOM_LINK",
+      allowDownload: true,
+    },
+  });
+  await download(second, { linkId: another.id });
+  await request(api, req({ roomId }), 201);
+  const digest = async () =>
+    (await request(alias, req(), 200)).schedules[0].digest;
+  assert.equal((await digest()).review, false);
+  const bulk = await download(second, { downloadType: "BULK" });
+  await db.ghostDigestSchedule.updateMany({
+    where: { teamId },
+    data: { nextRun: new Date(1) },
+  });
+  await runDueDigests();
+  assert.equal((await digest()).review, true);
+  assert.equal((await digest()).visits, 3);
+  await db.view.update({ where: { id: bulk.id }, data: { isArchived: true } });
+  assert.equal(await digest(), null);
+  await db.view.update({ where: { id: bulk.id }, data: { isArchived: false } });
+  assert.equal((await digest()).review, true);
+  await db.dataroomDocument.delete({ where: { id: file.id } });
+  assert.equal(await digest(), null);
+});
+
+test("network capture skips expired and denied links before writing any tags", async (t) => {
+  const f = await fixture(t);
+  const { db, teamId } = f;
+  const dataroomId = (await f.room()).id;
+  const visit = await recordVisits(f, dataroomId);
+  const { id: viewId, linkId } = await visit("reader@alpha.example");
+  const {
+    captureNetworkEvidence,
+  } = require("../../lib/ghost-buyer-alert/network");
+  for (const key of ["GHOST_ALERT_NETWORK_TEAMS", "GHOST_ALERT_ASN_RANGES"]) {
+    const old = process.env[key];
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+  }
+  process.env.GHOST_ALERT_NETWORK_TEAMS = teamId;
+  process.env.GHOST_ALERT_ASN_RANGES = JSON.stringify([
+    { cidr: "192.0.2.0/24", asn: 64501, confidence: 0.91, vpn: false },
+  ]);
+  const capture = async (data) => {
+    await db.link.update({ where: { id: linkId }, data });
+    await captureNetworkEvidence(
+      { teamId, dataroomId, linkId, viewId },
+      "192.0.2.7",
+      "Test client",
+      new Headers(),
+    );
+    return db.ghostNetworkEvidence.count({ where: { teamId } });
+  };
+  assert.equal(await capture({ expiresAt: new Date(1) }), 0);
+  assert.equal(
+    await capture({ expiresAt: null, denyList: ["@alpha.example"] }),
+    0,
+  );
+  assert.equal(
+    await capture({ denyList: [], allowList: ["@beta.example"] }),
+    0,
+  );
+  assert.equal(await capture({ allowList: ["@alpha.example"] }), 1);
+});

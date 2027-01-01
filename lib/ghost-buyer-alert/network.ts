@@ -2,6 +2,7 @@ import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
 import prisma from "@/lib/prisma";
+import { isEmailMatched } from "@/lib/utils/email-domain";
 import { sealed } from "@/lib/workspace-operations/proof";
 
 const ranges = z
@@ -91,6 +92,8 @@ export async function captureNetworkEvidence(
         link: {
           teamId: scope.teamId,
           dataroomId: scope.dataroomId,
+          linkType: "DATAROOM_LINK",
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
           audienceType: "GENERAL",
           groupId: null,
           permissionGroupId: null,
@@ -100,13 +103,22 @@ export async function captureNetworkEvidence(
       },
       select: {
         viewedAt: true,
-        viewer: { select: { notificationPreferences: true } },
+        viewer: { select: { email: true, notificationPreferences: true } },
+        link: { select: { allowList: true, denyList: true } },
       },
     });
     const preferences = view?.viewer?.notificationPreferences as {
       dataroom?: Record<string, { enabled?: boolean }>;
     } | null;
-    if (!view || preferences?.dataroom?.[scope.dataroomId]?.enabled === false)
+    const email = view?.viewer?.email;
+    if (
+      !view ||
+      !email ||
+      preferences?.dataroom?.[scope.dataroomId]?.enabled === false ||
+      view.link.denyList.some((entry) => isEmailMatched(email, entry)) ||
+      (view.link.allowList.length &&
+        !view.link.allowList.some((entry) => isEmailMatched(email, entry)))
+    )
       return;
     const expiresAt = new Date(+view.viewedAt + 86400000);
     if (+expiresAt <= Date.now()) return;
