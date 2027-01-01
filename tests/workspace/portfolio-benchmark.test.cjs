@@ -76,6 +76,8 @@ test("a single opt-in per current room, 19 to 20 threshold, outliers and immedia
     request(alias, req(undefined, undefined, f.token, "GET", "", headers), 200);
   await privateRead({ dnt: "1" });
   await privateRead({ "sec-gpc": "1" });
+  await privateRead({ "sec-gpc": "0, 1" });
+  await privateRead({ dnt: "1, 0" });
   process.env.PORTFOLIO_TELEMETRY_TEAMS = "other-team";
   await read();
   assert.equal(events.length, 0);
@@ -278,4 +280,58 @@ test("refresh cannot transfer consent to another document on the same attachment
   );
   await request(api, command("DELETE"), 200);
   assert.equal(await db.portfolioContribution.count({ where: { teamId } }), 0);
+});
+
+test("the closed-deal baseline loses eligibility independently when consent is withdrawn", async (t) => {
+  const f = await fixture(t);
+  const { db, req, teamId } = f;
+  await db.team.update({
+    where: { id: teamId },
+    data: { limits: { users: 9, datarooms: 21 } },
+  });
+  const read = async () => (await request(alias, req(), 200)).benchmarks;
+  let latest;
+  for (let i = 0; i < 21; i++) {
+    const { file, reader } = await seed(f);
+    await reader();
+    await reader();
+    await reader();
+    latest = await request(
+      api,
+      req({
+        attachmentId: file.id,
+        sector: "Technology",
+        fundingStage: "SEED",
+        closed: i > 0,
+      }),
+      201,
+    );
+    if (i === 19) {
+      const [b] = await read();
+      assert.equal(b.sampleSizeK, 20);
+      assert.equal(b.closedBaseline, null);
+    }
+  }
+  const [before] = await read();
+  assert.equal(before.sampleSizeK, 21);
+  assert.deepEqual(before.closedBaseline, {
+    sampleSizeK: 20,
+    medianSlideCount: 3,
+    medianDwellSeconds: 5,
+    p75DwellSeconds: 5,
+    closeRatePct: 100,
+  });
+  await request(
+    alias,
+    req({ id: latest.target, version: 1 }, undefined, f.token, "DELETE"),
+    200,
+  );
+  const [after] = await read();
+  assert.equal(after.sampleSizeK, 20);
+  assert.equal(after.closedBaseline, null);
+  const stored = await db.portfolioBenchmarkCohort.findFirstOrThrow({
+    where: { teamId },
+  });
+  assert.equal(stored.status, "PUBLISHED");
+  assert.equal(stored.benchmarkMetricsJson.closed, null);
 });

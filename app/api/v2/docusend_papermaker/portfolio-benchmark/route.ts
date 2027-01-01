@@ -22,13 +22,19 @@ export async function GET(request: Request) {
   const teams = process.env.PORTFOLIO_TELEMETRY_TEAMS?.split(",").map((id) =>
     id.trim(),
   );
+  // Intermediaries can combine duplicate preference headers. Any opt-out wins.
+  const optedOut = (name: string) =>
+    request.headers
+      .get(name)
+      ?.split(",")
+      .some((value) => value.trim() === "1");
   if (
     !key ||
     !secret ||
     secret.length < 32 ||
     !teams?.length ||
-    request.headers.get("dnt") === "1" ||
-    request.headers.get("sec-gpc") === "1"
+    optedOut("dnt") ||
+    optedOut("sec-gpc")
   )
     return operation(request);
 
