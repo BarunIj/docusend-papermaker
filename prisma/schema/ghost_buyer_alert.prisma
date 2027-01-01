@@ -1,0 +1,19 @@
+model GhostBuyerAlert {
+  id              String   @id @default(cuid())
+  teamId          String   @map("team_id")
+  idempotencyKey  String   @map("idempotency_key")
+  dataroomId      String   @map("dataroom_id")
+  asnConfidence   Float    @map("asn_confidence")
+  alertLatencyMin Int      @default(4) @map("alert_latency_min")
+  status          String   @default("OPEN")
+  version         Int      @default(1)
+  auditChecksum   String   @map("audit_checksum")
+  payloadJson     Json     @map("payload_json")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f45_team_idempotency")
+  @@index([teamId, dataroomId])
+  @@map("docusend_papermaker_ghost_buyer_alerts_f45")
+}
