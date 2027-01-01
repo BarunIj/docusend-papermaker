@@ -12,20 +12,23 @@ const run = workspaceEndpoint({
 async function operation(request: Request) {
   const response = await run(request);
   if (
-    response.status !== 503 ||
+    (response.status !== 503 && response.status !== 409) ||
     request.method !== "GET" ||
     !new URL(request.url).searchParams.has("flagKey")
   )
     return response;
-  const { error } = await response.json();
+  const { error } = await response.clone().json();
+  // A corrupt rule must not grant treatment or be retried as an outage.
+  if (response.status === 409 && error.code !== "INVALID_RULE_SIGNATURE")
+    return response;
   const headers = new Headers(response.headers);
-  headers.set("retry-after", "15");
+  if (response.status === 503) headers.set("retry-after", "15");
   return Response.json(
     {
       error: { ...error, degraded_fallback_used: true },
       fallback: { treatment: false },
     },
-    { status: 503, headers },
+    { status: response.status, headers },
   );
 }
 export {

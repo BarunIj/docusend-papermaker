@@ -117,7 +117,21 @@ test("Murmur3 reference buckets and local signed evaluation", async (t) => {
     where: { teamId: f.teamId },
     data: { rolloutPct: 12 },
   });
-  await call(f.req(), 409);
+  assert.equal((await call(f.req(), 409)).fallback, undefined);
+  const invalid = await alias.GET(
+    f.req(undefined, undefined, token, "GET", "&flagKey=beta"),
+  );
+  assert.equal(invalid.status, 409);
+  assert.equal(invalid.headers.get("retry-after"), null);
+  const denied = await invalid.json();
+  assert.equal(denied.error.code, "INVALID_RULE_SIGNATURE");
+  assert.equal(denied.error.retryable, false);
+  assert.equal(denied.error.degraded_fallback_used, true);
+  assert.deepEqual(denied.fallback, { treatment: false });
+  assert.equal(
+    await f.db.experimentAssignment.count({ where: { teamId: f.teamId } }),
+    4,
+  );
   delete process.env.FEATURE_FLAGS_SIGNING_SECRET;
   await call(f.req(), 503);
 });

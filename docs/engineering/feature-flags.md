@@ -9,3 +9,5 @@ An active member may GET /api/v2/docusend_papermaker/r16-feature-flags-controlle
 Test 0%, 100%, collision, pause, stale version, key reuse, missing secret and database tampering. The latency measurement covers local evaluation only. Pause active rollouts before reverting the client. Preserve the signing secret and historical rows. Restore the prior key on a failed rotation. Review signed rule migration before rotating keys.
 
 Both entry points accept schemaVersion 1 and reject unsupported versions. For a single-flag GET that returns HTTP 503, use `fallback.treatment` (always false) for that decision. Honor Retry-After before retrying. Keep the error and its correlation ID for diagnostics. Never replace a signed rule with this transient response. Failed writes and list requests do not return a treatment.
+
+An invalid rule signature on a single-flag read also supplies the control treatment, with HTTP 409 and no automatic retry. Keep the integrity error visible to operators and restore the correct signing key or signed record before retrying. This response never grants a treatment.
