@@ -1,15 +1,18 @@
-import { CloudEventsOutboxPanel } from "@/components/cloudevents-outbox/CloudEventsOutboxPanel";
+import Panel from "@/components/cloudevents-outbox/CloudEventsOutboxPanel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature13Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F13</p>
-        <h1 className="text-2xl font-semibold tracking-tight">R03 CloudEvents & Durable Workflow Bridge</h1>
-      </header>
-      <CloudEventsOutboxPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Workflow deliveries"
+      path="/docusend/r35-f13-cloudevents-outbox"
+    >
+      {({ teamId, userId }) => <Panel teamId={teamId} userId={userId} />}
+    </WorkspacePage>
   );
 }

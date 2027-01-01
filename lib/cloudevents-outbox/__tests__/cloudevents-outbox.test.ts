@@ -1,27 +1,29 @@
-import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
 import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
 import {
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
+
 import {
-  CLOUDEVENTS_OUTBOX_EVENT_TYPE,
-  CloudEventsOutboxService,
-  InMemoryCloudEventsOutboxRepository,
-  PrismaCloudEventsOutboxRepository,
-  computeExponentialJitterBackoff,
-  verifyOutboxAuditChecksum,
-  type PrismaClientWithCloudEventsOutbox,
-  type PrismaCloudEventsOutboxRow,
-} from "../index";
-import {
+  type CloudEventsOutboxHandlerDeps,
   handleDeleteCloudEventsOutbox,
   handleGetCloudEventsOutbox,
   handlePatchCloudEventsOutbox,
   handlePostCloudEventsOutbox,
-  type CloudEventsOutboxHandlerDeps,
 } from "../../../app/api/v2/docusend_papermaker/cloudevents-outbox/handlers";
+import {
+  CLOUDEVENTS_OUTBOX_EVENT_TYPE,
+  CloudEventsOutboxService,
+  InMemoryCloudEventsOutboxRepository,
+  type PrismaClientWithCloudEventsOutbox,
+  PrismaCloudEventsOutboxRepository,
+  type PrismaCloudEventsOutboxRow,
+  computeExponentialJitterBackoff,
+  verifyOutboxAuditChecksum,
+} from "../index";
 
 const TEST_SECRET = "r35-f13-cloudevents-test-signing-secret-2026";
 const TEAM_ID = "team_r35_f13";
