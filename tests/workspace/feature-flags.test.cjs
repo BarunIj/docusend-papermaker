@@ -121,3 +121,43 @@ test("Murmur3 reference buckets and local signed evaluation", async (t) => {
   delete process.env.FEATURE_FLAGS_SIGNING_SECRET;
   await call(f.req(), 503);
 });
+
+test("SDK uses version 1 and returns control during a service cooldown without changing rules", async (t) => {
+  const f = await fixture(t);
+  const { db, teamId } = f;
+  process.env.FEATURE_FLAGS_SIGNING_SECRET = randomUUID();
+  t.after(() => {
+    delete process.env.FEATURE_FLAGS_SIGNING_SECRET;
+  });
+  const read = (version = 1) =>
+    f.req(
+      undefined,
+      undefined,
+      f.token,
+      "GET",
+      "&flagKey=beta&schemaVersion=" + version,
+    );
+  const bad = await call(read(2), 400, alias);
+  assert.equal(bad.error.code, "SCHEMA_VERSION");
+  await call(f.req({ ...value, schemaVersion: 1, rolloutPct: 100 }), 201);
+  assert.equal((await call(read(), 200)).treatment, true);
+  const where = { teamId, feature: "feature-flags" };
+  await db.workspaceWindow.updateMany({
+    where,
+    data: { resumeAt: new Date(Date.now() + 60000) },
+  });
+  const result = await call(read(), 503, alias);
+  assert.equal(result.error.code, "SERVICE_COOLDOWN");
+  assert.equal(result.error.degraded_fallback_used, true);
+  assert.deepEqual(result.fallback, { treatment: false });
+  assert.equal(
+    (await call(f.req({ ...value, flagKey: "other" }), 503)).fallback,
+    undefined,
+  );
+  assert.equal(await db.workspaceReceipt.count({ where }), 1);
+  await db.workspaceWindow.updateMany({
+    where,
+    data: { resumeAt: new Date(1) },
+  });
+  assert.equal((await call(read(), 200, alias)).treatment, true);
+});
