@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import { resolveSigningSecret } from "@/lib/api/v2/docusend-env";
+import { visibleRooms } from "@/lib/multi-tier-vdr/access";
 import {
   type Input,
   type Mutation,
@@ -100,11 +101,29 @@ function totals(output: CapTableScenarioOutput) {
     ].join("\r\n") + "\r\n"
   );
 }
-async function checkRoom({ tx, teamId }: Workspace, room: string) {
+async function checkRoom(
+  { tx, teamId, role }: Workspace,
+  room: string,
+  writing: boolean,
+) {
+  // Tier changes take a shared parent lock. Serialize a model action with
+  // policy changes, including first assignment when there is no policy yet.
   const records = await tx.$queryRaw<
     { id: string }[]
-  >`SELECT id FROM "Dataroom" WHERE "teamId"=${teamId} AND id=${room} AND NOT "isFrozen" FOR SHARE`;
-  if (!records.length) throw new OperationError(404, "ROOM_UNAVAILABLE");
+  >`SELECT id FROM "Dataroom" WHERE "teamId"=${teamId} AND id=${room} AND NOT "isFrozen" FOR UPDATE`;
+  if (
+    !records.length ||
+    !(await tx.dataroom.findFirst({
+      where: {
+        id: room,
+        teamId,
+        isFrozen: false,
+        ...visibleRooms(role, writing),
+      },
+      select: { id: true },
+    }))
+  )
+    throw new OperationError(404, "ROOM_UNAVAILABLE");
 }
 function eventFor(
   ctx: Workspace,
@@ -183,7 +202,11 @@ async function verified(ctx: Workspace, row: CapTableSandboxModel) {
     throw new OperationError(409, "EVENT_MISMATCH");
   return { id, version, values, pricePerShareUsd, output: fresh.output };
 }
-async function current(ctx: Workspace, ref: z.infer<typeof revision>) {
+async function current(
+  ctx: Workspace,
+  ref: z.infer<typeof revision>,
+  writing = false,
+) {
   const row = await ctx.tx.capTableSandboxModel.findFirst({
     where: {
       id: ref.id,
@@ -196,7 +219,7 @@ async function current(ctx: Workspace, ref: z.infer<typeof revision>) {
   if (!row) throw new OperationError(404, "PRIVATE_SCENARIO_NOT_FOUND");
   if (row.version !== ref.version)
     throw new OperationError(409, "STALE_SCENARIO");
-  await checkRoom(ctx, row.dataroomId);
+  await checkRoom(ctx, row.dataroomId, writing);
   return verified(ctx, row);
 }
 export async function read(ctx: Workspace, query: Input) {
@@ -213,7 +236,7 @@ export async function read(ctx: Workspace, query: Input) {
     return { csv: totals(row.output) };
   }
   const rooms = await ctx.tx.dataroom.findMany({
-    where: { teamId: ctx.teamId, isFrozen: false },
+    where: { teamId: ctx.teamId, isFrozen: false, ...visibleRooms(ctx.role) },
     select: { id: true, name: true },
     take: 100,
     orderBy: { id: "asc" },
@@ -239,7 +262,7 @@ export async function write(ctx: Mutation, input: Input) {
   const ref = create
     ? null
     : revision.parse({ id: input.id, version: input.version });
-  const old = ref ? await current(ctx, ref) : null;
+  const old = ref ? await current(ctx, ref, true) : null;
   let values: Scenario;
   if (archive && old) {
     revision.parse(input);
@@ -254,7 +277,7 @@ export async function write(ctx: Mutation, input: Input) {
       throw new OperationError(409, "ROOM_CHANGED");
   } else {
     values = assumptions.parse(input);
-    await checkRoom(ctx, values.dataroomId);
+    await checkRoom(ctx, values.dataroomId, true);
   }
   const target = old?.id ?? randomUUID(),
     version = (old?.version ?? 0) + 1;

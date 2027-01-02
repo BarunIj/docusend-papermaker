@@ -16,3 +16,7 @@ Workspace administrators can keep private financing scenarios in an unfrozen roo
 2. Set the same dedicated CAPTABLE_SANDBOX_SECRET on all replicas. Protect and back it up. Key replacement without migration prevents verification. Run both workspace suites and the original service suite on PostgreSQL 16. Reapply the migration ledger, check drift and compare the downloaded file after a reload.
 3. A model revision, signed event and request receipt commit together. Retry an interrupted save with the original Idempotency-Key and body. A stale version or conflicting key returns 409. Refresh before editing. An integrity failure requires checking the retained inputs and signed event against backup. Do not regenerate signatures from an untrusted record.
 4. Disable new writes before rollback and keep event, model, owner and receipt data. Roll back the application first. Restore from a verified backup into a separate database for reconciliation. Only reopen export after the expected totals and cross-team rejection tests pass.
+
+## Room tiers
+
+Apply the [room policy](multi-tier-vdr.md) before this feature. A frozen policy allows the owner to read existing models and export verified totals. Creating, editing and removing scenarios remain blocked until reopening. Archiving the room hides its models and denies direct export. Reopening restores access subject to the original ownership checks. Rehearse this transition with one saved scenario and verify that denied operations leave its revision and usage event count unchanged.

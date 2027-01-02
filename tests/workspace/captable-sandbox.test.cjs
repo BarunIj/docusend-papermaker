@@ -242,3 +242,38 @@ test("a missing signature and an event conflict roll back a new model and leave 
   await call(f.req(data, key), 201);
   assert.equal(await count(), 1);
 });
+
+test("tier freeze keeps a scenario readable and archive also denies its export", async (t) => {
+  const tiers = require("../../app/api/v2/docusend_papermaker/multi-tier-virtual-data-rooms-vdr/route");
+  process.env.VDR_AUDIT_HMAC_SECRET = randomUUID();
+  const f = await fixture(t),
+    room = await f.room();
+  const { target: roomId } = await call(
+    f.req({ dataroomId: room.id, tierLevel: "TIER_3" }),
+    201,
+    tiers,
+  );
+  const { target: id } = await call(f.req(sample(room.id)), 201);
+  const change = (expectedVersion, status) =>
+    call(
+      f.req({ roomId, expectedVersion, status }, undefined, f.token, "PATCH"),
+      200,
+      tiers,
+    );
+  await change(1, "FROZEN");
+  await call(download(f, id, 1), 200);
+  await call(f.req(sample(room.id)), 404);
+  await call(f.req({ id, version: 1 }, undefined, f.token, "DELETE"), 404);
+  await change(2, "ACTIVE");
+  await change(3, "ARCHIVED");
+  const hidden = await call(f.req(), 200);
+  assert.deepEqual(hidden.rooms, []);
+  assert.deepEqual(hidden.models, []);
+  await call(download(f, id, 1), 404, alias);
+  assert.equal(
+    await f.db.capTableSandboxUsageEvent.count({ where: { modelId: id } }),
+    1,
+  );
+  await change(4, "ACTIVE");
+  await call(download(f, id, 1), 200);
+});
