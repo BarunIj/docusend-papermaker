@@ -1,5 +1,10 @@
 const assert = require("node:assert/strict");
 const { journey } = require("./exercise.cjs");
+require("./pdf-runtime.cjs")(
+  "page-anchored-qa",
+  "inline-page-anchored-q-a-bidder-isolated-threads",
+);
+
 journey(
   "r35-f63-page-anchored-qa",
   "Page questions",
