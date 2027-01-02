@@ -126,6 +126,7 @@ model Team {
   // The affiliate track stays on User, where the commission is paid.
   referralTrack           ReferralTrack?
   referralTrackSelectedAt DateTime?
+  captablesandboxRecords CapTableSandboxModel[]
   referralProfile         Json?
   referralInvites         ReferralInvite[]
 
