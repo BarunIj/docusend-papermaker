@@ -1,4 +1,5 @@
 model DualCustodyRelease {
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
   id                  String   @id @default(cuid())
   teamId              String   @map("team_id")
   idempotencyKey      String   @map("idempotency_key")

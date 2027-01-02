@@ -1,17 +1,19 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
-import {
-  EnvConfigError,
-  TenantSlidingWindowCircuitBreaker,
-  TenantTokenBucketRateLimiter,
-} from "@/lib/api/v2/docusend-env";
 import {
   handleDelete,
   handleGet,
   handlePatch,
   handlePost,
 } from "@/app/api/v2/docusend_papermaker/dual-custody-release/handlers";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { AuthDependencies } from "@/lib/api/v2/docusend-auth";
+import {
+  EnvConfigError,
+  TenantSlidingWindowCircuitBreaker,
+  TenantTokenBucketRateLimiter,
+} from "@/lib/api/v2/docusend-env";
+
 import {
   computeDualCustodyAuditChecksum,
   verifyDualCustodyAuditChecksum,
@@ -149,8 +151,9 @@ function makeAuthDeps(overrides?: {
       return {
         teamId,
         userId,
-        subjectType: "USER",
-        mode: "READ_WRITE",
+        subjectType: "user",
+        mode: "live",
+        scopes: "apis.all",
         expires: null,
       };
     },
@@ -322,7 +325,7 @@ describe("R35-F59 Dual-Custody Two-Key Release Approval", () => {
     const service = new DualCustodyReleaseService({
       repository: repo,
       signingSecret: TEST_SECRET,
-      rateLimiter: new TenantTokenBucketRateLimiter(20, 0),
+      rateLimiter: new TenantTokenBucketRateLimiter(20, 0.001),
       circuitBreaker: new TenantSlidingWindowCircuitBreaker(5, 30_000, 15_000),
     });
 
@@ -375,7 +378,7 @@ describe("R35-F59 Dual-Custody Two-Key Release Approval", () => {
     const tightLimiterService = new DualCustodyReleaseService({
       repository: repo,
       signingSecret: TEST_SECRET,
-      rateLimiter: new TenantTokenBucketRateLimiter(1, 0),
+      rateLimiter: new TenantTokenBucketRateLimiter(1, 0.001),
     });
     await tightLimiterService.list({ teamId: "team_alpha" }, "team_alpha");
     await assert.rejects(

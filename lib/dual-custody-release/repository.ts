@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import type {
   DualCustodyApprovalEntry,
   DualCustodyReleaseRecord,
@@ -136,11 +138,11 @@ export class PrismaDualCustodyReleaseRepository implements DualCustodyReleaseRep
         idempotencyKey: params.idempotencyKey,
         folderId: params.folderId,
         requiredQuorum: params.requiredQuorum,
-        approvalsJson: params.approvalsJson,
+        approvalsJson: params.approvalsJson.map((entry) => ({ ...entry })),
         status: params.status,
         version: params.version,
         auditChecksum: params.auditChecksum,
-        payloadJson: params.payloadJson,
+        payloadJson: params.payloadJson as Prisma.InputJsonObject,
         createdByUserId: params.createdByUserId,
       },
     });
@@ -158,11 +160,11 @@ export class PrismaDualCustodyReleaseRepository implements DualCustodyReleaseRep
         version: params.expectedVersion,
       },
       data: {
-        approvalsJson: params.approvalsJson,
+        approvalsJson: params.approvalsJson.map((entry) => ({ ...entry })),
         status: params.status,
         version: params.version,
         auditChecksum: params.auditChecksum,
-        payloadJson: params.payloadJson,
+        payloadJson: params.payloadJson as Prisma.InputJsonObject,
       },
     });
     if (result.count === 0) {

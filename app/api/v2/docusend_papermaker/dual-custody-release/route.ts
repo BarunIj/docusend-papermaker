@@ -1,19 +1,17 @@
-import { handleDelete, handleGet, handlePatch, handlePost } from "./handlers";
+import { read, write } from "@/lib/dual-custody-release/operations";
+import { workspaceEndpoint } from "@/lib/workspace-operations/endpoint";
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: Request): Promise<Response> {
-  return handleGet(request);
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handlePost(request);
-}
-
-export async function PATCH(request: Request): Promise<Response> {
-  return handlePatch(request);
-}
-
-export async function DELETE(request: Request): Promise<Response> {
-  return handleDelete(request);
-}
+const operation = workspaceEndpoint({
+  feature: "dual-custody-release",
+  read,
+  write,
+  readers: ["ADMIN", "MANAGER"],
+  writers: ["ADMIN", "MANAGER"],
+});
+export {
+  operation as GET,
+  operation as POST,
+  operation as PATCH,
+  operation as DELETE,
+};
