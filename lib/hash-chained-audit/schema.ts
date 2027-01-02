@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { HASH_CHAINED_AUDIT_STATUSES } from "./types";
 
 export const hashChainedAuditStatusSchema = z.enum(HASH_CHAINED_AUDIT_STATUSES);

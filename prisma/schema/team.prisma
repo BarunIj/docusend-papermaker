@@ -62,6 +62,7 @@ model Team {
   ghostDigestSchedules GhostDigestSchedule[]
   ghostAlertMailReceipts GhostAlertMailReceipt[]
   ghostNetworkEvidence GhostNetworkEvidence[]
+  hashchainedauditRecords HashChainedAuditEntry[]
   workflows Workflow[]
   portfolioBenchmarkCohortRows PortfolioBenchmarkCohort[]
   portfolioBenchmarkUsageEventRows PortfolioBenchmarkUsageEvent[]

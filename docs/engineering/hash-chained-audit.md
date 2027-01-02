@@ -1,0 +1,9 @@
+# F58 · Audit history
+
+The admin console seals evidence from real room visits, including the stored agreement revision and completion time when present. Request bodies cannot assert who viewed or signed. The export contains pseudonymous IDs. It omits the viewer's name, email, signature image and document bytes. Restrict access to exported records.
+
+Back up records, check team ownership, apply migrations and configure AUDIT_CURRENT_KEY (initially V1) with a matching AUDIT_KEY_V1 secret. Use a dedicated random value. To rotate, install the next key on every worker before switching AUDIT_CURRENT_KEY. Retain previous keys in a secret store for verification. A missing key, entry mismatch or bad checkpoint fails closed.
+
+POST a viewId to the hash-chained-audit endpoint with an Idempotency-Key. Workspaces have independent sequences. The server checks every signed event from genesis and folds the previous and current hash into a two-leaf Merkle root. Sealed entries cannot be edited or deleted in place. Unnumbered legacy rows are excluded. Export JSON and keep the sequence.hash checkpoint under independent custody in retention-locked storage after each review. Verify the externally retained value in the UI or by GET with checkpoint. This detects deletion of a previously recorded suffix even if the shortened chain is internally consistent.
+
+This version bounds a ledger to 5,000 entries and a picker to 50 recent visits. Plan archival before reaching that limit. A workspace deletion cascades to its operational records. Complete retention and legal hold review before allowing tenant deletion. Rolling back the app leaves the sequence and protection trigger in place. The JSON export is technical evidence. External storage, notarization and PDF/A signing need separate deployment evidence.
