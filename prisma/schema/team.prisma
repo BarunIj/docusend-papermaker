@@ -44,6 +44,7 @@ model Team {
   webhooks          Webhook[]
   conversations     Conversation[]
   dataroomQuestions DataroomQuestion[]
+  pageAnchoredQaThreadRows PageAnchoredQaThread[]
   dataroomFaqItems  DataroomFaqItem[]
   uploadedDocuments DocumentUpload[]
   Tag               Tag[]
