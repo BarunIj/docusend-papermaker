@@ -1,16 +1,16 @@
 import {
+  type AuthDependencies,
   AuthGuardError,
   requireTeamAuth,
-  type AuthDependencies,
 } from "@/lib/api/v2/docusend-auth";
 import { EnvConfigError } from "@/lib/api/v2/docusend-env";
 import {
-  createQaThreadSchema,
-  deleteQaThreadSchema,
-  listQaThreadsQuerySchema,
   PageAnchoredQaError,
   PageAnchoredQaService,
   PrismaPageAnchoredQaRepository,
+  createQaThreadSchema,
+  deleteQaThreadSchema,
+  listQaThreadsQuerySchema,
   updateQaThreadSchema,
 } from "@/lib/page-anchored-qa";
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { QA_THREAD_STATUSES } from "./types";
 
 export const qaThreadStatusSchema = z.enum(QA_THREAD_STATUSES);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import type {
   AuthDependencies,
   AuthenticatedTeamContext,
@@ -9,21 +10,22 @@ import {
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
+
+import { createPageAnchoredQaHandlers } from "../../../app/api/v2/docusend_papermaker/page-anchored-qa/handlers";
 import {
-  getQaSigningSecret,
+  type CreateQaThreadRepoData,
+  type ListQaThreadsQuery,
   PAGE_ANCHORED_QA_EVENT_TYPE,
   PageAnchoredQaError,
+  type PageAnchoredQaRepository,
   PageAnchoredQaService,
+  type QaThreadRecord,
+  type UpdateQaThreadRepoData,
+  getQaSigningSecret,
   resolvePageAnchor,
   signQaThreadChecksum,
   verifyQaThreadChecksum,
-  type CreateQaThreadRepoData,
-  type ListQaThreadsQuery,
-  type PageAnchoredQaRepository,
-  type QaThreadRecord,
-  type UpdateQaThreadRepoData,
 } from "../index";
-import { createPageAnchoredQaHandlers } from "../../../app/api/v2/docusend_papermaker/page-anchored-qa/handlers";
 
 const TEST_SECRET = "test-signing-secret-f63-at-least-32-chars!!";
 

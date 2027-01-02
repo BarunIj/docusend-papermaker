@@ -19,7 +19,9 @@ export const QA_THREAD_STATUSES = [
 export type QaThreadStatus = (typeof QA_THREAD_STATUSES)[number];
 
 export type AnchorResolutionMode =
-  "COORDINATE" | "TEXT_QUOTE_FALLBACK" | "DEGRADED";
+  | "COORDINATE"
+  | "TEXT_QUOTE_FALLBACK"
+  | "DEGRADED";
 
 export interface AnchorCoordinates {
   x: number;
