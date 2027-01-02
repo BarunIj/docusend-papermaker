@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { resolveSigningSecret } from "@/lib/api/v2/docusend-env";
+import { clearance, visibleRooms } from "@/lib/multi-tier-vdr/access";
 import {
   type Input,
   type Mutation,
@@ -38,18 +39,18 @@ const details = z
   .strict();
 
 async function inspect(
-  { tx, teamId }: Workspace,
+  { tx, teamId, role }: Workspace,
   folderId: string,
   groupId: string,
 ) {
   // A new child or new document must never inherit this grant. Restrict the
   // initial release surface to an explicitly reviewed root and its direct files.
-  await tx.$queryRaw`SELECT f.id FROM "DataroomFolder" f JOIN "Dataroom" r ON r.id=f."dataroomId" JOIN "ViewerGroup" g ON g."dataroomId"=r.id WHERE f.id=${folderId} AND g.id=${groupId} AND g."teamId"=${teamId} AND r."teamId"=${teamId} FOR UPDATE OF f,g FOR SHARE OF r`;
+  await tx.$queryRaw`SELECT f.id FROM "DataroomFolder" f JOIN "Dataroom" r ON r.id=f."dataroomId" JOIN "ViewerGroup" g ON g."dataroomId"=r.id WHERE f.id=${folderId} AND g.id=${groupId} AND g."teamId"=${teamId} AND r."teamId"=${teamId} FOR UPDATE OF f,g,r`;
   const folder = await tx.dataroomFolder.findFirst({
     where: {
       id: folderId,
       parentId: null,
-      dataroom: { teamId, isFrozen: false },
+      dataroom: { teamId, isFrozen: false, ...visibleRooms(role, true) },
       childFolders: { none: {} },
     },
     select: { name: true, updatedAt: true, dataroomId: true },
@@ -102,12 +103,13 @@ async function inspect(
     documents: docs.map((d) => d.name),
   };
 }
-export async function read({ tx, teamId }: Workspace, query: Input) {
+export async function read({ tx, teamId, role }: Workspace, query: Input) {
   z.object({}).strict().parse(query);
+  const dataroom = { teamId, isFrozen: false, ...visibleRooms(role) };
   const folders = await tx.dataroomFolder.findMany({
     where: {
       parentId: null,
-      dataroom: { teamId, isFrozen: false },
+      dataroom,
       childFolders: { none: {} },
       documents: { some: {} },
     },
@@ -116,16 +118,24 @@ export async function read({ tx, teamId }: Workspace, query: Input) {
     take: 100,
   });
   const groups = await tx.viewerGroup.findMany({
-    where: { teamId, allowAll: false, dataroom: { teamId, isFrozen: false } },
+    where: { teamId, allowAll: false, dataroom },
     select: { id: true, name: true, dataroomId: true },
     take: 100,
     orderBy: { id: "asc" },
   });
-  const requests = await tx.dualCustodyRelease.findMany({
+  const recent = await tx.dualCustodyRelease.findMany({
     where: { teamId, payloadJson: { path: ["digest"], not: "" } },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
+  // History can refer to folders that no longer qualify for a new request.
+  // Resolve their current clearance before projecting names or approvers.
+  const readable = await tx.dataroomFolder.findMany({
+    where: { id: { in: recent.map((r) => r.folderId) }, dataroom },
+    select: { id: true },
+  });
+  const ids = new Set(readable.map((r) => r.id));
+  const requests = recent.filter((r) => ids.has(r.folderId));
   const active = await tx.viewerGroupAccessControls.groupBy({
     by: ["dualReleaseId"],
     where: { dualReleaseId: { in: requests.map((r) => r.id) }, canView: true },
@@ -204,6 +214,20 @@ export async function write(ctx: Mutation, input: Input) {
     },
   });
   if (!row) throw new OperationError(409, "STALE_REQUEST");
+  // Also guard rejection. Lock the parent before reading the policy so a
+  // change in clearance cannot race this decision or the final grant.
+  await tx.$queryRaw`SELECT r.id FROM "Dataroom" r JOIN "DataroomFolder" f ON f."dataroomId"=r.id WHERE r."teamId"=${teamId} AND f.id=${row.folderId} FOR UPDATE OF f,r`;
+  const allowed = await tx.dataroomFolder.findFirst({
+    where: {
+      id: row.folderId,
+      dataroom: { teamId, isFrozen: false, ...visibleRooms(ctx.role, true) },
+    },
+    select: {
+      dataroom: { select: { tierPolicy: { select: { tierLevel: true } } } },
+    },
+  });
+  if (!allowed) throw new OperationError(404, "UNAVAILABLE_FOLDER");
+  const level = allowed.dataroom.tierPolicy?.tierLevel;
   const prior = z.array(approvalEntrySchema).parse(row.approvalsJson);
   const payloadJson = details.parse(row.payloadJson);
   const checked: ChecksumPayload = {
@@ -240,9 +264,12 @@ export async function write(ctx: Mutation, input: Input) {
       ...approvalsJson.map((a) => a.approverUserId),
     ];
     const active = await tx.$queryRaw<
-      { id: string }[]
-    >`SELECT "userId" AS id FROM "UserTeam" WHERE "teamId"=${teamId} AND "userId"=ANY(${actors}::text[]) AND role IN ('ADMIN','MANAGER') AND status='ACTIVE' AND "blockedAt" IS NULL FOR SHARE`;
-    if (active.length !== actors.length)
+      { id: string; role: string }[]
+    >`SELECT "userId" AS id,role FROM "UserTeam" WHERE "teamId"=${teamId} AND "userId"=ANY(${actors}::text[]) AND role IN ('ADMIN','MANAGER') AND status='ACTIVE' AND "blockedAt" IS NULL FOR SHARE`;
+    if (
+      active.length !== actors.length ||
+      (level && active.some((a) => !clearance(a.role).includes(level)))
+    )
       throw new OperationError(403, "APPROVER_REVOKED");
     const snapshot = await inspect(ctx, row.folderId, payloadJson.groupId);
     if (snapshot.digest !== payloadJson.digest)

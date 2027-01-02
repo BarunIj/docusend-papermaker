@@ -317,3 +317,59 @@ test("a failed second grant rolls back the folder grant and leaves the same key 
   await call(vote(), 200);
   assert.ok((await grants()).some((r) => r.id === reject.id));
 });
+
+test("changes to room clearance apply to request lists, new votes and earlier approvers", async (t) => {
+  const tiers = require("../../app/api/v2/docusend_papermaker/multi-tier-virtual-data-rooms-vdr/route");
+  process.env.VDR_AUDIT_HMAC_SECRET = randomUUID();
+  const f = await fixture(t);
+  const { command, room, grants } = await seed(f);
+  const manager = await f.person("MANAGER"),
+    other = await f.person();
+  const { target: roomId } = await call(
+    f.req({ dataroomId: room.id, tierLevel: "TIER_2" }),
+    201,
+    tiers,
+  );
+  const { target: id } = await call(f.req(command), 201);
+  const vote = (actor, version, decision = "APPROVE") =>
+    f.req({ id, version, decision }, undefined, actor.token, "PATCH");
+  await call(vote(manager, 1), 200);
+  const list = () =>
+    call(f.req(undefined, undefined, manager.token), 200, alias);
+  assert.equal((await list()).requests.length, 1);
+  await call(
+    f.req(
+      { roomId, expectedVersion: 1, tierLevel: "TIER_3" },
+      undefined,
+      f.token,
+      "PATCH",
+    ),
+    200,
+    tiers,
+  );
+  const hidden = await list();
+  assert.deepEqual(hidden.folders, []);
+  assert.deepEqual(hidden.groups, []);
+  assert.deepEqual(hidden.requests, []);
+  await call(f.req(command, undefined, manager.token), 404);
+  await call(vote(manager, 2, "REJECT"), 404, alias);
+  await call(vote(other, 2), 403);
+  assert.deepEqual(await grants(), []);
+  assert.equal(
+    (await f.db.dualCustodyRelease.findUniqueOrThrow({ where: { id } }))
+      .version,
+    2,
+  );
+  await call(
+    f.req(
+      { roomId, expectedVersion: 2, tierLevel: "TIER_2" },
+      undefined,
+      f.token,
+      "PATCH",
+    ),
+    200,
+    tiers,
+  );
+  await call(vote(other, 2), 200);
+  assert.equal((await grants()).length, 2);
+});
