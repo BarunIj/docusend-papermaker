@@ -1,0 +1,19 @@
+model DualCustodyRelease {
+  id                  String   @id @default(cuid())
+  teamId              String   @map("team_id")
+  idempotencyKey      String   @map("idempotency_key")
+  folderId            String   @map("folder_id")
+  requiredQuorum      Int      @default(2) @map("required_quorum")
+  approvalsJson       Json     @map("approvals_json")
+  status              String   @default("PENDING")
+  version             Int      @default(1)
+  auditChecksum       String   @map("audit_checksum")
+  payloadJson         Json     @map("payload_json")
+  createdByUserId     String   @map("created_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([teamId, idempotencyKey], map: "uq_f59_team_idempotency")
+  @@index([teamId, folderId])
+  @@map("docusend_papermaker_dual_custody_release_f59")
+}
