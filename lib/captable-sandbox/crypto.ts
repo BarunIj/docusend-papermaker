@@ -1,9 +1,11 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+
 import {
   computeHmacSha256Hex,
   resolveSigningSecret,
   verifyHmacSha256Hex,
 } from "@/lib/api/v2/docusend-env";
+
 import type { CapTableScenarioOutput, GoldenCellParityResult } from "./types";
 
 export const CAPTABLE_SIGNING_SECRET_ENV_VARS = [

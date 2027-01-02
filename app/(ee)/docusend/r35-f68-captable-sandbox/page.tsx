@@ -1,15 +1,18 @@
-import { CapTableSandboxPanel } from "@/components/captable-sandbox/captable-sandbox-panel";
+import Panel from "@/components/captable-sandbox/captable-sandbox-panel";
+import {
+  WorkspacePage,
+  type WorkspaceParams,
+} from "@/components/workspace-operations/WorkspacePage";
 
 export const dynamic = "force-dynamic";
-
-export default function Feature68Page() {
+export default function Page(props: WorkspaceParams) {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">R35-F68</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Dynamic Cap-Table & Financial Model Sandbox</h1>
-      </header>
-      <CapTableSandboxPanel />
-    </main>
+    <WorkspacePage
+      {...props}
+      title="Ownership scenarios"
+      path="/docusend/r35-f68-captable-sandbox"
+    >
+      {({ teamId, userId }) => <Panel teamId={teamId} userId={userId} />}
+    </WorkspacePage>
   );
 }

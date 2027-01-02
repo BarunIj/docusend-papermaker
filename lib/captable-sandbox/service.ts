@@ -1,8 +1,11 @@
+import { Prisma } from "@prisma/client";
+
 import {
   EnvConfigError,
   TenantSlidingWindowCircuitBreaker,
   TenantTokenBucketRateLimiter,
 } from "@/lib/api/v2/docusend-env";
+
 import {
   computeGoldenCellParityHash,
   computeUsageEventHash,
@@ -12,22 +15,24 @@ import {
 } from "./crypto";
 import type { CapTableSandboxRepository } from "./repository";
 import {
-  CapTableSandboxError,
-  DEFAULT_SLIDER_BOUNDS,
   type ArrProjectionYear,
+  CapTableSandboxError,
   type CapTableSandboxModelRecord,
   type CapTableSandboxModelView,
   type CapTableSandboxUsageEventRecord,
   type CapTableScenarioInputs,
   type CapTableScenarioOutput,
   type CreateSandboxModelInput,
+  DEFAULT_SLIDER_BOUNDS,
   type SimulateScenarioInput,
   type SliderBounds,
   type UpdateSandboxModelInput,
 } from "./types";
 
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+// Round financial cells once, using decimal half-up, including exact ties.
+const Decimal = Prisma.Decimal;
+function round2(value: Prisma.Decimal): number {
+  return value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
 }
 
 function mergeBounds(overrides?: Partial<SliderBounds>): SliderBounds {
@@ -134,29 +139,29 @@ export function computeDeterministicScenario(
 ): CapTableScenarioOutput {
   validateScenarioInputsAgainstBounds(inputs, bounds);
 
-  const postMoneyValuationUsd = round2(
-    inputs.preMoneyValuationUsd + inputs.newInvestmentUsd,
-  );
-  const investorOwnershipPct = round2(
-    (inputs.newInvestmentUsd / postMoneyValuationUsd) * 100,
-  );
-  const optionPoolPct = round2(inputs.optionPoolPct);
+  const investment = new Decimal(inputs.newInvestmentUsd);
+  const total = investment.plus(inputs.preMoneyValuationUsd);
+  const postMoneyValuationUsd = round2(total);
+  const investorOwnershipPct = round2(investment.mul(100).div(total));
+  const optionPoolPct = round2(new Decimal(inputs.optionPoolPct));
+  // The pool is part of pre-money capitalization. Existing owners receive
+  // the displayed residual so the three percentages reconcile to 100.00.
   const optionPoolDilutionPct = round2(
-    optionPoolPct * (1 - investorOwnershipPct / 100),
+    new Decimal(optionPoolPct).mul(inputs.preMoneyValuationUsd).div(total),
   );
   const existingHoldersOwnershipPct = round2(
-    Math.max(0, 100 - investorOwnershipPct - optionPoolDilutionPct),
+    new Decimal(100).minus(investorOwnershipPct).minus(optionPoolDilutionPct),
   );
-
   const baseArrUsd = round2(
-    inputs.baseArrUsd ?? Math.max(250_000, inputs.preMoneyValuationUsd * 0.1),
+    new Decimal(
+      inputs.baseArrUsd ?? Math.max(250_000, inputs.preMoneyValuationUsd * 0.1),
+    ),
   );
-  const growthFactor = 1 + inputs.revenueGrowthPct / 100;
-  const marginFactor = inputs.grossMarginPct / 100;
-
+  const growthFactor = new Decimal(inputs.revenueGrowthPct).div(100).plus(1);
+  const marginFactor = new Decimal(inputs.grossMarginPct).div(100);
   const projections: ArrProjectionYear[] = ([1, 2, 3] as const).map((year) => {
-    const arrUsd = round2(baseArrUsd * Math.pow(growthFactor, year));
-    const grossProfitUsd = round2(arrUsd * marginFactor);
+    const arrUsd = round2(growthFactor.pow(year).mul(baseArrUsd));
+    const grossProfitUsd = round2(marginFactor.mul(arrUsd));
     return { year, arrUsd, grossProfitUsd };
   });
 
