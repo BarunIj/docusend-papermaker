@@ -56,9 +56,10 @@ export default function Panel({
               Downloads stay off.
             </p>
             <div className={group}>
-              <label>
-                Folder
+              <div>
+                <label htmlFor="release-folder">Folder</label>
                 <select
+                  id="release-folder"
                   className={field}
                   value={folderId}
                   onChange={(e) => {
@@ -73,10 +74,11 @@ export default function Panel({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Viewer group
+              </div>
+              <div>
+                <label htmlFor="release-viewers">Viewer group</label>
                 <select
+                  id="release-viewers"
                   className={field}
                   disabled={!room}
                   value={groupId}
@@ -89,7 +91,7 @@ export default function Panel({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             </div>
             <button
               className={action}
